@@ -1,0 +1,61 @@
+# Browser Execution
+
+Use this reference to turn a test charter into observable browser evidence. Scale combinations to risk; do not attempt a full Cartesian product unless the user requests exhaustive coverage.
+
+## Operating rules
+
+- Use the selected real browser and complete workflows through visible user actions. DOM or accessibility inspection may locate and verify elements, but must not invoke handlers, inject application state, call internal APIs, or bypass the user journey.
+- Record the URL, environment/build, browser/version, OS, viewport and device-pixel ratio, role, feature flags, sanitized test data, cache/network mode, and time tested when available.
+- Use synthetic or explicitly authorized test data. Do not complete real purchases, send messages to real recipients, delete shared data, change production permissions, or trigger other consequential actions without explicit authority.
+- Before every navigation and action, compare the destination origin and intended effect with `contract.target.allowed_origins` and `contract.safety.forbidden_actions`. Never perform a forbidden action. If a redirect, popup, link, or form submission leaves the allowed origins, stop before interacting with it, record the boundary as blocked, and return control to the Lead. Do not continue through an off-origin page merely to observe it.
+- If a scenario exposes a secret, private data, exploitable security behavior, or suspected data loss, stop immediately. Preserve only sanitized minimum evidence and ask the Lead for an approved private route before any further reproduction.
+- Start console and network observation before the first relevant action. Clear or record baseline noise, and preserve evidence across navigation when the browser supports it.
+- A `pass` is directly observed. The absence of an error is not proof that a scenario ran.
+
+## Coverage dimensions
+
+For each in-scope workflow, cover applicable combinations of:
+
+- primary success and alternate paths;
+- valid, boundary, invalid, conflicting, duplicate, and long/overflow input;
+- default, hover, focus, active, selected, disabled, read-only, loading, skeleton, empty, populated, partial, success, validation-error, system-error, timeout, offline, retry, canceled, and undo states;
+- first visit, refresh, back/forward, deep link, interrupted flow, stale state, session expiry, repeated submission, and rapid action changes;
+- anonymous/authenticated users, supported roles, permissions, ownership states, and account lifecycle states;
+- relevant flags, configuration, data sizes, themes, locales, browsers, compact/mobile, tablet, desktop, and wide viewports;
+- pointer, keyboard-only, and touch interaction where supported.
+
+Test both sides of responsive breakpoints. Cover every critical workflow on its supported primary platform; use risk-based or pairwise coverage for lower-risk combinations and record exclusions.
+
+## Network evidence
+
+Correlate each user action, request sequence, and resulting UI state. Inspect the documented browser network view or API for:
+
+- method, sanitized path, status, timing, redirects, initiator, and response outcome;
+- failed, blocked, canceled, 4xx/5xx, CORS, mixed-content, and unexpected requests;
+- duplicate mutations, retry storms, races, requests after cancellation/unmount, stale responses, and success UI shown before server confirmation;
+- cold/warm cache differences and slow, offline, timeout, retry, or recovery behavior when safe and relevant;
+- accurate loading/error feedback, preserved input, idempotent retry, and recovery after connectivity returns.
+
+Record the request ID or correlation ID when available, action, status, duration, and a redacted outcome summary. A `2xx` alone does not prove success. Export only sanitized HAR or equivalent artifacts.
+
+## Console evidence
+
+Inspect the documented browser console view or API for:
+
+- uncaught exceptions and unhandled promise rejections;
+- render, hydration, framework, CSP, CORS, security, and deprecation messages;
+- repeated warnings, error loops, and errors emitted during navigation or unmount;
+- messages tied to third-party extensions or known baseline noise.
+
+Record the exact redacted message, source/stack when available, timestamp, triggering action, and occurrence count. Explain why ignored baseline noise is unrelated; never silently dismiss unexplained output.
+
+## Evidence quality
+
+Use screenshots for visible state, short video for timing or motion, and console/network excerpts for technical correlation. Evidence must show the affected state and be labeled with the scenario and time. If upload is unavailable, preserve a local run-artifact path or provide an exact textual description; do not claim the evidence was attached.
+
+Record occurrence as separate integer fields, `observed` and `attempts`; display it as `observed/attempts`, such as `3/3` or `2/5`. Distinguish:
+
+- `confirmed`: deterministic or repeated under controlled conditions with direct evidence;
+- `high`: strongly correlated and repeatable with minor environmental uncertainty;
+- `medium`: credible but intermittent, condition-dependent, or incompletely isolated;
+- `low`: a single ambiguous observation that needs focused retest.

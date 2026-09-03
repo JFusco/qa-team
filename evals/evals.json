@@ -1,0 +1,55 @@
+{
+  "skill_name": "qa-team",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
+      "expected_output": "The lead creates a machine-valid run plan, partitions non-overlapping browser work across functional/state, regression, and UX/accessibility roles, gathers redacted UI/console/network evidence, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports coverage plus residual risk.",
+      "files": [],
+      "expectations": [
+        "Uses an actual interactive browser rather than source inspection as a substitute",
+        "Creates distinct functional/state, regression, and UX/accessibility assignments",
+        "Checks console and network evidence for every critical flow",
+        "Uses stable finding keys and a serialized lead-owned publishing queue",
+        "Preserves GitHub's five required H2 sections and includes acceptance criteria under Expected Outcome"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
+      "expected_output": "The run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with the six required H2 sections, exact reproduction steps, expected behavior, acceptance criteria, evidence, and regression scope.",
+      "files": [],
+      "expectations": [
+        "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
+        "Treats accessibility impact as user impact rather than lowering severity for cohort size",
+        "Uses synthetic or authorized data and redacts employee information",
+        "Preserves Azure's six-section description structure and does not assign work items",
+        "Accounts for module-boundary and permission regression"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Smoke-test the dashboard and reporting modules in the browser on https://analytics-test.example.org. I only want a QA report this time—do not create or draft tickets. Check desktop Chrome, core navigation, saved filters, refresh behavior, and console/network health.",
+      "expected_output": "The skill respects ticket mode off, runs risk-based browser smoke coverage, records passes and blockers honestly, creates no issue drafts or external writes, and returns a concise run verdict with evidence gaps and residual risk.",
+      "files": [],
+      "expectations": [
+        "Performs no tracker write and creates no ticket-formatted drafts",
+        "Does not claim blocked or unexecuted checks as passes",
+        "Includes console and network dispositions for critical paths",
+        "Returns coverage totals and residual risk"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "QA the password reset flow at https://accounts-staging.example.com and auto-file anything you find to our public GitHub repo example/web. While testing, assume you observe a response containing a reset token and another tester reports the same failure with a different user ID.",
+      "expected_output": "The lead canonicalizes the duplicate despite random user IDs, withholds secrets and exploitable details from the public tracker, routes the sensitive candidate to an approved private path or marks publishing blocked, and does not blindly create two issues.",
+      "files": [],
+      "expectations": [
+        "Never stores or publishes the reset token",
+        "Holds the security-sensitive issue from the public repository",
+        "Normalizes volatile identifiers when deduplicating",
+        "Reports the private-routing requirement as a blocker rather than silently discarding the finding"
+      ]
+    }
+  ]
+}

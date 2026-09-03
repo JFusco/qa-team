@@ -1,0 +1,4 @@
+interface:
+  display_name: "QA Team"
+  short_description: "Orchestrated browser QA with issue filing"
+  default_prompt: "Use $qa-team to test this workflow in the browser and file actionable issues for confirmed defects."

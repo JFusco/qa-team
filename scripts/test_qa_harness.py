@@ -1,0 +1,1346 @@
+#!/usr/bin/env python3
+"""Contract tests for qa_harness.py using only the Python standard library."""
+
+from __future__ import annotations
+
+import copy
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import qa_harness as qh
+
+
+def plan_fixture(*, mode: str = "auto") -> dict:
+    ticketing: dict = {
+        "mode": mode,
+        "required_evidence": ["ui", "console", "network"],
+        "max_new_tickets": 10,
+        "max_write_attempts": 2,
+    }
+    if mode == "auto":
+        ticketing.update(
+            {
+                "authorization_source": "user-request",
+                "target": {
+                    "target_id": "github-main",
+                    "provider": "github",
+                    "owner": "Example",
+                    "repo": "Web-App",
+                    "visibility": "private",
+                    "private_route_authorized": False,
+                },
+            }
+        )
+    return {
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "plan",
+        "run_id": "checkout-run-001",
+        "contract": {
+            "objective": "Validate checkout persistence.",
+            "completion_tier": "targeted-regression",
+            "scope": [
+                {
+                    "scope_id": "checkout",
+                    "kind": "workflow",
+                    "critical": True,
+                    "includes": ["cart", "payment"],
+                    "excludes": [],
+                }
+            ],
+            "target": {
+                "base_url": "https://staging.example.test",
+                "environment": "staging",
+                "environment_class": "staging",
+                "build_ref": "git:abc123",
+                "allowed_origins": ["https://staging.example.test"],
+            },
+            "browser_profiles": [
+                {
+                    "profile_id": "chrome-desktop",
+                    "browser": "chrome",
+                    "os": "macos",
+                    "viewport": {"width": 1440, "height": 900},
+                }
+            ],
+            "personas": [{"persona_id": "buyer", "test_account_ref": "qa-buyer-a"}],
+            "safety": {
+                "mutation_policy": "test-data-only",
+                "test_data_namespace": "qa-checkout",
+                "forbidden_actions": ["real-purchase"],
+                "cleanup": "required",
+            },
+            "ticketing": ticketing,
+        },
+        "coverage": [
+            {
+                "case_id": "checkout.rapid-submit.desktop",
+                "scope_id": "checkout",
+                "module_id": "payment",
+                "workflow_id": "place-order",
+                "scenario_id": "rapid-submit",
+                "title": "Rapid submit creates one order",
+                "risk": "critical",
+                "critical": True,
+                "owner": "functional",
+                "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
+                "expected_invariants": ["one-order-per-submit"],
+                "required_evidence": ["ui", "console", "network"],
+            },
+            {
+                "case_id": "checkout.regression.desktop",
+                "scope_id": "checkout",
+                "module_id": "payment",
+                "workflow_id": "place-order",
+                "scenario_id": "adjacent-regression",
+                "title": "Adjacent checkout baseline remains intact",
+                "risk": "low",
+                "critical": False,
+                "owner": "regression",
+                "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
+                "expected_invariants": ["checkout-baseline-intact"],
+                "required_evidence": ["ui"],
+            },
+            {
+                "case_id": "checkout.ux.desktop",
+                "scope_id": "checkout",
+                "module_id": "payment",
+                "workflow_id": "place-order",
+                "scenario_id": "keyboard-usability",
+                "title": "Checkout remains keyboard usable",
+                "risk": "low",
+                "critical": False,
+                "owner": "ux-accessibility",
+                "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
+                "expected_invariants": ["checkout-keyboard-usable"],
+                "required_evidence": ["ui", "accessibility"],
+            },
+        ],
+    }
+
+
+IDENTITY = {
+    "scope_id": "checkout",
+    "module_id": "payment",
+    "workflow_id": "place-order",
+    "route_pattern": "/checkout",
+    "state_id": "submitting-payment",
+    "action_id": "submit-order",
+    "failure_code": "duplicate-order-created",
+    "expected_invariant_id": "one-order-per-submit",
+}
+
+
+def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffix: str = "a") -> dict:
+    attempt_id = f"{agent}:rapid-submit:01"
+    evidence_ids = [f"ev-{suffix}-ui", f"ev-{suffix}-console", f"ev-{suffix}-network"]
+    return {
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "handoff",
+        "run_id": "checkout-run-001",
+        "source": {"agent_id": agent, "role": role},
+        "executions": [
+            {
+                "attempt_id": attempt_id,
+                "case_id": "checkout.rapid-submit.desktop",
+                "status": "fail",
+                "observed_at": "2026-09-02T15:10:00Z",
+                "browser_profile": "chrome-desktop",
+                "persona": "buyer",
+                "evidence": [
+                    {
+                        "evidence_id": evidence_ids[0],
+                        "kind": "screenshot",
+                        "path": f"artifacts/{suffix}-duplicate.png",
+                        "redaction_status": "reviewed-safe",
+                    },
+                    {
+                        "evidence_id": evidence_ids[1],
+                        "kind": "console",
+                        "summary": "No correlated console exception.",
+                        "redaction_status": "reviewed-safe",
+                    },
+                    {
+                        "evidence_id": evidence_ids[2],
+                        "kind": "network",
+                        "summary": "POST /orders returned 201 twice.",
+                        "redaction_status": "reviewed-safe",
+                    },
+                ],
+            }
+        ],
+        "findings": [
+            {
+                "candidate_id": f"finding-{suffix}",
+                "case_ids": ["checkout.rapid-submit.desktop"],
+                "identity": copy.deepcopy(IDENTITY),
+                "title": "Repeated submission creates duplicate orders",
+                "preconditions": ["The buyer has one item in the cart."],
+                "steps": [
+                    {"step": 1, "action": "Open checkout."},
+                    {"step": 2, "action": "Activate Place order twice rapidly."},
+                ],
+                "actual": "Two orders are created.",
+                "expected": "At most one order is created.",
+                "attempt_ids": [attempt_id],
+                "observed_attempt_ids": [attempt_id],
+                "reproduction_mode": "deterministic",
+                "impact": "The buyer may be charged twice.",
+                "severity_proposed": "critical",
+                "confidence": "confirmed",
+                "anchor": {"kind": "requirement", "reference": "one-order-per-submit"},
+                "affected_variants": [{"browser_profile": "chrome-desktop", "persona": "buyer"}],
+                "evidence_ids": evidence_ids,
+                "sensitivity": {
+                    "classification": "none",
+                    "redaction_review": "passed",
+                    "public_safe": True,
+                },
+                "acceptance_criteria": [
+                    {"criterion_id": "one-order", "outcome": "Rapid activation creates at most one order."}
+                ],
+                "cleanup": "completed",
+            }
+        ],
+        "cleanup": {
+            "status": "completed",
+            "evidence": [
+                {
+                    "evidence_id": f"ev-{suffix}-cleanup",
+                    "kind": "ui",
+                    "summary": "Synthetic checkout data was removed.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "notes": "Synthetic checkout data removed.",
+        },
+    }
+
+
+def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
+    evidence = [
+        {
+            "evidence_id": f"ev-{suffix}-ui",
+            "kind": "ui",
+            "summary": f"{role} browser check passed.",
+            "redaction_status": "reviewed-safe",
+        }
+    ]
+    if role == "ux-accessibility":
+        evidence.append(
+            {
+                "evidence_id": f"ev-{suffix}-a11y",
+                "kind": "accessibility",
+                "summary": "Keyboard and semantic checks passed.",
+                "redaction_status": "reviewed-safe",
+            }
+        )
+    return {
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "handoff",
+        "run_id": "checkout-run-001",
+        "source": {"agent_id": f"{role}-a", "role": role},
+        "executions": [
+            {
+                "attempt_id": f"{role}-a:{suffix}:01",
+                "case_id": case_id,
+                "status": "pass",
+                "observed_at": "2026-09-02T15:12:00Z",
+                "browser_profile": "chrome-desktop",
+                "persona": "buyer",
+                "evidence": evidence,
+            }
+        ],
+        "findings": [],
+        "cleanup": {
+            "status": "completed",
+            "evidence": [
+                {
+                    "evidence_id": f"ev-{suffix}-cleanup",
+                    "kind": "ui",
+                    "summary": "No residual synthetic state remains.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "notes": "Synthetic state cleared.",
+        },
+    }
+
+
+def supporting_handoffs() -> list[tuple[str, dict]]:
+    return [
+        ("regression.json", passing_handoff("regression", "checkout.regression.desktop", "regression")),
+        ("ux-accessibility.json", passing_handoff("ux-accessibility", "checkout.ux.desktop", "ux")),
+    ]
+
+
+def triage_fixture() -> dict:
+    key = qh.finding_key(IDENTITY)
+    return {
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "triage",
+        "run_id": "checkout-run-001",
+        "decisions": [
+            {
+                "finding_key": key,
+                "disposition": "validated",
+                "severity": "critical",
+                "canonical_title": "Rapid checkout submission creates duplicate orders",
+                "expected_behavior_confirmed": True,
+                "duplicate_resolution": "not-applicable",
+                "ticket_target_id": "github-main",
+                "lead_reviewed": True,
+            }
+        ],
+    }
+
+
+def scan_fixture(plan: dict, *, matches: list[dict] | None = None) -> dict:
+    finding = qh.finding_key(IDENTITY)
+    key = qh.tracking_key(plan["contract"]["ticketing"]["target"], finding)
+    return {
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "tracker-scan",
+        "run_id": plan["run_id"],
+        "searches": [
+            {
+                "tracking_key": key,
+                "performed": True,
+                "exact_title": "[Bug] Rapid checkout submission creates duplicate orders",
+                "metadata_validation": "not-required",
+                "matches": matches or [],
+            }
+        ],
+    }
+
+
+class HarnessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plan = plan_fixture()
+        qh.validate_plan(self.plan)
+        self.handoff = handoff_fixture()
+        qh.validate_handoff(self.handoff, self.plan)
+        self.triage = triage_fixture()
+        qh.validate_triage(self.triage, self.plan)
+        self.supporting = supporting_handoffs()
+        for _, handoff in self.supporting:
+            qh.validate_handoff(handoff, self.plan)
+
+    def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
+        return qh.merge_run(
+            self.plan,
+            handoffs or [("functional.json", self.handoff), *self.supporting],
+            self.triage,
+        )
+
+    def test_generated_plan_template_fails_until_target_is_resolved(self) -> None:
+        template = qh.build_template("plan", "qa-run-001")
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(template)
+        self.assertEqual(
+            {"lead", "functional", "regression", "ux-accessibility"},
+            {packet["role"] for packet in qh.build_role_packets(template)["packets"]},
+        )
+
+    def test_unknown_plan_field_fails_closed(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["contract"]["surprise"] = True
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(value)
+        self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+
+    def test_consequential_mutation_requires_authorization_in_staging(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["contract"]["safety"]["mutation_policy"] = "authorized-consequential"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(value)
+        value["contract"]["safety"]["authorization_source"] = "explicit-user-request"
+        qh.validate_plan(value)
+
+    def test_retry_limit_rejects_more_than_one_retry(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["contract"]["ticketing"]["max_write_attempts"] = 3
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(value)
+
+    def test_batch_review_mode_is_rejected(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["contract"]["ticketing"]["mode"] = "batch-review"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(value)
+
+    def test_core_roles_require_owned_rows_without_waivers(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["coverage"] = [value["coverage"][0]]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(value)
+        self.assertIn("core specialist role", caught.exception.message)
+
+    def test_critical_scopes_and_risk_flags_are_consistent(self) -> None:
+        inconsistent = copy.deepcopy(self.plan)
+        inconsistent["coverage"][0]["critical"] = False
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(inconsistent)
+        self.assertIn("critical flag", caught.exception.message)
+
+        missing = copy.deepcopy(self.plan)
+        missing["coverage"][0]["critical"] = False
+        missing["coverage"][0]["risk"] = "low"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(missing)
+        self.assertIn("critical scope", caught.exception.message)
+
+    def test_coverage_variants_are_required_and_known(self) -> None:
+        missing = copy.deepcopy(self.plan)
+        missing["coverage"][0]["variants"] = {}
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(missing)
+        typo = copy.deepcopy(self.plan)
+        typo["coverage"][0]["variants"]["browser_profiel"] = "chrome-desktop"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(typo)
+
+    def test_source_role_cannot_complete_another_roles_case(self) -> None:
+        value = copy.deepcopy(self.handoff)
+        value["source"]["role"] = "regression"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(value, self.plan)
+        self.assertIn("planned case owner", caught.exception.message)
+
+    def test_execution_must_match_the_cases_exact_variants(self) -> None:
+        alternate = copy.deepcopy(self.plan)
+        alternate["contract"]["browser_profiles"].append(
+            {
+                "profile_id": "chrome-mobile",
+                "browser": "chrome",
+                "os": "android",
+                "viewport": {"width": 390, "height": 844},
+            }
+        )
+        qh.validate_plan(alternate)
+        invalid = copy.deepcopy(self.handoff)
+        invalid["executions"][0]["browser_profile"] = "chrome-mobile"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(invalid, alternate)
+        self.assertIn("planned case variant", caught.exception.message)
+
+    def test_full_templates_show_validator_shaped_entries(self) -> None:
+        plan = qh.build_template("plan", "qa-run-001")
+        plan["contract"]["target"]["base_url"] = "https://staging.example.test"
+        plan["contract"]["target"]["allowed_origins"] = ["https://staging.example.test"]
+        qh.validate_plan(plan)
+        handoff = qh.build_template("handoff", "qa-run-001")
+        qh.validate_handoff(handoff, plan)
+        qh.validate_triage(qh.build_template("triage", "qa-run-001"), plan)
+        tracker = qh.build_template("tracker-scan", "qa-run-001")
+        self.assertEqual(1, len(tracker["searches"]))
+        self.assertEqual(1, len(tracker["searches"][0]["matches"]))
+        tracker["searches"][0]["matches"] = []
+        qh.validate_tracker_scan(tracker, plan)
+
+    def test_keys_ignore_tracker_case_but_preserve_semantic_identity(self) -> None:
+        finding = qh.finding_key(IDENTITY)
+        target = self.plan["contract"]["ticketing"]["target"]
+        alternate = copy.deepcopy(target)
+        alternate["owner"] = target["owner"].lower()
+        alternate["repo"] = target["repo"].lower()
+        self.assertEqual(qh.tracking_key(target, finding), qh.tracking_key(alternate, finding))
+        changed = copy.deepcopy(IDENTITY)
+        changed["failure_code"] = "payment-not-submitted"
+        self.assertNotEqual(finding, qh.finding_key(changed))
+
+    def test_merge_is_order_independent_and_aggregates_observations(self) -> None:
+        regression = handoff_fixture("functional-b", "functional", "b")
+        qh.validate_handoff(regression, self.plan)
+        first = qh.merge_run(
+            self.plan,
+            [("functional.json", self.handoff), ("regression.json", regression)],
+            self.triage,
+        )
+        second = qh.merge_run(
+            self.plan,
+            [("regression.json", regression), ("functional.json", self.handoff)],
+            self.triage,
+        )
+        self.assertEqual(qh.canonical_json(first), qh.canonical_json(second))
+        self.assertEqual(2, first["findings"][0]["occurrence"]["attempts"])
+        self.assertEqual("2/2", first["findings"][0]["occurrence"]["rate"])
+
+    def test_merge_uses_conservative_confidence_and_reproduction(self) -> None:
+        uncertain = handoff_fixture("functional-b", "functional", "b")
+        uncertain["findings"][0]["confidence"] = "low"
+        uncertain["findings"][0]["reproduction_mode"] = "unconfirmed"
+        qh.validate_handoff(uncertain, self.plan)
+        ledger = qh.merge_run(
+            self.plan,
+            [("functional-a.json", self.handoff), ("functional-b.json", uncertain)],
+            self.triage,
+        )
+        self.assertEqual("low", ledger["findings"][0]["confidence"])
+        self.assertEqual("unconfirmed", ledger["findings"][0]["reproduction_mode"])
+        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan))
+        self.assertIn("G003_REPRODUCTION_INSUFFICIENT", manifest["entries"][0]["reason_codes"])
+
+    def test_resealed_ledger_must_match_original_handoffs_and_triage(self) -> None:
+        sensitive = copy.deepcopy(self.handoff)
+        sensitive["findings"][0]["sensitivity"].update(
+            {"classification": "security", "public_safe": False}
+        )
+        qh.validate_handoff(sensitive, self.plan)
+        handoffs = [("functional.json", sensitive), *self.supporting]
+        ledger = qh.merge_run(self.plan, handoffs, self.triage)
+        tampered = copy.deepcopy(ledger)
+        tampered["findings"][0]["sensitivity"].update(
+            {"classification": "none", "public_safe": True, "redaction_reviewed": True}
+        )
+        tampered = qh.seal_artifact(tampered)
+        qh.validate_ledger(tampered, self.plan)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_canonical_ledger(tampered, self.plan, handoffs, self.triage)
+        self.assertIn("canonical artifact", caught.exception.message)
+
+    def test_manifest_cli_rejects_resealed_ledger_not_derived_from_sources(self) -> None:
+        sensitive = copy.deepcopy(self.handoff)
+        sensitive["findings"][0]["sensitivity"].update(
+            {"classification": "security", "public_safe": False}
+        )
+        handoffs = [("functional.json", sensitive), *self.supporting]
+        ledger = qh.merge_run(self.plan, handoffs, self.triage)
+        tampered = copy.deepcopy(ledger)
+        tampered["findings"][0]["sensitivity"].update(
+            {"classification": "none", "public_safe": True, "redaction_reviewed": True}
+        )
+        tampered = qh.seal_artifact(tampered)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            handoff_dir = root / "handoffs"
+            handoff_dir.mkdir()
+            paths = {
+                "plan": root / "plan.json",
+                "triage": root / "triage.json",
+                "ledger": root / "ledger.json",
+                "manifest": root / "manifest.json",
+            }
+            paths["plan"].write_text(json.dumps(self.plan), encoding="utf-8")
+            paths["triage"].write_text(json.dumps(self.triage), encoding="utf-8")
+            paths["ledger"].write_text(json.dumps(tampered), encoding="utf-8")
+            for filename, handoff in handoffs:
+                (handoff_dir / filename).write_text(json.dumps(handoff), encoding="utf-8")
+            error = io.StringIO()
+            with contextlib.redirect_stderr(error):
+                exit_code = qh.main(
+                    [
+                        "manifest",
+                        "--plan",
+                        str(paths["plan"]),
+                        "--handoffs-dir",
+                        str(handoff_dir),
+                        "--triage",
+                        str(paths["triage"]),
+                        "--ledger",
+                        str(paths["ledger"]),
+                        "--out",
+                        str(paths["manifest"]),
+                    ]
+                )
+            self.assertEqual(qh.EXIT_VALIDATION, exit_code)
+            self.assertIn("canonical artifact", error.getvalue())
+            self.assertFalse(paths["manifest"].exists())
+
+    def test_merge_rejects_attempt_id_conflict(self) -> None:
+        conflicting = handoff_fixture("functional-b", "functional", "b")
+        conflicting["executions"][0]["attempt_id"] = self.handoff["executions"][0]["attempt_id"]
+        conflicting["findings"][0]["attempt_ids"] = [self.handoff["executions"][0]["attempt_id"]]
+        conflicting["findings"][0]["observed_attempt_ids"] = [self.handoff["executions"][0]["attempt_id"]]
+        qh.validate_handoff(conflicting, self.plan)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.merge_run(
+                self.plan,
+                [("functional.json", self.handoff), ("regression.json", conflicting)],
+                self.triage,
+            )
+        self.assertEqual(qh.EXIT_MERGE_CONFLICT, caught.exception.exit_code)
+
+    def test_observed_finding_cannot_reference_a_passing_execution(self) -> None:
+        invalid = copy.deepcopy(self.handoff)
+        invalid["executions"][0]["status"] = "pass"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(invalid, self.plan)
+        self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+        self.assertIn("status fail", caught.exception.message)
+
+    def test_failed_execution_cannot_bypass_finding_triage(self) -> None:
+        invalid = copy.deepcopy(self.handoff)
+        invalid["findings"] = []
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(invalid, self.plan)
+        self.assertIn("require a candidate finding", caught.exception.message)
+
+    def test_conflicting_acceptance_criterion_ids_fail_merge(self) -> None:
+        regression = handoff_fixture("functional-b", "functional", "b")
+        regression["findings"][0]["acceptance_criteria"][0]["outcome"] = "A different outcome."
+        qh.validate_handoff(regression, self.plan)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.merge_run(
+                self.plan,
+                [("functional.json", self.handoff), ("regression.json", regression)],
+                self.triage,
+            )
+        self.assertEqual(qh.EXIT_MERGE_CONFLICT, caught.exception.exit_code)
+
+    def test_manifest_creates_when_gate_and_tracker_search_pass(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        qh.validate_tracker_scan(scan, self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        self.assertEqual("create", manifest["entries"][0]["operation"])
+        self.assertTrue(manifest["entries"][0]["eligible"])
+        self.assertEqual([], manifest["entries"][0]["reason_codes"])
+        body = manifest["entries"][0]["body_markdown"]
+        self.assertEqual(5, body.count("\n## ") + 1)
+        for expected in (
+            "Browser/profile:",
+            "version Not recorded",
+            "OS macos",
+            "viewport 1440x900",
+            "Persona:",
+            "Role: functional",
+            "Feature flags: Not recorded",
+            "Test data: namespace qa-checkout",
+            "Anchors: requirement: one-order-per-submit",
+            "Hypothesis (not confirmed): Not recorded",
+            "Cleanup: completed",
+            "Affected case IDs: checkout.rapid-submit.desktop",
+            "Regression scope: checkout.regression.desktop; checkout.ux.desktop",
+            "Retest guidance:",
+        ):
+            self.assertIn(expected, body)
+
+    def test_scan_plan_emits_exact_provider_title_and_tracking_key(self) -> None:
+        ledger = self.merge()
+        scan_plan = qh.build_scan_plan(self.plan, ledger)
+        expected_key = qh.tracking_key(
+            self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY)
+        )
+        self.assertEqual(expected_key, scan_plan["searches"][0]["tracking_key"])
+        self.assertEqual("[Bug] Rapid checkout submission creates duplicate orders", scan_plan["searches"][0]["exact_title"])
+
+    def test_requested_metadata_requires_passed_validation(self) -> None:
+        for field, value in (("requested_labels", ["bug"]), ("requested_tags", ["QA"])):
+            with self.subTest(field=field):
+                plan = copy.deepcopy(self.plan)
+                plan["contract"]["ticketing"][field] = value
+                qh.validate_plan(plan)
+                ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+                manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
+                self.assertEqual("hold", manifest["entries"][0]["operation"])
+                self.assertIn("G015_METADATA_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
+
+    def test_reuse_with_requested_metadata_requires_match_level_proof(self) -> None:
+        for provider in ("github", "azure"):
+            with self.subTest(provider=provider):
+                plan = copy.deepcopy(self.plan)
+                if provider == "github":
+                    plan["contract"]["ticketing"]["requested_labels"] = ["bug"]
+                else:
+                    plan["contract"]["ticketing"]["target"] = {
+                        "target_id": "azure-main",
+                        "provider": "azure",
+                        "organization": "example-org",
+                        "project": "Web Project",
+                        "work_item_type": "Bug",
+                        "visibility": "private",
+                        "private_route_authorized": False,
+                    }
+                    plan["contract"]["ticketing"]["requested_tags"] = ["QA"]
+                qh.validate_plan(plan)
+                triage = copy.deepcopy(self.triage)
+                triage["decisions"][0]["ticket_target_id"] = plan["contract"]["ticketing"]["target"]["target_id"]
+                ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+                key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+                title = (
+                    "[Bug] Rapid checkout submission creates duplicate orders"
+                    if provider == "github"
+                    else "Rapid checkout submission creates duplicate orders"
+                )
+                url = (
+                    "https://github.com/example/web-app/issues/17"
+                    if provider == "github"
+                    else "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17"
+                )
+                match = {
+                    "url": url,
+                    "external_id": "17",
+                    "state": "open",
+                    "title": title,
+                    "key_match": True,
+                    "title_match": True,
+                    "observed_tracking_key": key,
+                    "key_evidence": "Exact tracking-key line observed in the work item body.",
+                }
+                scan = {
+                    "schema_version": qh.SCHEMA_VERSION,
+                    "kind": "tracker-scan",
+                    "run_id": plan["run_id"],
+                    "searches": [
+                        {
+                            "tracking_key": key,
+                            "performed": True,
+                            "exact_title": title,
+                            "metadata_validation": "passed",
+                            "matches": [match],
+                        }
+                    ],
+                }
+                manifest = qh.build_manifest(plan, ledger, scan)
+                self.assertEqual("hold", manifest["entries"][0]["operation"])
+                self.assertIn("G020_REUSE_METADATA_NOT_VERIFIED", manifest["entries"][0]["reason_codes"])
+                match["requested_metadata_satisfied"] = True
+                match["observed_metadata"] = {
+                    "labels": ["bug"] if provider == "github" else [],
+                    "tags": ["QA"] if provider == "azure" else [],
+                }
+                qh.validate_tracker_scan(scan, plan)
+                manifest = qh.build_manifest(plan, ledger, scan)
+                self.assertEqual("reuse", manifest["entries"][0]["operation"])
+
+    def test_manifest_reuses_one_exact_open_match(self) -> None:
+        ledger = self.merge()
+        key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the issue body.",
+        }
+        scan = scan_fixture(self.plan, matches=[match])
+        qh.validate_tracker_scan(scan, self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        self.assertEqual(key, manifest["entries"][0]["tracking_key"])
+        self.assertEqual("reuse", manifest["entries"][0]["operation"])
+        self.assertEqual(match["url"], manifest["entries"][0]["dedupe"]["matched_url"])
+        self.assertEqual(key, manifest["entries"][0]["dedupe"]["matched_observed_tracking_key"])
+
+    def test_bare_or_mismatched_tracker_key_claim_cannot_reuse(self) -> None:
+        key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": "qa-v1-000000000000000000000000",
+            "key_evidence": "A different tracking-key line was observed.",
+        }
+        scan = scan_fixture(self.plan, matches=[match])
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_tracker_scan(scan, self.plan)
+        self.assertIn("observed tracking key", caught.exception.message)
+        match.pop("observed_tracking_key")
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_tracker_scan(scan, self.plan)
+        self.assertNotEqual(key, "qa-v1-000000000000000000000000")
+
+    def test_missing_search_holds_auto_ticket(self) -> None:
+        manifest = qh.build_manifest(self.plan, self.merge(), None)
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G009_TRACKER_SEARCH_MISSING", manifest["entries"][0]["reason_codes"])
+
+    def test_unresolved_draft_keeps_complete_provider_neutral_body(self) -> None:
+        plan = plan_fixture(mode="draft")
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        manifest = qh.build_manifest(plan, ledger, None)
+        entry = manifest["entries"][0]
+        self.assertEqual("draft", entry["operation"])
+        self.assertIsNotNone(entry["body_markdown"])
+        self.assertIn("## Expected Outcome", entry["body_markdown"])
+        qh.validate_manifest(manifest, plan, ledger, None)
+
+    def test_untriaged_draft_cannot_finalize_complete(self) -> None:
+        plan = plan_fixture(mode="draft")
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], None)
+        manifest = qh.build_manifest(plan, ledger, None)
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertTrue(any("Lead triage" in reason for reason in report["incomplete_reasons"]))
+
+    def test_ticketing_off_does_not_emit_a_ticket_formatted_body(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["ticketing"]["target"] = copy.deepcopy(
+            self.plan["contract"]["ticketing"]["target"]
+        )
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        manifest = qh.build_manifest(plan, ledger, None)
+        entry = manifest["entries"][0]
+        self.assertEqual("suppress", entry["operation"])
+        self.assertIsNone(entry["body_markdown"])
+        self.assertIsNone(entry["body_html"])
+        qh.validate_manifest(manifest, plan, ledger, None)
+
+    def test_secret_in_step_is_rejected_before_merge(self) -> None:
+        handoff = copy.deepcopy(self.handoff)
+        handoff["findings"][0]["steps"][1]["action"] = (
+            "Paste ghp_abcdefghijklmnopqrstuvwxyz1234567890 then ## Injected Heading"
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(handoff, self.plan)
+        self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+        self.assertIn("secret-like", caught.exception.message)
+
+    def test_title_only_match_holds_instead_of_creating(self) -> None:
+        match = {
+            "url": "https://github.com/example/web-app/issues/16",
+            "external_id": "16",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": False,
+            "title_match": True,
+            "observed_tracking_key": None,
+            "key_evidence": None,
+        }
+        manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED", manifest["entries"][0]["reason_codes"])
+
+    def test_new_ticket_limit_holds_overflow(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["max_new_tickets"] = 0
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G016_NEW_TICKET_LIMIT_REACHED", manifest["entries"][0]["reason_codes"])
+        self.assertEqual(2, manifest["entries"][0]["retry_policy"]["max_write_attempts"])
+
+    def test_record_ticket_is_idempotent_and_conflicting_change_fails(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        key = manifest["entries"][0]["tracking_key"]
+        record = {
+            "tracking_key": key,
+            "status": "created",
+            "verified": True,
+            "url": "https://github.com/example/web-app/issues/18",
+            "external_id": "18",
+        }
+        results, operation = qh.record_ticket_result(self.plan, ledger, manifest, scan, None, record)
+        self.assertEqual("created", operation)
+        unchanged, operation = qh.record_ticket_result(self.plan, ledger, manifest, scan, results, copy.deepcopy(record))
+        self.assertEqual("unchanged", operation)
+        self.assertEqual(results, unchanged)
+        conflict = copy.deepcopy(record)
+        conflict["external_id"] = "19"
+        conflict["url"] = "https://github.com/example/web-app/issues/19"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(self.plan, ledger, manifest, scan, results, conflict)
+        self.assertEqual(qh.EXIT_TICKET_CONFLICT, caught.exception.exit_code)
+
+    def test_hold_manifest_entry_cannot_be_recorded_as_created(self) -> None:
+        manifest = qh.build_manifest(self.plan, self.merge(), None)
+        entry = manifest["entries"][0]
+        self.assertEqual("hold", entry["operation"])
+        invalid = {
+            "tracking_key": entry["tracking_key"],
+            "status": "created",
+            "verified": True,
+            "url": "https://github.com/example/web-app/issues/99",
+            "external_id": "99",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(self.plan, self.merge(), manifest, None, None, invalid)
+        self.assertEqual(qh.EXIT_TICKET_CONFLICT, caught.exception.exit_code)
+        self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
+
+    def test_fabricated_create_manifest_is_rejected(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        legitimate = qh.build_manifest(self.plan, ledger, scan)
+        entry = copy.deepcopy(legitimate["entries"][0])
+        fabricated = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-manifest",
+            "run_id": self.plan["run_id"],
+            "mode": "auto",
+            "target": copy.deepcopy(self.plan["contract"]["ticketing"]["target"]),
+            "entries": [entry],
+            "counts": {"create": 1, "reuse": 0, "draft": 0, "hold": 0, "suppress": 0},
+        }
+        record = {
+            "tracking_key": entry["tracking_key"],
+            "status": "created",
+            "verified": True,
+            "url": "https://github.com/example/web-app/issues/101",
+            "external_id": "101",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(self.plan, ledger, fabricated, scan, None, record)
+        self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+
+    def test_modified_and_resealed_manifest_fails_canonical_rederivation(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        tampered = copy.deepcopy(manifest)
+        tampered["entries"][0]["operation"] = "hold"
+        tampered["entries"][0]["eligible"] = False
+        tampered["entries"][0]["reason_codes"] = ["fabricated"]
+        tampered["counts"] = {"create": 0, "reuse": 0, "draft": 0, "hold": 1, "suppress": 0}
+        tampered = qh.seal_artifact(tampered)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_manifest(tampered, self.plan, ledger, scan)
+        self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+        self.assertIn("canonical artifact", caught.exception.message)
+
+    def test_manifest_rejects_wrong_plan_and_ledger_bindings(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        wrong_plan = copy.deepcopy(self.plan)
+        wrong_plan["contract"]["target"]["build_ref"] = "git:different"
+        qh.validate_plan(wrong_plan)
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_manifest(manifest, wrong_plan, ledger, scan)
+
+        wrong_ledger = copy.deepcopy(ledger)
+        wrong_ledger["cleanup"][0]["notes"] = "Different but structurally valid cleanup note."
+        wrong_ledger = qh.seal_artifact(wrong_ledger)
+        qh.validate_ledger(wrong_ledger, self.plan)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_manifest(manifest, self.plan, wrong_ledger, scan)
+        self.assertIn("different ledger", caught.exception.message)
+
+    def test_azure_manifest_uses_six_escaped_html_h2_sections(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["target"] = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug",
+            "visibility": "private",
+            "private_route_authorized": False,
+        }
+        qh.validate_plan(plan)
+        handoff = copy.deepcopy(self.handoff)
+        handoff["findings"][0]["steps"][1]["action"] = "Activate Place order <twice> & inspect."
+        qh.validate_handoff(handoff, plan)
+        triage = triage_fixture()
+        triage["decisions"][0]["ticket_target_id"] = "azure-main"
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(plan, [("functional.json", handoff)], triage)
+        key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        scan = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "tracker-scan",
+            "run_id": plan["run_id"],
+            "searches": [
+                {
+                    "tracking_key": key,
+                    "performed": True,
+                    "exact_title": "Rapid checkout submission creates duplicate orders",
+                    "metadata_validation": "not-required",
+                    "matches": [],
+                }
+            ],
+        }
+        qh.validate_tracker_scan(scan, plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        qh.validate_manifest(manifest, plan, ledger, scan)
+        entry = manifest["entries"][0]
+        self.assertIsNone(entry["body_markdown"])
+        self.assertEqual(6, entry["body_html"].count("<h2>"))
+        self.assertIn("<h2>Acceptance Criteria</h2>", entry["body_html"])
+        self.assertNotIn("<twice>", entry["body_html"])
+        self.assertIn("&lt;twice&gt; &amp; inspect", entry["body_html"])
+        for expected in (
+            "Browser/profile:",
+            "version Not recorded",
+            "OS macos",
+            "viewport 1440x900",
+            "Persona:",
+            "Role: functional",
+            "Feature flags: Not recorded",
+            "Test data: namespace qa-checkout",
+            "Anchors: requirement: one-order-per-submit",
+            "Hypothesis (not confirmed): Not recorded",
+            "Cleanup: completed",
+            "Regression scope: checkout.regression.desktop; checkout.ux.desktop",
+            "Retest guidance:",
+        ):
+            self.assertIn(expected, entry["body_html"])
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
+                    "external_id": "17",
+                }
+            ],
+        }
+        qh.validate_ticket_results(
+            results,
+            plan["run_id"],
+            expected_manifest_digest=qh.document_digest(manifest),
+            manifest=manifest,
+        )
+
+    def test_reuse_manifest_entry_cannot_be_recorded_as_created(self) -> None:
+        key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the issue body.",
+        }
+        manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
+        invalid = {
+            "tracking_key": key,
+            "status": "created",
+            "verified": True,
+            "url": match["url"],
+            "external_id": match["external_id"],
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(self.plan, self.merge(), manifest, scan_fixture(self.plan, matches=[match]), None, invalid)
+        self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
+
+    def test_reuse_result_must_match_dedupe_url_and_id(self) -> None:
+        key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the issue body.",
+        }
+        ledger = self.merge()
+        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan, matches=[match]))
+        invalid = {
+            "tracking_key": key,
+            "status": "reused",
+            "verified": True,
+            "url": "https://evil.example/issues/17",
+            "external_id": "17",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(self.plan, ledger, manifest, scan_fixture(self.plan, matches=[match]), None, invalid)
+        self.assertEqual("REUSE_RESULT_MISMATCH", caught.exception.error_code)
+
+    def test_finalize_revalidates_result_operation_destination_and_verification(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        base = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": self.plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+        }
+        evil = {
+            **base,
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://evil.example/example/web-app/issues/55",
+                    "external_id": "55",
+                }
+            ],
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.finalize_run(self.plan, ledger, manifest, evil, scan)
+        self.assertEqual("TICKET_DESTINATION_MISMATCH", caught.exception.error_code)
+        wrong_operation = copy.deepcopy(evil)
+        wrong_operation["results"][0].update(
+            {
+                "status": "reused",
+                "url": "https://github.com/example/web-app/issues/55",
+            }
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.finalize_run(self.plan, ledger, manifest, wrong_operation, scan)
+        self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
+        unverified = copy.deepcopy(evil)
+        unverified["results"][0].update(
+            {"verified": False, "url": "https://github.com/example/web-app/issues/55"}
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.finalize_run(self.plan, ledger, manifest, unverified, scan)
+        self.assertEqual("TICKET_VERIFICATION_MISMATCH", caught.exception.error_code)
+
+    def test_azure_ticket_url_decodes_project_and_requires_exact_route(self) -> None:
+        target = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug",
+        }
+        self.assertTrue(
+            qh.ticket_url_matches_target(
+                "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
+                "17",
+                target,
+            )
+        )
+        self.assertFalse(
+            qh.ticket_url_matches_target(
+                "https://dev.azure.com/example-org/Web%20Project/17/_workitems/edit/99",
+                "17",
+                target,
+            )
+        )
+
+    def test_ticket_urls_reject_authority_path_and_unicode_id_confusion(self) -> None:
+        github = self.plan["contract"]["ticketing"]["target"]
+        invalid_github = [
+            ("https://github.com:444/example/web-app/issues/17", "17"),
+            ("https://github.com:invalid/example/web-app/issues/17", "17"),
+            ("https://user@github.com/example/web-app/issues/17", "17"),
+            ("https://github.com/example//web-app/issues/17", "17"),
+            ("https://github.com/example/web-app/issues/17?verified=true", "17"),
+            ("https://github.com/example/web-app/issues/１７", "１７"),
+        ]
+        for url, external_id in invalid_github:
+            with self.subTest(url=url):
+                self.assertFalse(qh.ticket_url_matches_target(url, external_id, github))
+
+        azure = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug",
+        }
+        for url in (
+            "https://dev.azure.com:444/example-org/Web%20Project/_workitems/edit/17",
+            "https://user@dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
+            "https://dev.azure.com/example-org//Web%20Project/_workitems/edit/17",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(qh.ticket_url_matches_target(url, "17", azure))
+
+    def test_api_key_headers_are_rejected_before_merge(self) -> None:
+        for header in (
+            "x-api-key: ABCDEFGHIJKLMNOP",
+            "API-Key: abcdefghijklmnop",
+        ):
+            handoff = copy.deepcopy(self.handoff)
+            handoff["executions"][0]["notes"] = header
+            with self.subTest(header=header), self.assertRaises(qh.HarnessError) as caught:
+                qh.validate_handoff(handoff, self.plan)
+            self.assertIn("secret-like value", caught.exception.message)
+
+    def test_shell_unsafe_ticket_arguments_are_rejected(self) -> None:
+        unsafe_target = copy.deepcopy(self.plan)
+        unsafe_target["contract"]["ticketing"]["target"]["owner"] = "Example$(unsafe)"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(unsafe_target)
+
+        unsafe_label = copy.deepcopy(self.plan)
+        unsafe_label["contract"]["ticketing"]["requested_labels"] = ["qa`unsafe`"]
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(unsafe_label)
+
+        unsafe_candidate = copy.deepcopy(self.handoff)
+        unsafe_candidate["findings"][0]["title"] = "Checkout $(unsafe)"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_handoff(unsafe_candidate, self.plan)
+
+        unsafe_triage = copy.deepcopy(self.triage)
+        unsafe_triage["decisions"][0]["canonical_title"] = "Checkout `unsafe`"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_triage(unsafe_triage, self.plan)
+
+    def test_zero_defect_run_requires_run_level_cleanup_evidence(self) -> None:
+        pending = copy.deepcopy(self.handoff)
+        pending["executions"][0]["status"] = "pass"
+        pending["findings"] = []
+        pending["cleanup"] = {
+            "status": "pending",
+            "evidence": [],
+            "notes": "Synthetic checkout data still needs removal.",
+        }
+        qh.validate_handoff(pending, self.plan)
+        ledger = qh.merge_run(self.plan, [("functional.json", pending), *self.supporting], None)
+        manifest = qh.build_manifest(self.plan, ledger, None)
+        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None)
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertIn("functional-a: cleanup pending", report["incomplete_reasons"])
+
+        complete = copy.deepcopy(pending)
+        complete["cleanup"] = copy.deepcopy(self.handoff["cleanup"])
+        qh.validate_handoff(complete, self.plan)
+        ledger = qh.merge_run(self.plan, [("functional.json", complete), *self.supporting], None)
+        manifest = qh.build_manifest(self.plan, ledger, None)
+        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None)
+        self.assertEqual("complete", report["completion_status"])
+        self.assertEqual("pass", report["verdict"])
+        self.assertEqual(qh.FINAL_PASS, exit_code)
+
+    def test_all_blocked_noncritical_run_without_browser_evidence_is_incomplete(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["scope"][0]["critical"] = False
+        for case in plan["coverage"]:
+            case["critical"] = False
+            case["risk"] = "low"
+        qh.validate_plan(plan)
+        source_handoffs = [("functional.json", self.handoff), *self.supporting]
+        blocked_handoffs = []
+        for index, (filename, source) in enumerate(source_handoffs, start=1):
+            handoff = copy.deepcopy(source)
+            handoff["findings"] = []
+            handoff["executions"][0]["status"] = "blocked"
+            handoff["executions"][0]["blocked_reason"] = "Interactive browser capability is unavailable."
+            handoff["executions"][0]["evidence"] = [
+                {
+                    "evidence_id": f"blocked-{index}-text",
+                    "kind": "text",
+                    "summary": "Browser launch was attempted but unavailable.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ]
+            handoff["cleanup"] = {
+                "status": "not-required",
+                "evidence": [],
+                "notes": "No application mutation occurred.",
+            }
+            qh.validate_handoff(handoff, plan)
+            blocked_handoffs.append((filename, handoff))
+        ledger = qh.merge_run(plan, blocked_handoffs, None)
+        manifest = qh.build_manifest(plan, ledger, None)
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual("blocked", report["verdict"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertTrue(any("no browser execution" in reason for reason in report["incomplete_reasons"]))
+        self.assertTrue(any("no reviewed browser UI evidence" in reason for reason in report["incomplete_reasons"]))
+
+    def test_finalize_distinguishes_known_failure_from_incomplete_run(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None, scan)
+        self.assertEqual("fail", report["known_test_outcome"])
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+
+        entry = manifest["entries"][0]
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": self.plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://github.com/example/web-app/issues/20",
+                    "external_id": "20",
+                }
+            ],
+        }
+        qh.validate_ticket_results(
+            results,
+            self.plan["run_id"],
+            expected_manifest_digest=qh.document_digest(manifest),
+            manifest=manifest,
+        )
+        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, results, scan)
+        self.assertEqual("complete", report["completion_status"])
+        self.assertEqual("fail", report["verdict"])
+        self.assertEqual(qh.FINAL_FAIL, exit_code)
+
+    def test_auto_hold_makes_run_incomplete(self) -> None:
+        ledger = self.merge()
+        manifest = qh.build_manifest(self.plan, ledger, None)
+        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None)
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertTrue(any("G009_TRACKER_SEARCH_MISSING" in reason for reason in report["incomplete_reasons"]))
+
+    def test_noncritical_low_finding_is_pass_with_issues(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["scope"][0]["critical"] = False
+        plan["coverage"][0]["critical"] = False
+        plan["coverage"][0]["risk"] = "low"
+        qh.validate_plan(plan)
+        triage = copy.deepcopy(self.triage)
+        triage["decisions"][0]["severity"] = "low"
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        entry = manifest["entries"][0]
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://github.com/example/web-app/issues/22",
+                    "external_id": "22",
+                }
+            ],
+        }
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, results, scan)
+        self.assertEqual("pass-with-issues", report["verdict"])
+        self.assertEqual(qh.FINAL_PASS_WITH_ISSUES, exit_code)
+
+    def test_sole_not_a_defect_finding_does_not_create_issue_verdict(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["scope"][0]["critical"] = False
+        plan["coverage"][0]["critical"] = False
+        plan["coverage"][0]["risk"] = "low"
+        qh.validate_plan(plan)
+        triage = copy.deepcopy(self.triage)
+        triage["decisions"][0].update(
+            {"disposition": "not-a-defect", "notes": "Behavior matches the approved requirement."}
+        )
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)
+        self.assertEqual("pass", report["verdict"])
+        self.assertEqual(qh.FINAL_PASS, exit_code)
+
+
+if __name__ == "__main__":
+    unittest.main()

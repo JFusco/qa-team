@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "wikiRoot": "wiki",
+  "counts": {
+    "nodes": 6,
+    "edges": 9,
+    "byType": {
+      "index": 3,
+      "journal": 1,
+      "plan": 1,
+      "topic": 1
+    }
+  },
+  "nodes": [
+    {
+      "id": "wiki/INDEX.md",
+      "label": "Context wiki",
+      "type": "index",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1361,
+      "degree": 2,
+      "x": 1,
+      "y": 0,
+      "size": 12
+    },
+    {
+      "id": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
+      "label": "QA team initial delivery",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1978,
+      "degree": 4,
+      "x": -0.5,
+      "y": 0.866025,
+      "size": 8
+    },
+    {
+      "id": "wiki/MECHANICS.md",
+      "label": "Wiki mechanics",
+      "type": "index",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 2907,
+      "degree": 2,
+      "x": 0.5,
+      "y": 0.866025,
+      "size": 12
+    },
+    {
+      "id": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "label": "Build and publish the QA team skill",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 2293,
+      "degree": 4,
+      "x": -1,
+      "y": 0,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/INDEX.md",
+      "label": "Plan ledger",
+      "type": "index",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 657,
+      "degree": 3,
+      "x": -0.5,
+      "y": -0.866025,
+      "size": 12
+    },
+    {
+      "id": "wiki/topics/qa-team-architecture.md",
+      "label": "QA team architecture",
+      "type": "topic",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 6527,
+      "degree": 3,
+      "x": 0.5,
+      "y": -0.866025,
+      "size": 8
+    }
+  ],
+  "edges": [
+    {
+      "id": "24b81d93403992ac",
+      "source": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "355b085344694472",
+      "source": "wiki/INDEX.md",
+      "target": "wiki/MECHANICS.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "40f703b80ee4999d",
+      "source": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
+      "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
+      "id": "46e4d81461b21d59",
+      "source": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "6054eb89bc06ebe2",
+      "source": "wiki/INDEX.md",
+      "target": "wiki/plans/INDEX.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "60f48295c62040c0",
+      "source": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "7912586a1929d0bb",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "a4f664175fd7ac76",
+      "source": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
+      "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "e56d58329e2a8982",
+      "source": "wiki/MECHANICS.md",
+      "target": "wiki/plans/INDEX.md",
+      "type": "link",
+      "relation": "link"
+    }
+  ]
+}

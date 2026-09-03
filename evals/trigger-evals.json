@@ -1,0 +1,82 @@
+[
+  {
+    "query": "Use the browser QA team to click through our staging checkout, cover guest and member variants, watch console/network, run regression, and file confirmed bugs to GitHub.",
+    "should_trigger": true
+  },
+  {
+    "query": "Please QA https://staging.example.com in Chrome like a user: test loading, empty, error, and success states across Billing and Account Settings and open Azure bugs for failures.",
+    "should_trigger": true
+  },
+  {
+    "query": "Do a hands-on regression pass of the release candidate in the browser, including responsive breakpoints, permissions, console errors, and failed requests.",
+    "should_trigger": true
+  },
+  {
+    "query": "Can a small agent team exploratory-test the onboarding workflow end to end and give me deduplicated tickets with repro steps and acceptance criteria?",
+    "should_trigger": true
+  },
+  {
+    "query": "Click around the Orders module and its Refund workflow, test role variants and failure recovery, then log any verified UX or functional defects.",
+    "should_trigger": true
+  },
+  {
+    "query": "I need browser-based QA across three modules, with a lead, regression coverage, keyboard testing, and DevTools evidence.",
+    "should_trigger": true
+  },
+  {
+    "query": "Retest GitHub issue 418 on the fix build in the real UI and check neighboring flows, network calls, and console output before marking the QA result.",
+    "should_trigger": true
+  },
+  {
+    "query": "Test every reachable state and variant of the profile editor in our signed-in browser and draft Azure work items for confirmed problems.",
+    "should_trigger": true
+  },
+  {
+    "query": "Run a mobile and desktop smoke suite by actually interacting with the site; treat accessibility and usability problems as first-class findings.",
+    "should_trigger": true
+  },
+  {
+    "query": "qa this workflow pls — real clicks, regression, console + requests, github tickets automatically if you can prove the bug",
+    "should_trigger": true
+  },
+  {
+    "query": "Write Playwright component tests for the date picker and commit them to the repository; no interactive browser session is needed.",
+    "should_trigger": false
+  },
+  {
+    "query": "Review this Figma frame for UX and accessibility issues before design handoff.",
+    "should_trigger": false
+  },
+  {
+    "query": "Create a GitHub issue from the bug report pasted below; the testing is already complete.",
+    "should_trigger": false
+  },
+  {
+    "query": "Analyze these server logs and tell me why the payments API returns 502; do not open a browser.",
+    "should_trigger": false
+  },
+  {
+    "query": "Build a unit-test strategy for the pricing module and recommend Jest coverage thresholds.",
+    "should_trigger": false
+  },
+  {
+    "query": "Test our native iOS onboarding flow on an iPhone simulator and file bugs.",
+    "should_trigger": false
+  },
+  {
+    "query": "Here is a console stack trace from production. Diagnose the likely React bug without navigating to the site.",
+    "should_trigger": false
+  },
+  {
+    "query": "Create a QA test plan document for next quarter, but do not execute any tests yet.",
+    "should_trigger": false
+  },
+  {
+    "query": "Run a standalone Lighthouse performance audit and return the score report only.",
+    "should_trigger": false
+  },
+  {
+    "query": "Review the pull request diff for missing edge cases and suggest automated tests; don't launch the app.",
+    "should_trigger": false
+  }
+]
