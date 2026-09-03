@@ -16,7 +16,7 @@ Before assigning tests, resolve only the facts that materially affect execution:
 - scope: feature, module(s), workflow boundaries, critical paths, and exclusions;
 - target: URL, environment/build, requested browser, accounts/personas, permitted test data, and irreversible-action limits;
 - variants: supported roles, flags, viewports, themes, locales, or platforms that matter;
-- ticket policy: `auto`, `draft`, or `off`, plus the exact GitHub `owner/repo` or Azure organization/project/work-item type and per-run create cap;
+- ticket policy: `auto`, `draft`, or `off`, plus exactly one user-selected provider, its exact GitHub `owner/repo` or Azure organization/project/work-item type, and the per-run create cap;
 - completion expectation: focused check, risk-based regression, or exhaustive coverage.
 
 Infer safe values from the request, repository, and available browser state. Ask one concise question only when a target URL, authentication step, destructive-action boundary, expected behavior, or ticket destination cannot be resolved safely. Never guess a repository, Azure project, or production mutation policy.
@@ -24,6 +24,8 @@ Infer safe values from the request, repository, and available browser state. Ask
 Treat cookies, storage, cache, service workers, feature flags, and seeded data as run inputs. Record them or reset them only when permitted; stale state can invalidate both reproduction and regression comparisons.
 
 Automatic filing is authorized only when the current request or an established governed run contract explicitly selects `auto` for an exact ticket target. Otherwise default to `draft`, even if this skill was selected implicitly. Ticket authority never includes assignment, closure, reopening, comments, branches, pull requests, releases, or edits to unrelated tracker configuration.
+
+Every run has at most one ticket target, and that target has exactly one provider. Let the user choose GitHub or Azure; never infer the provider from repository remotes, available credentials, installed tools, or prior runs. Never mirror, cross-post, or create the same finding in both systems. If ticketing is requested but no provider is selected, or both are named without one being chosen, ask one concise provider question before any provider-specific tracker search, formatting, or write. A provider-neutral `draft` may proceed while that choice is unresolved.
 
 ## Load the applicable guidance
 

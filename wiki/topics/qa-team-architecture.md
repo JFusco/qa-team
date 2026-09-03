@@ -45,6 +45,8 @@ The UX rubric uses the product's own design system and accessibility target when
 
 Automatic filing is fail-closed. It requires an explicit `auto` contract, exact provider target, authorization source, validated Lead triage, sufficient reproduction and evidence, redaction, a tracker scan using the final title and tracking key, unambiguous duplicate state, provider metadata validation, and an available per-run create slot.
 
+Provider routing is exclusive per run. The user selects either GitHub Issues or Azure Boards and its exact destination; the Lead never infers that choice from repository or credential state. The plan schema accepts one target object with one provider and rejects target lists or fields from the other provider. Findings are never mirrored or cross-posted between systems. An unresolved or ambiguous provider choice blocks provider-specific search and publishing while still allowing provider-neutral drafts.
+
 GitHub uses the provider skill's five-section Markdown structure. Azure uses six real HTML H2 sections. Both include exact UI reproduction, actual and expected behavior, acceptance criteria, resolved environment/profile/persona context, evidence, impact, anchors, cleanup, retest status, and regression scope.
 
 Existing tickets are reused without mutation only when an open exact-key match is unambiguous and already satisfies requested metadata. Title-only, closed, sensitive, ambiguous, or metadata-incomplete matches are held. A create receives one initial attempt and at most one transient retry after an exact-key search proves that no item exists.

@@ -118,9 +118,9 @@ The plan contains an immutable `contract` and a `coverage` matrix.
 - `browser_profiles`: browser, OS, viewport, and optional version/device scale.
 - `personas`: stable role IDs and sanitized test-account references.
 - `safety`: mutation policy, test-data namespace, forbidden actions, cleanup policy, and any explicit consequential-action authorization.
-- `ticketing`: mode, exact provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, and requested labels/tags. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
+- `ticketing`: mode, one user-selected provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, and requested labels/tags. The target is one object, never a list; its `provider` is either `github` or `azure`, and provider-incompatible fields are rejected. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
 
-An `auto` plan is invalid without both an exact GitHub/Azure target and an explicit authorization source. Non-read-only production testing is invalid without an explicit safety authorization source.
+An `auto` plan is invalid without both an exact target for the provider selected by the user and an explicit authorization source. One plan cannot target both GitHub and Azure. Non-read-only production testing is invalid without an explicit safety authorization source.
 
 Each coverage row requires:
 

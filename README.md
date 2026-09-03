@@ -12,7 +12,7 @@ It is designed for hands-on testing of web applications. It does not replace uni
 - Reviews responsive UX, keyboard and focus behavior, semantics, content clarity, and accessibility.
 - Correlates visible behavior with redacted console and network evidence.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
-- Drafts or safely files deduplicated GitHub Issues and Azure Boards work items.
+- Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
 
 ## Team roles
 
@@ -33,7 +33,7 @@ Specialists return immutable evidence handoffs. Only the Lead may merge findings
 | `auto` | Files sequentially only after explicit authorization, an exact destination, redaction review, duplicate search, evidence gates, and a per-run creation cap. |
 | `off` | Produces no ticket-formatted output and performs no tracker search or write. |
 
-Automatic filing supports exact GitHub Issues or Azure Boards destinations. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes.
+Each run uses at most one ticket provider. The user chooses GitHub Issues or Azure Boards and supplies its exact destination; the Lead never infers a provider or mirrors a finding into both systems. If both are available but neither is selected, the Lead asks which one to use before provider-specific search, formatting, or filing. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes.
 
 ## Install
 

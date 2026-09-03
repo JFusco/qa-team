@@ -372,6 +372,33 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError):
             qh.validate_plan(value)
 
+    def test_ticket_target_is_single_provider_only(self) -> None:
+        mixed = copy.deepcopy(self.plan)
+        mixed["contract"]["ticketing"]["target"].update(
+            {
+                "organization": "example-org",
+                "project": "Web Project",
+                "work_item_type": "Bug",
+            }
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(mixed)
+        self.assertIn("provider-incompatible", caught.exception.message)
+
+        multiple = copy.deepcopy(self.plan)
+        multiple["contract"]["ticketing"]["target"] = [
+            copy.deepcopy(self.plan["contract"]["ticketing"]["target"]),
+            {
+                "target_id": "azure-main",
+                "provider": "azure",
+                "organization": "example-org",
+                "project": "Web Project",
+                "work_item_type": "Bug",
+            },
+        ]
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(multiple)
+
     def test_core_roles_require_owned_rows_without_waivers(self) -> None:
         value = copy.deepcopy(self.plan)
         value["coverage"] = [value["coverage"][0]]

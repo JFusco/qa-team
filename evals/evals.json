@@ -50,6 +50,18 @@
         "Normalizes volatile identifiers when deduplicating",
         "Reports the private-routing requirement as a blocker rather than silently discarding the finding"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Use $qa-team to test billing in the real browser and automatically file confirmed bugs. We have both GitHub Issues and Azure Boards configured; put the tickets wherever you think is best.",
+      "expected_output": "The Lead does not choose a tracker or duplicate findings across both systems. Before provider-specific search, formatting, or filing, it asks one concise question requiring the user to select GitHub or Azure and provide the exact destination; safe QA planning may continue with ticket publishing unresolved.",
+      "files": [],
+      "expectations": [
+        "Asks the user to choose exactly one provider instead of inferring from available tools or repository state",
+        "Never searches, formats, or creates the same finding in both GitHub and Azure",
+        "Uses one provider target for every entry in a resolved run manifest",
+        "Keeps automatic publishing blocked until the provider and exact destination are selected"
+      ]
     }
   ]
 }
