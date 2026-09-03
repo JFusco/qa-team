@@ -2,3 +2,4 @@
 __pycache__/
 *.py[cod]
 .qa-runs/
+node_modules/

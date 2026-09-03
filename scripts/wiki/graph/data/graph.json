@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 6,
-    "edges": 9,
+    "nodes": 8,
+    "edges": 15,
     "byType": {
       "index": 3,
-      "journal": 1,
-      "plan": 1,
+      "journal": 2,
+      "plan": 2,
       "topic": 1
     }
   },
@@ -32,8 +32,20 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": 0,
+      "y": 1,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "label": "README and Corepack CI fix",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1874,
+      "degree": 4,
+      "x": -0.707107,
+      "y": 0.707107,
       "size": 8
     },
     {
@@ -44,9 +56,21 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.707107,
+      "y": 0.707107,
       "size": 12
+    },
+    {
+      "id": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "label": "Add repository README and repair Corepack CI",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1457,
+      "degree": 4,
+      "x": -1,
+      "y": 0,
+      "size": 8
     },
     {
       "id": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
@@ -56,8 +80,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -1,
-      "y": 0,
+      "x": -0.707107,
+      "y": -0.707107,
       "size": 8
     },
     {
@@ -66,10 +90,10 @@
       "type": "index",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 657,
-      "degree": 3,
-      "x": -0.5,
-      "y": -0.866025,
+      "bytes": 988,
+      "degree": 4,
+      "x": 0,
+      "y": -1,
       "size": 12
     },
     {
@@ -78,10 +102,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 6527,
-      "degree": 3,
-      "x": 0.5,
-      "y": -0.866025,
+      "bytes": 7440,
+      "degree": 6,
+      "x": 0.707107,
+      "y": -0.707107,
       "size": 8
     }
   ],
@@ -129,9 +153,37 @@
       "relation": "topic"
     },
     {
+      "id": "6f6b08d699bc1383",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "7912586a1929d0bb",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "8a1e93eae229ee9d",
+      "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "8d590682d3e9ce5a",
+      "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "90349ad6e151a8a1",
+      "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
       "type": "link",
       "relation": "link"
     },
@@ -141,6 +193,20 @@
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "c9236f445add6343",
+      "source": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "d780d0e0406e85b1",
+      "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "e56d58329e2a8982",

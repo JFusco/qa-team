@@ -1,0 +1,18 @@
+{
+  "name": "qa-team",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A reusable Codex skill for evidence-backed browser QA orchestration.",
+  "type": "commonjs",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24.14.0"
+  },
+  "scripts": {
+    "test": "python3 -B scripts/test_qa_harness.py",
+    "validate:skill": "python3 -B scripts/validate_skill.py",
+    "wiki:build": "node scripts/wiki/build-graph.cjs",
+    "wiki:check": "node scripts/wiki/check.cjs",
+    "validate": "pnpm run test && pnpm run validate:skill && pnpm run wiki:check"
+  }
+}

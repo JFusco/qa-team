@@ -62,3 +62,9 @@ The root `SKILL.md` stays concise and links every conditional reference directly
 - [Anthropic eval schema](https://github.com/anthropics/skills/blob/main/skills/skill-creator/references/schemas.md#evalsjson)
 
 Workflow evals use the published `expectations` schema. Balanced trigger evals distinguish hands-on browser QA from nearby but out-of-scope requests. The harness unit suite includes adversarial authority, redaction, artifact-tampering, role-integrity, variant, deduplication, provider-format, idempotency, and completion cases.
+
+## Repository packaging and CI
+
+The root `README.md` is the human-facing entrypoint for installation, invocation, team roles, ticket safety, and deterministic validation. It summarizes rather than replaces `SKILL.md`; agent behavior continues to be governed by the skill and its directly linked references.
+
+The QA runtime remains a dependency-free Python harness. A minimal private `package.json` and frozen `pnpm-lock.yaml` exist to satisfy the canonical context-wiki GitHub workflows, which deliberately install the declared package manager before running repository checks. The package declares the same pnpm and Node versions as the wiki kit and exposes `wiki:check` plus a single `pnpm validate` entrypoint for harness tests, skill validation, and wiki integrity. Keeping this compatibility layer in repository scaffolding allows checksum-managed workflow assets to remain unmodified and drift-detectable.
