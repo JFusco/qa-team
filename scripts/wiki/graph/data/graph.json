@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 18,
-    "edges": 47,
+    "nodes": 20,
+    "edges": 51,
     "byType": {
       "index": 3,
       "journal": 6,
-      "plan": 8,
+      "plan": 10,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.766044,
-      "y": 0.642788,
+      "x": 0.809017,
+      "y": 0.587785,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.587785,
+      "y": 0.809017,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.173648,
-      "y": 0.984808,
+      "x": 0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": -0.173648,
-      "y": 0.984808,
+      "x": 0,
+      "y": 1,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": -0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": -0.766044,
-      "y": 0.642788,
+      "x": -0.587785,
+      "y": 0.809017,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.939693,
-      "y": 0.34202,
+      "x": 0.951057,
+      "y": 0.309017,
       "size": 12
     },
     {
@@ -137,8 +137,33 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.939693,
-      "y": 0.34202,
+      "x": -0.809017,
+      "y": 0.587785,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
+      "label": "Align QA-team setup and quality gates with ai-orchestration",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 1,
+          "url": "https://github.com/jfusco/qa-team/issues/1"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 5,
+          "url": "https://github.com/jfusco/qa-team/pull/5"
+        }
+      ],
+      "bytes": 4973,
+      "degree": 2,
+      "x": -0.951057,
+      "y": 0.309017,
       "size": 8
     },
     {
@@ -168,8 +193,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.939693,
-      "y": -0.34202,
+      "x": -0.951057,
+      "y": -0.309017,
       "size": 8
     },
     {
@@ -180,8 +205,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.766044,
-      "y": -0.642788,
+      "x": -0.809017,
+      "y": -0.587785,
       "size": 8
     },
     {
@@ -192,8 +217,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.587785,
+      "y": -0.809017,
       "size": 8
     },
     {
@@ -211,8 +236,27 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.173648,
-      "y": -0.984808,
+      "x": -0.309017,
+      "y": -0.951057,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-ae23f6d377.md",
+      "label": "Installable QA Skill with Workflow Discovery",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 2,
+          "url": "https://github.com/jfusco/qa-team/pull/2"
+        }
+      ],
+      "bytes": 6510,
+      "degree": 2,
+      "x": 0,
+      "y": -1,
       "size": 8
     },
     {
@@ -223,8 +267,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": 0.173648,
-      "y": -0.984808,
+      "x": 0.309017,
+      "y": -0.951057,
       "size": 8
     },
     {
@@ -235,8 +279,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": 0.5,
-      "y": -0.866025,
+      "x": 0.587785,
+      "y": -0.809017,
       "size": 8
     },
     {
@@ -256,12 +300,24 @@
           "kind": "issue",
           "number": 4,
           "url": "https://github.com/jfusco/qa-team/issues/4"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 2,
+          "url": "https://github.com/jfusco/qa-team/pull/2"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 5,
+          "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 3404,
-      "degree": 10,
-      "x": 0.766044,
-      "y": -0.642788,
+      "bytes": 4287,
+      "degree": 12,
+      "x": 0.809017,
+      "y": -0.587785,
       "size": 12
     },
     {
@@ -271,9 +327,9 @@
       "aliases": [],
       "githubRefs": [],
       "bytes": 14763,
-      "degree": 20,
-      "x": 0.939693,
-      "y": -0.34202,
+      "degree": 22,
+      "x": 0.951057,
+      "y": -0.309017,
       "size": 8
     }
   ],
@@ -398,6 +454,13 @@
       "relation": "topic"
     },
     {
+      "id": "6742e3c7a4227a3c",
+      "source": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "6ee6bc5c031fab17",
       "source": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -471,6 +534,13 @@
       "id": "90349ad6e151a8a1",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
       "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "90d27afe29c3ab1d",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-ae23f6d377.md",
       "type": "link",
       "relation": "link"
     },
@@ -594,9 +664,23 @@
       "relation": "plan"
     },
     {
+      "id": "e1077a85ee07ad57",
+      "source": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-ae23f6d377.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "e56d58329e2a8982",
       "source": "wiki/MECHANICS.md",
       "target": "wiki/plans/INDEX.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "e78eb38ff1cf3846",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
       "type": "link",
       "relation": "link"
     },
