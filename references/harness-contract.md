@@ -34,7 +34,7 @@ run/
 
 The Lead owns every file except the immutable specialist files under `handoffs/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or publish tickets.
 
-All documents use `schema_version: "browser-qa/v2"`. Version 1 artifacts are rejected rather than normalized silently. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
+All documents use `schema_version: "browser-qa/v3"`. Version 1 and version 2 artifacts are rejected rather than normalized silently. If a v2 run is in flight, preserve its directory as historical evidence, start a new run directory, and regenerate the plan and every derived artifact from v3 templates. Before publishing from the restarted run, search by the same deterministic exact tracking keys and reuse any proven open exact-key ticket already created by the earlier run; never recreate it. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
 
 ## Authoring sequence
 
@@ -75,7 +75,7 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" merge --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" --triage "$QA_RUN_DIR/triage.json" --out "$QA_RUN_DIR/ledger.json"
    ```
 
-6. For `auto` only, generate the deterministic tracker search plan. Then create the full tracker-scan template, replace its single placeholder search with one result per `scan-plan.json` entry, and use the applicable tracker skill to run both exact-key and exact-title searches. Set `matches` to an empty array when no item matched. For every match, record `observed_tracking_key` and `key_evidence`; `key_match: true` is valid only when the observed value equals the searched key. Do not claim a search occurred unless it did. Skip this step for unresolved `draft` and all `off` runs.
+6. For `auto` only, generate the deterministic tracker search plan. Then create the full tracker-scan template, replace its single placeholder search with one result per `scan-plan.json` entry, and use the applicable tracker skill to run both exact-key and exact-title searches. The scan plan's `required_provider_fields` lists fields that must be verified on the target process; for an Azure Bug this is `System.Description`, `Microsoft.VSTS.TCM.ReproSteps`, and `Microsoft.VSTS.TCM.SystemInfo`. Populate the tracker scan's top-level `provider_field_validation` with the exact required list, one observation per field (`reference_name`, `data_type: "html"`, and `read_only: false`), and direct evidence. Use `status: "not-required"` with empty field arrays when the plan has no required provider fields. Per-search `metadata_validation` covers requested labels and tags only. Set `matches` to an empty array when no item matched. For every match, record `observed_tracking_key` and `key_evidence`; `key_match: true` is valid only when the observed value equals the searched key. Do not claim a search or field check occurred unless it did. Skip this step for unresolved `draft` and all `off` runs.
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" scan-plan --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" --out "$QA_RUN_DIR/scan-plan.json"
@@ -97,7 +97,24 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" record-ticket --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" --tracker-scan "$QA_RUN_DIR/tracker-scan.json" --manifest "$QA_RUN_DIR/ticket-manifest.json" --results "$QA_RUN_DIR/ticket-results.json" --tracking-key "$TRACKING_KEY" --status created --external-id "$EXTERNAL_ID" --url "$TICKET_URL" --verified
    ```
 
-   Add one `--applied-label` or `--applied-tag` argument for every requested value. A result URL must resolve to the exact manifest target and external ID.
+   Add one `--applied-label` or `--applied-tag` argument for every requested value. A result URL must resolve to the exact manifest target and external ID. For a created Azure work item, read all manifest `azure_fields` back from the work item, calculate the harness-format `sha256:` digest of each exact returned HTML string, and record every reference plus direct read-back evidence:
+
+   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" record-ticket \
+     --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" \
+     --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" \
+     --tracker-scan "$QA_RUN_DIR/tracker-scan.json" \
+     --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+     --results "$QA_RUN_DIR/ticket-results.json" \
+     --tracking-key "$TRACKING_KEY" --status created \
+     --external-id "$EXTERNAL_ID" --url "$TICKET_URL" --verified \
+     --verified-field "System.Description=$DESCRIPTION_DIGEST" \
+     --verified-field "Microsoft.VSTS.TCM.ReproSteps=$REPRO_STEPS_DIGEST" \
+     --verified-field "Microsoft.VSTS.TCM.SystemInfo=$SYSTEM_INFO_DIGEST" \
+     --field-verification-evidence "$READBACK_EVIDENCE"
+   ```
+
+   The verified field set and digests must exactly match the manifest. These arguments are invalid for GitHub, reused, partial, failed, or otherwise non-created results.
 
 9. Finalize after all scoped rows and ticket entries have explicit outcomes:
 
@@ -138,7 +155,9 @@ The harness derives `not-run` only when no specialist execution exists. Speciali
 
 ## Handoff contract
 
-Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, evidence list, and ordered `checkpoint_results`. The source role must own that coverage row, and the execution profile and persona must exactly match its planned variants. A different role performing an independent confirmation needs a separate coverage row owned by that role and a distinct attempt ID. A blocked execution requires a reason and takes precedence over a pass for the same row. Every handoff also records run-level cleanup; `completed` cleanup requires direct evidence, while `not-required`, `pending`, and `blocked` require an explanation.
+Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, evidence list, and ordered `checkpoint_results`. The source role must own that coverage row, and the execution profile and persona must exactly match its planned variants. A different role performing an independent confirmation needs a separate coverage row owned by that role and a distinct attempt ID. A blocked execution requires a reason and takes precedence over a pass for the same row.
+
+Every handoff also records run-level cleanup with `status`, cleanup `evidence`, and an `artifacts` inventory. Every mutable application item gets a stable `artifact_id`, a `kind` (`application-draft`, `test-record`, `upload`, `cart`, `generated-document`, or `other`), `ownership` (`current-run`, `pre-existing`, `shared`, or `ambiguous`), `disposition` (`discarded`, `deleted`, `retained`, `not-touched`, or `blocked`), and `evidence_ids`. A discarded or deleted item requires direct cleanup evidence. A retained item requires both a reason and `retention_basis` of `user-request` or `documented-investigation`. Protected ownership cannot be discarded or deleted. A completed cleanup cannot leave current-run items blocked or untouched. `not-required` has no artifacts; `pending`, `blocked`, and `not-required` require notes. Current-run unsaved application drafts are discarded after evidence capture by default; sanitized ticket drafts under `QA_RUN_DIR` are retained report artifacts and do not belong in the application-artifact inventory.
 
 Checkpoint results must match the planned checkpoint count and order. Each records the checkpoint ID, `pass`, `fail`, `blocked`, `not-run`, or `needs-product-decision`, the observed state, and evidence IDs from that same execution. Blocked and not-run results require a reason; every result except not-run requires evidence. The harness derives the execution status from its results. A pass requires every checkpoint to pass, while any blocked, not-run, or product-decision checkpoint remains an incomplete coverage gap. A checkpoint whose expected state source is `unknown` can only be blocked, not-run, or `needs-product-decision`.
 
@@ -147,7 +166,8 @@ Evidence requires a stable ID, kind, redaction state, and a relative artifact pa
 Every candidate finding requires:
 
 - the affected case IDs and semantic identity fields;
-- exact numbered UI steps, actual and expected behavior;
+- a detailed description of the finding and its impact;
+- preconditions, exact contiguous numbered UI steps, and actual and expected behavior;
 - all reproduction attempts and the subset where the issue was observed;
 - reproduction mode, confidence, impact, and proposed severity;
 - requirement, design-system, WCAG, heuristic, or product-convention anchor;
@@ -203,27 +223,28 @@ Automatic filing requires all gates below:
 - `G011`: a closed/resolved match is reviewed rather than silently reused.
 - `G012`: probable duplicates have a Lead decision.
 - `G013`: acceptance criteria exist.
-- `G015`: requested tracker metadata validation did not fail.
+- `G015`: requested labels or tags did not pass tracker metadata validation.
 - `G016`: the plan's maximum number of new tickets was reached.
 - `G017`: a title-only tracker match requires Lead review.
 - `G018`: tracker search used a title other than the final provider title.
 - `G019`: an exact-key match has unresolved tracker state.
 - `G020`: an existing exact-key item has not been proven to satisfy requested labels or tags.
 - `G021`: the failed workflow step still has an `unknown` expectation source.
+- `G022`: required provider-field validation did not prove the exact fields are writable HTML.
 
-No match produces `create` until `max_new_tickets` is reached. One unambiguous open exact tracking-key match produces `reuse` only when the scan records the exact observed key and evidence location; when metadata was requested, that match must also include observed labels/tags and explicitly prove they are satisfied. A title-only, closed, resolved, ambiguous, metadata-unverified, or unproven-key match produces `hold`; never reuse by title alone. `draft` produces complete provider-neutral Markdown drafts without writing, even before a target is selected, but missing or nonterminal Lead triage keeps the run incomplete. `off` suppresses ticket output and stores no ticket-formatted body.
+No match produces `create` until `max_new_tickets` is reached. One unambiguous open exact tracking-key match produces `reuse` only when the scan records the exact observed key and evidence location; when metadata was requested, that match must also include observed labels/tags and explicitly prove they are satisfied. A title-only, closed, resolved, ambiguous, metadata-unverified, provider-field-unverified, or unproven-key match produces `hold`; never reuse by title alone. `draft` produces complete provider-neutral Markdown previews without writing when a target has not been selected. That preview is not an exact future provider payload: after target selection, regenerate the manifest and show the exact GitHub or Azure payload before separately asking for filing authorization. Missing or nonterminal Lead triage keeps the run incomplete. `off` suppresses ticket output and stores no ticket-formatted body.
 
 The secret scan is a backstop, not proof that evidence is safe. The Lead remains responsible for redaction and private routing.
 
 ## Ticket manifest and results
 
-The manifest is the only publishing queue. It is sorted by severity and tracking key. Each entry contains the provider target, exact title, provider-formatted body, requested metadata, dedupe evidence, operation, gate reasons, and a retry policy. GitHub bodies have the required five level-two sections; Azure bodies use escaped HTML with the required six real level-two heading elements. Both render resolved browser, version, OS, viewport, persona, owner role, modeled flags and test data, anchors, hypothesis, cleanup/retest guidance, and regression scope. Missing optional facts render as `Not recorded`.
+The manifest is the only publishing queue. It is sorted by severity and tracking key. Each entry contains the provider target, exact title, provider-formatted body, requested metadata, dedupe evidence, operation, gate reasons, and a retry policy. GitHub uses the required five-section Markdown issue body and no Azure fields. Azure uses the required six-section HTML description. When the selected Azure work-item type is `Bug`, `azure_fields` additionally maps that description to `System.Description`, detailed reproduction and actual/expected behavior to `Microsoft.VSTS.TCM.ReproSteps`, and resolved environment data to `Microsoft.VSTS.TCM.SystemInfo`. All forms render browser, version, OS, viewport, persona, owner role, modeled flags and test data, anchors, hypothesis, cleanup/retest guidance, and regression scope. Missing optional facts render as `Not recorded`.
 
 Ledgers are sealed to the canonical plan digest. Before scan planning, manifest generation, recording, or finalization, the harness rederives the ledger from the original immutable handoffs plus Lead triage and compares it byte-for-byte. Manifests are then sealed to the exact plan, canonical ledger, and tracker-scan digests. Validation, recording, and finalization rederive the canonical manifest and compare it byte-for-byte; a recomputed checksum alone cannot authorize changed evidence, sensitivity, or operations.
 
 Every write uses the tracking key as its idempotency key. Retry only a rate limit or transient failure, within `max_write_attempts`. If the outcome is uncertain, search the exact tracking key before retrying: record an open exact-key match as reused, retry once with the same key only after a confirmed no-match, and hold closed, title-only, or ambiguous results. A partial creation or verification mismatch is recorded as partial and must never cause a replacement ticket.
 
-Only the Lead processes `create` or `reuse` entries. `record-ticket` is idempotent for an identical result and exits with a conflict if the same tracking key is later associated with different content. A created/reused result is not complete until its URL and external ID are verified.
+Only the Lead processes `create` or `reuse` entries. `record-ticket` is idempotent for an identical result and exits with a conflict if the same tracking key is later associated with different content. A created/reused result is not complete until its URL and external ID are verified. A created Azure result has the additional exact-content gate: `verified_fields` must contain every manifest `azure_fields` reference with the digest of the exact HTML read back from Azure, and `field_verification_evidence` must identify the read-back proof. Missing, extra, or mismatched fields fail with `TICKET_FIELD_VERIFICATION_MISMATCH`; field verification data is rejected for every result other than a created Azure item.
 
 ## Exit codes
 
@@ -250,3 +271,5 @@ General commands use:
 
 The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete.
 It also reports planned checkpoint totals by disposition. Blocked discovery or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.
+
+The report's `cleanup` object includes total artifacts, disposition counts, and the full discovery-plus-specialist artifact inventory. The `tickets` object carries more than aggregate counts: it includes the selected mode and target, an overall handoff status, one disposition per finding, verified URLs when available, and a deterministic `next_action`. Drafted findings also carry a reviewed Markdown or HTML `ticket_preview`, including detailed description and impact, system context, reproduction, actual and expected behavior, evidence, and acceptance criteria. A resolved draft target yields status `drafts-ready`, a provider-specific preview with `exact_for_filing: true`, and an explicit reply phrase for authorization. An unresolved draft whose only remaining gate is its target yields status `target-required`, a preliminary provider-neutral preview with `exact_for_filing: false`, and `next_action.kind: "select-ticket-target"`; it asks only for GitHub `owner/repo` or Azure organization/project. Any other held draft yields `drafts-incomplete` and `next_action.kind: "resolve-draft-blockers"`; it cannot produce a filing-authorization prompt until its content, evidence, privacy, triage, and duplicate gates pass. After target selection, regenerate the exact provider-specific preview and request write authorization separately. Human-facing summaries must render this as the final **Ticket status and next step** section so `draft`, `auto`, and `off` outcomes cannot be mistaken for one another.

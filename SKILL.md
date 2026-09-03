@@ -16,7 +16,8 @@ Before assigning tests, resolve only the facts that materially affect execution:
 - scope: feature, module(s), workflow boundaries, critical paths, and exclusions;
 - target: URL, environment/build, requested browser, accounts/personas, permitted test data, and irreversible-action limits;
 - variants: supported roles, flags, viewports, themes, locales, or platforms that matter;
-- ticket policy: `auto`, `draft`, or `off`, plus exactly one user-selected provider, its exact GitHub `owner/repo` or Azure organization/project/work-item type, and the per-run create cap;
+- ticket policy: `auto`, `draft`, or `off`, plus exactly one user-selected provider, its exact GitHub `owner/repo` or Azure organization/project, and the per-run create cap; QA defects use Azure work-item type `Bug` unless the user explicitly selects another existing type;
+- cleanup: identify current-run test records and transient application drafts, whether any must be retained, and the safe discard/delete boundary;
 - completion expectation: focused check, risk-based regression, or exhaustive coverage.
 
 Infer safe values from the request, repository, and available browser state. Ask one concise question only when a target URL, authentication step, destructive-action boundary, expected behavior, or ticket destination cannot be resolved safely. Never guess a repository, Azure project, or production mutation policy.
@@ -24,6 +25,8 @@ Infer safe values from the request, repository, and available browser state. Ask
 Treat cookies, storage, cache, service workers, feature flags, and seeded data as run inputs. Record them or reset them only when permitted; stale state can invalidate both reproduction and regression comparisons.
 
 Automatic filing is authorized only when the current request or an established governed run contract explicitly selects `auto` for an exact ticket target. Otherwise default to `draft`, even if this skill was selected implicitly. Ticket authority never includes assignment, closure, reopening, comments, branches, pull requests, releases, or edits to unrelated tracker configuration.
+
+Do not leave an omitted ticket destination implicit. When the request does not resolve the ticket mode and exact target, ask one concise routing question near the start of the run: whether findings should be `draft`, `auto`, or `off`; and, for `draft` or `auto`, whether the destination is GitHub `owner/repo` or Azure organization/project. Use Azure work-item type `Bug` for ordinary QA defects unless the user explicitly names another existing type. Continue safe browser testing in provider-neutral `draft` mode while awaiting an answer rather than blocking coverage. If the user does not answer before finalization, preserve the provider-neutral drafts and ask only for the exact target. After the user selects it, regenerate the manifest as an exact provider-specific preview and separately request filing authorization; target selection by itself is not write authority.
 
 Every run has at most one ticket target, and that target has exactly one provider. Let the user choose GitHub or Azure; never infer the provider from repository remotes, available credentials, installed tools, or prior runs. Never mirror, cross-post, or create the same finding in both systems. If ticketing is requested but no provider is selected, or both are named without one being chosen, ask one concise provider question before any provider-specific tracker search, formatting, or write. A provider-neutral `draft` may proceed while that choice is unresolved.
 
@@ -49,6 +52,8 @@ Read only the resources needed for the current stage; every reference is linked 
 - [Azure Boards](references/azure-boards.md) only for an Azure target.
 
 After loading this file, set `QA_SKILL_DIR` to its absolute containing directory and `QA_RUN_DIR` to an absolute writable run-artifact directory. Run every harness command as `python3 "$QA_SKILL_DIR/scripts/qa_harness.py"`; never assume the tested repository is the skill directory. Generate plan, handoff, triage, and tracker-scan starting shapes with the harness `template` command, then replace every example or placeholder before accepting the artifact.
+
+Author only `browser-qa/v3` artifacts. The harness rejects both v1 and v2 rather than upgrading them silently. If a run was in flight on v2, leave that directory immutable, start a new run directory, regenerate every artifact from the current templates, and search the tracker by the same deterministic exact keys before publishing. Reuse a proven open exact-key ticket; never recreate it during migration.
 
 Load and follow the available `control-in-app-browser` or explicitly requested browser skill before controlling a browser. Use its documented console and network facilities; do not substitute static source inspection for requested hands-on testing. Before publishing, load and follow `github-issue-creator` or `azure-work-item-creator` for the resolved destination.
 
@@ -78,9 +83,10 @@ Track this sequence; it prevents browser work from outrunning safety, evidence, 
 - [ ] Establish console/network baselines, then exercise every assigned checkpoint with real clicks, typing, scrolling, keyboard input, and touch where supported.
 - [ ] Validate each immutable handoff before accepting it.
 - [ ] Reproduce candidates when needed, merge all handoffs deterministically, and record Lead triage separately from specialist claims.
-- [ ] In `auto`, generate `scan-plan.json`, scan its exact tracker keys and provider-final titles, and validate `tracker-scan.json`; skip tracker search for unresolved `draft` and all `off` runs. Then generate the gated manifest from the original handoffs and Lead triage.
-- [ ] In `auto`, publish eligible entries sequentially through the provider skill and record each external result immediately. `draft` and `off` never enter the publishing step.
-- [ ] Run the harness finalizer, clean up test data, and return the run report.
+- [ ] In `auto`, generate `scan-plan.json`, scan its exact tracker keys and provider-final titles, and validate `tracker-scan.json`; skip tracker search for unresolved `draft` and all `off` runs. For Azure, populate the top-level `provider_field_validation` with every required reference name, the observed `data_type: "html"`, `read_only: false`, and direct evidence. Per-search `metadata_validation` covers labels and tags only. Then generate the gated manifest from the original handoffs and Lead triage.
+- [ ] In `auto`, publish eligible entries sequentially through the provider skill and record each external result immediately. A created Azure item must include exact read-back content digests for all manifest fields plus field-verification evidence. `draft` and `off` never enter the publishing step.
+- [ ] After evidence is secured, inventory every mutable application artifact with stable ID, kind, ownership, disposition, and evidence. Discard unsaved current-run application drafts and remove other current-run test data when safe and permitted. Preserve only items the user explicitly asked to retain or that have a recorded, necessary investigation purpose. Never delete pre-existing, shared, or ambiguously owned content.
+- [ ] Run the harness finalizer, clean up test data, and return the run report with the explicit ticket handoff described below.
 
 A deterministic observation with strong direct evidence may be confirmed in one run; otherwise record separate observed and attempted counts. If a test exposes a secret, private data, an exploitable security condition, or suspected data loss, stop that scenario immediately, preserve only sanitized minimum evidence, and alert the Lead for approved private routing before any further reproduction. Public tickets must never contain exploitable details, secrets, or customer data.
 
@@ -90,6 +96,7 @@ Each specialist must return coverage results plus, for every candidate finding:
 
 - one ordered checkpoint result per planned checkpoint, with observed state and evidence IDs;
 - provisional ID and concise title;
+- detailed description of the observed finding and why it matters;
 - module, route, workflow, state, and affected variants;
 - environment, build/commit when known, browser/OS, viewport, persona, flags, and sanitized test-data identifier;
 - preconditions and exact numbered UI reproduction steps;
@@ -124,4 +131,19 @@ Map the verdict consistently:
 
 `Blocked` and `not-run` never count as passes. “No defects found” is meaningful only alongside demonstrated coverage.
 
-Return a concise run report with the verdict (`pass`, `pass-with-issues`, `fail`, or `blocked`), environment/build/browser, coverage totals, ticket or draft links, highest-risk findings, evidence gaps, cleanup status, and residual risk.
+## Close with the ticket handoff
+
+Return a concise run report with the verdict (`pass`, `pass-with-issues`, `fail`, or `blocked`), environment/build/browser, coverage totals, highest-risk findings, evidence gaps, cleanup status, and residual risk. Always include a final **Ticket status and next step** section rendered from the finalizer's `tickets` object, even when there are no findings. Put it after artifact and cleanup notes so the user is never left to infer what happens next.
+
+State the selected mode and whether any external write occurred. List every validated finding with its `created`, `reused`, `drafted`, `held`, `suppressed`, `failed`, `partial`, or `pending` disposition; include verified links for created or reused tickets and a concise reason for every other disposition.
+
+Before asking the user to authorize creation of drafted tickets, render a ticket-ready preview for every proposed item; a title-and-severity list is not enough. Each preview must include a detailed finding and impact description, environment/build and system information, browser/OS/viewport/persona/flags, preconditions, numbered reproduction steps, actual behavior, expected results, evidence or an explicit evidence gap, and independently testable acceptance criteria. Use the exact reviewed manifest body that will be sent to the selected provider so authorization covers the content that will actually be filed.
+
+Keep provider payloads distinct. GitHub receives one normal Markdown issue body. For an Azure Boards `Bug`, keep the six-section HTML description in `System.Description` and also populate the dedicated `Microsoft.VSTS.TCM.ReproSteps` and `Microsoft.VSTS.TCM.SystemInfo` HTML fields from the manifest; do not bury reproduction and environment data only in `System.Description`. Before writing, prove through the tracker scan's top-level `provider_field_validation` that all three exact fields exist as writable HTML fields; failure is `G022_PROVIDER_FIELD_VALIDATION_FAILED`. After a create, read every field back and record its exact content digest plus evidence with `--verified-field` and `--field-verification-evidence`. Hold the item if its configured Bug form cannot accept or reproduce the mapped content.
+
+- In `draft`, say plainly that no tickets were created and show each complete preview. If any finding is held by a content, evidence, privacy, triage, or duplicate gate, the finalizer reports `drafts-incomplete`, lists its reason codes, and requests no filing authorization. If all proposed drafts pass those gates and the target is known, the finalizer reports `drafts-ready`; show the provider-specific preview with `exact_for_filing: true` and use its explicit reply phrase to request authorization. If the only missing gate is the target, the finalizer reports `target-required`; label the provider-neutral preview preliminary with `exact_for_filing: false` and ask only for exactly one GitHub `owner/repo` or Azure organization/project for Bug work items. After the user selects it, regenerate and show the exact provider-specific payload, then ask for filing authorization in a separate step.
+- In `auto`, identify every created or reused ticket by link. If anything is held, failed, partial, or pending, name the blocker and exact corrective action; otherwise direct the user to track the issues and request a focused retest when fixes are available.
+- In `off`, say that neither drafts nor tickets were created and explain that the user can request `draft` or explicitly authorized `auto` with one exact target.
+- With no validated findings, state that no bug ticket is recommended. Never offer ticket creation for `not-a-defect`, duplicate, sensitive-public-route, or unresolved product-decision items as though they were eligible.
+
+Application drafts and ticket drafts have different lifecycles. Every mutable application artifact from discovery and specialist execution is recorded with `artifact_id`, `kind`, `ownership`, `disposition`, and `evidence_ids`. Unsaved specs, forms, uploads, and other application state owned by the current run are cleanup targets and should be discarded after evidence capture by default. A retained current-run item requires a reason and `retention_basis` of `user-request` or `documented-investigation`. Pre-existing, shared, and ambiguous items are never discarded or deleted. Sanitized ticket drafts under `QA_RUN_DIR` are run artifacts, not cleanup targets, and remain available for review or later authorization. If application cleanup is blocked or unsafe, name the exact remaining item and required user action instead of claiming completion.

@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
 
-SCHEMA_VERSION = "browser-qa/v2"
+SCHEMA_VERSION = "browser-qa/v3"
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -98,6 +98,16 @@ SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 CONFIDENCE_RANK = {"confirmed": 0, "high": 1, "medium": 2, "low": 3}
 REPRODUCTION_RANK = {"deterministic": 0, "repeatable": 1, "intermittent": 2, "unconfirmed": 3}
 SENSITIVITY_RANK = {"none": 0, "privacy": 1, "security": 2, "credential": 3, "data-loss": 4}
+CLEANUP_ARTIFACT_KINDS = {
+    "application-draft",
+    "test-record",
+    "upload",
+    "cart",
+    "generated-document",
+    "other",
+}
+CLEANUP_OWNERSHIP_VALUES = {"current-run", "pre-existing", "shared", "ambiguous"}
+CLEANUP_DISPOSITION_VALUES = {"discarded", "deleted", "retained", "not-touched", "blocked"}
 
 STABLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,127}$")
 RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
@@ -351,10 +361,11 @@ def validate_expectation_source(value: Any, path: str, discovery_evidence_ids: s
 
 def validate_cleanup(value: Any, path: str, *, used_evidence_ids: set[str] | None = None) -> dict[str, Any]:
     cleanup = expect_object(value, path)
-    expect_keys(cleanup, path, required={"status", "evidence"}, optional={"notes"})
+    expect_keys(cleanup, path, required={"status", "evidence", "artifacts"}, optional={"notes"})
     cleanup_status = expect_enum(cleanup["status"], f"{path}.status", {"completed", "not-required", "blocked", "pending"})
     cleanup_evidence = expect_list(cleanup["evidence"], f"{path}.evidence")
     evidence_ids = set() if used_evidence_ids is None else set(used_evidence_ids)
+    cleanup_evidence_ids: set[str] = set()
     for evidence_index, raw_evidence in enumerate(cleanup_evidence):
         item_path = f"{path}.evidence[{evidence_index}]"
         item = validate_evidence(raw_evidence, item_path)
@@ -362,10 +373,95 @@ def validate_cleanup(value: Any, path: str, *, used_evidence_ids: set[str] | Non
         if evidence_id in evidence_ids:
             fail("duplicate evidence_id", f"{item_path}.evidence_id")
         evidence_ids.add(evidence_id)
+        cleanup_evidence_ids.add(evidence_id)
+    artifact_ids: set[str] = set()
+    for artifact_index, raw_artifact in enumerate(expect_list(cleanup["artifacts"], f"{path}.artifacts")):
+        artifact_path = f"{path}.artifacts[{artifact_index}]"
+        artifact = expect_object(raw_artifact, artifact_path)
+        expect_keys(
+            artifact,
+            artifact_path,
+            required={"artifact_id", "kind", "ownership", "disposition", "evidence_ids"},
+            optional={"reason", "retention_basis"},
+        )
+        artifact_id = expect_stable_id(artifact["artifact_id"], f"{artifact_path}.artifact_id")
+        if artifact_id in artifact_ids:
+            fail("duplicate cleanup artifact_id", f"{artifact_path}.artifact_id")
+        artifact_ids.add(artifact_id)
+        kind = expect_enum(artifact["kind"], f"{artifact_path}.kind", CLEANUP_ARTIFACT_KINDS)
+        ownership = expect_enum(
+            artifact["ownership"],
+            f"{artifact_path}.ownership",
+            CLEANUP_OWNERSHIP_VALUES,
+        )
+        disposition = expect_enum(
+            artifact["disposition"],
+            f"{artifact_path}.disposition",
+            CLEANUP_DISPOSITION_VALUES,
+        )
+        artifact_evidence_ids = expect_id_list(
+            artifact["evidence_ids"],
+            f"{artifact_path}.evidence_ids",
+            nonempty=disposition in {"discarded", "deleted"},
+        )
+        unknown_evidence = sorted(set(artifact_evidence_ids) - cleanup_evidence_ids)
+        if unknown_evidence:
+            fail(
+                "cleanup artifact references evidence outside cleanup.evidence",
+                f"{artifact_path}.evidence_ids",
+                details=unknown_evidence,
+            )
+        if "reason" in artifact:
+            expect_string(artifact["reason"], f"{artifact_path}.reason")
+        if "retention_basis" in artifact:
+            expect_enum(
+                artifact["retention_basis"],
+                f"{artifact_path}.retention_basis",
+                {"user-request", "documented-investigation"},
+            )
+        if ownership in {"pre-existing", "shared", "ambiguous"}:
+            if disposition not in {"not-touched", "blocked"}:
+                fail(
+                    "pre-existing, shared, or ambiguous artifacts must not be deleted or discarded",
+                    f"{artifact_path}.disposition",
+                )
+            if not artifact.get("reason"):
+                fail("protected cleanup artifact requires a reason", f"{artifact_path}.reason")
+        if disposition == "retained" and (
+            not artifact.get("reason") or not artifact.get("retention_basis")
+        ):
+            fail(
+                "retained cleanup artifact requires a reason and explicit retention_basis",
+                artifact_path,
+            )
+        if disposition == "blocked" and not artifact.get("reason"):
+            fail("blocked cleanup artifact requires a reason", f"{artifact_path}.reason")
+        if disposition == "blocked" and cleanup_status not in {"blocked", "pending"}:
+            fail(
+                "blocked cleanup artifact requires blocked or pending cleanup status",
+                f"{artifact_path}.disposition",
+            )
+        if disposition == "not-touched" and not artifact.get("reason"):
+            fail("untouched cleanup artifact requires a reason", f"{artifact_path}.reason")
+        if ownership == "current-run" and kind == "application-draft":
+            if disposition == "not-touched" and cleanup_status != "pending":
+                fail(
+                    "current-run application drafts must be discarded, deleted, explicitly retained, or pending cleanup",
+                    f"{artifact_path}.disposition",
+                )
+            if disposition == "not-touched" and not artifact.get("reason"):
+                fail("pending application draft cleanup requires a reason", f"{artifact_path}.reason")
+        if cleanup_status == "completed" and disposition == "not-touched" and ownership == "current-run":
+            fail(
+                "completed cleanup cannot leave a current-run artifact blocked or untouched",
+                f"{artifact_path}.disposition",
+            )
     if cleanup_status == "completed" and not cleanup_evidence:
         fail("completed cleanup requires evidence", f"{path}.evidence")
     if cleanup_status in {"blocked", "pending", "not-required"} and not cleanup.get("notes"):
         fail(f"{cleanup_status} cleanup requires notes", f"{path}.notes")
+    if cleanup_status == "not-required" and cleanup["artifacts"]:
+        fail("not-required cleanup must not contain artifact inventory", f"{path}.artifacts")
     if "notes" in cleanup:
         expect_string(cleanup["notes"], f"{path}.notes")
     return cleanup
@@ -415,7 +511,9 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
         for field in ("organization", "project", "work_item_type"):
             if field not in target:
                 fail(f"{field} is required for Azure", path)
-            expect_shell_safe_argument(target[field], f"{path}.{field}")
+            field_value = expect_shell_safe_argument(target[field], f"{path}.{field}")
+            if field_value != canonical_text(field_value):
+                fail("Azure target values must use canonical whitespace", f"{path}.{field}")
         if not AZURE_ORGANIZATION_RE.fullmatch(target["organization"]):
             fail("invalid Azure organization", f"{path}.organization")
         for field in ("project", "work_item_type"):
@@ -1188,25 +1286,7 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
             expect_string(execution["blocked_reason"], f"{item_path}.blocked_reason")
         attempts_by_id[attempt_id] = execution
 
-    cleanup = expect_object(handoff["cleanup"], f"{path}.cleanup")
-    expect_keys(cleanup, f"{path}.cleanup", required={"status", "evidence"}, optional={"notes"})
-    cleanup_status = expect_enum(
-        cleanup["status"], f"{path}.cleanup.status", {"completed", "not-required", "blocked", "pending"}
-    )
-    cleanup_evidence = expect_list(cleanup["evidence"], f"{path}.cleanup.evidence")
-    cleanup_evidence_ids: set[str] = set()
-    for evidence_index, raw_evidence in enumerate(cleanup_evidence):
-        item = validate_evidence(raw_evidence, f"{path}.cleanup.evidence[{evidence_index}]")
-        evidence_id = item["evidence_id"]
-        if evidence_id in cleanup_evidence_ids or evidence_id in evidence_ids:
-            fail("duplicate evidence_id within handoff", f"{path}.cleanup.evidence[{evidence_index}].evidence_id")
-        cleanup_evidence_ids.add(evidence_id)
-    if cleanup_status == "completed" and not cleanup_evidence:
-        fail("completed cleanup requires evidence", f"{path}.cleanup.evidence")
-    if cleanup_status in {"blocked", "pending", "not-required"} and not cleanup.get("notes"):
-        fail(f"{cleanup_status} cleanup requires notes", f"{path}.cleanup.notes")
-    if "notes" in cleanup:
-        expect_string(cleanup["notes"], f"{path}.cleanup.notes")
+    validate_cleanup(handoff["cleanup"], f"{path}.cleanup", used_evidence_ids=evidence_ids)
 
     findings = expect_list(handoff["findings"], f"{path}.findings")
     candidate_ids: set[str] = set()
@@ -1223,6 +1303,7 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                 "case_ids",
                 "identity",
                 "title",
+                "description",
                 "preconditions",
                 "steps",
                 "actual",
@@ -1284,7 +1365,7 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
             if expect_int(step["step"], f"{step_path}.step", minimum=1) != step_index + 1:
                 fail("step numbers must be contiguous and start at 1", f"{step_path}.step")
             expect_string(step["action"], f"{step_path}.action")
-        for field in ("actual", "expected", "impact"):
+        for field in ("description", "actual", "expected", "impact"):
             expect_string(finding[field], f"{item_path}.{field}")
         finding_attempts = expect_id_list(finding["attempt_ids"], f"{item_path}.attempt_ids", nonempty=True)
         observed_attempts = expect_id_list(finding["observed_attempt_ids"], f"{item_path}.observed_attempt_ids", nonempty=True)
@@ -1457,9 +1538,99 @@ def validate_triage(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
 
 
 def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
-    scan = validate_top(value, "tracker-scan", path, required={"searches"})
+    scan = validate_top(
+        value,
+        "tracker-scan",
+        path,
+        required={"searches", "provider_field_validation"},
+    )
     if scan["run_id"] != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
+    expected_provider_fields = required_provider_fields(
+        plan["contract"]["ticketing"].get("target")
+    )
+    provider_validation = expect_object(
+        scan["provider_field_validation"],
+        f"{path}.provider_field_validation",
+    )
+    expect_keys(
+        provider_validation,
+        f"{path}.provider_field_validation",
+        required={"status", "required_fields", "observed_fields", "evidence"},
+    )
+    provider_status = expect_enum(
+        provider_validation["status"],
+        f"{path}.provider_field_validation.status",
+        {"passed", "not-required", "failed"},
+    )
+    declared_fields = expect_string_list(
+        provider_validation["required_fields"],
+        f"{path}.provider_field_validation.required_fields",
+    )
+    if declared_fields != expected_provider_fields:
+        fail(
+            "provider field validation does not match the planned target",
+            f"{path}.provider_field_validation.required_fields",
+            details={"expected": expected_provider_fields, "received": declared_fields},
+        )
+    expect_string(
+        provider_validation["evidence"],
+        f"{path}.provider_field_validation.evidence",
+    )
+    observed_fields: dict[str, dict[str, Any]] = {}
+    for field_index, raw_field in enumerate(
+        expect_list(
+            provider_validation["observed_fields"],
+            f"{path}.provider_field_validation.observed_fields",
+        )
+    ):
+        field_path = f"{path}.provider_field_validation.observed_fields[{field_index}]"
+        field = expect_object(raw_field, field_path)
+        expect_keys(
+            field,
+            field_path,
+            required={"reference_name", "data_type", "read_only"},
+        )
+        reference_name = expect_string(field["reference_name"], f"{field_path}.reference_name")
+        if reference_name in observed_fields:
+            fail("duplicate observed provider field", f"{field_path}.reference_name")
+        expect_string(field["data_type"], f"{field_path}.data_type")
+        expect_bool(field["read_only"], f"{field_path}.read_only")
+        observed_fields[reference_name] = field
+    if not expected_provider_fields:
+        if provider_status != "not-required" or observed_fields:
+            fail(
+                "provider field validation must be not-required for this target",
+                f"{path}.provider_field_validation",
+            )
+    elif provider_status == "not-required":
+        fail(
+            "provider field validation is required for this target",
+            f"{path}.provider_field_validation.status",
+        )
+    elif provider_status == "passed":
+        if set(observed_fields) != set(expected_provider_fields):
+            fail(
+                "passed provider field validation requires exact observed fields",
+                f"{path}.provider_field_validation.observed_fields",
+                details={
+                    "expected": expected_provider_fields,
+                    "received": sorted(observed_fields),
+                },
+            )
+        for reference_name in expected_provider_fields:
+            observed = observed_fields[reference_name]
+            if observed["data_type"] != "html" or observed["read_only"]:
+                fail(
+                    "required provider fields must be writable HTML fields",
+                    f"{path}.provider_field_validation.observed_fields",
+                    details={"reference_name": reference_name},
+                )
+    if has_secret(provider_validation):
+        fail(
+            "provider field validation contains a secret-like value; retain only sanitized evidence",
+            f"{path}.provider_field_validation",
+        )
     seen: set[str] = set()
     for index, raw in enumerate(expect_list(scan["searches"], f"{path}.searches")):
         item_path = f"{path}.searches[{index}]"
@@ -1598,6 +1769,39 @@ def validate_ticket_record_against_manifest(
                 "TICKET_METADATA_MISMATCH",
                 "created ticket result does not verify all requested labels and tags",
             )
+    target = manifest.get("target")
+    field_records = item.get("verified_fields", [])
+    field_evidence = item.get("field_verification_evidence")
+    azure_create = bool(
+        operation == "create"
+        and status == "created"
+        and target
+        and target["provider"] == "azure"
+    )
+    if azure_create:
+        expected_fields = entry.get("azure_fields") or {}
+        observed = {
+            field["reference_name"]: field["content_digest"]
+            for field in field_records
+        }
+        expected_digests = {
+            reference_name: document_digest(content)
+            for reference_name, content in expected_fields.items()
+        }
+        if observed != expected_digests or not field_evidence:
+            reject(
+                "TICKET_FIELD_VERIFICATION_MISMATCH",
+                "created Azure work item requires exact read-back proof for every manifest field",
+                details={
+                    "expected_fields": sorted(expected_digests),
+                    "verified_fields": sorted(observed),
+                },
+            )
+    elif field_records or field_evidence:
+        reject(
+            "TICKET_FIELD_VERIFICATION_UNEXPECTED",
+            "provider field verification is allowed only for a created Azure work item",
+        )
 
 
 def validate_ticket_results(
@@ -1627,7 +1831,15 @@ def validate_ticket_results(
             item,
             item_path,
             required={"tracking_key", "status", "verified"},
-            optional={"url", "external_id", "message", "applied_labels", "applied_tags"},
+            optional={
+                "url",
+                "external_id",
+                "message",
+                "applied_labels",
+                "applied_tags",
+                "verified_fields",
+                "field_verification_evidence",
+            },
         )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")
         if key in seen:
@@ -1647,6 +1859,25 @@ def validate_ticket_results(
         for field in ("applied_labels", "applied_tags"):
             if field in item:
                 expect_string_list(item[field], f"{item_path}.{field}")
+        seen_verified_fields: set[str] = set()
+        for field_index, raw_field in enumerate(
+            expect_list(item.get("verified_fields", []), f"{item_path}.verified_fields")
+        ):
+            field_path = f"{item_path}.verified_fields[{field_index}]"
+            field = expect_object(raw_field, field_path)
+            expect_keys(field, field_path, required={"reference_name", "content_digest"})
+            reference_name = expect_string(field["reference_name"], f"{field_path}.reference_name")
+            if reference_name in seen_verified_fields:
+                fail("duplicate verified provider field", f"{field_path}.reference_name")
+            seen_verified_fields.add(reference_name)
+            expect_digest(field["content_digest"], f"{field_path}.content_digest")
+        if "field_verification_evidence" in item:
+            expect_string(item["field_verification_evidence"], f"{item_path}.field_verification_evidence")
+        if has_secret(item):
+            fail(
+                "ticket result contains a secret-like value; retain only sanitized verification evidence",
+                item_path,
+            )
         validate_ticket_record_against_manifest(item, manifest, item_path, conflict=conflict)
     return results
 
@@ -1664,6 +1895,20 @@ def canonical_ticket_target(target: dict[str, Any]) -> dict[str, str]:
         "project": canonical_text(target["project"]).casefold(),
         "work_item_type": canonical_text(target["work_item_type"]).casefold(),
     }
+
+
+def required_provider_fields(target: dict[str, Any] | None) -> list[str]:
+    if not target or target["provider"] != "azure":
+        return []
+    fields = ["System.Description"]
+    if canonical_text(target["work_item_type"]).casefold() == "bug":
+        fields.extend(
+            [
+                "Microsoft.VSTS.TCM.ReproSteps",
+                "Microsoft.VSTS.TCM.SystemInfo",
+            ]
+        )
+    return fields
 
 
 def finding_key(identity: dict[str, Any]) -> str:
@@ -1774,6 +2019,7 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
     target = plan["contract"]["ticketing"].get("target")
     if target is None:
         raise HarnessError(EXIT_GATE, "TARGET_UNRESOLVED", "scan-plan requires an exact ticket target")
+    provider_fields = required_provider_fields(target)
     searches = []
     for finding in ledger["findings"]:
         key = tracking_key(target, finding["finding_key"])
@@ -1797,6 +2043,7 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
             "plan_digest": document_digest(plan),
             "ledger_digest": document_digest(ledger),
             "target": target,
+            "required_provider_fields": provider_fields,
             "searches": searches,
         }
     )
@@ -1852,6 +2099,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "cleanup": {
                         "status": "not-required",
                         "evidence": [],
+                        "artifacts": [],
                         "notes": "No discovery browser session was needed.",
                     },
                 },
@@ -2090,6 +2338,10 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                         "expected_invariant_id": "completion-persists",
                     },
                     "title": "Completion state does not persist",
+                    "description": (
+                        "Submitting the completed workflow reports success, but the resulting completed "
+                        "state disappears immediately and remains absent after reload."
+                    ),
                     "preconditions": ["A sanitized test account is ready."],
                     "steps": [
                         {"step": 1, "action": "Open the planned workflow."},
@@ -2133,6 +2385,15 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                         "redaction_status": "reviewed-safe",
                     }
                 ],
+                "artifacts": [
+                    {
+                        "artifact_id": "example-generated-draft",
+                        "kind": "application-draft",
+                        "ownership": "current-run",
+                        "disposition": "discarded",
+                        "evidence_ids": ["example-cleanup"],
+                    }
+                ],
                 "notes": "Replace with direct cleanup evidence for this run.",
             },
         }
@@ -2170,6 +2431,12 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
             "schema_version": SCHEMA_VERSION,
             "kind": "tracker-scan",
             "run_id": run_id,
+            "provider_field_validation": {
+                "status": "not-required",
+                "required_fields": [],
+                "observed_fields": [],
+                "evidence": "Replace with target provider-field validation evidence.",
+            },
             "searches": [
                 {
                     "tracking_key": "qa-v1-000000000000000000000000",
@@ -2378,6 +2645,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
         canonical_signatures = {
             canonical_json(
                 {
+                    "description": canonical_text(item["description"]),
                     "preconditions": item["preconditions"],
                     "steps": item["steps"],
                     "expected": canonical_text(item["expected"]),
@@ -2410,6 +2678,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 "finding_key": key,
                 "identity": primary["identity"],
                 "title": title,
+                "description": canonical_text(primary["description"]),
                 "candidate_ids": sorted(f"{item['source_agent']}::{item['candidate_id']}" for item in group),
                 "source_agents": sorted({item["source_agent"] for item in group}),
                 "source_roles": sorted({item["source_role"] for item in group}),
@@ -2443,6 +2712,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                     "public_safe": all_public_safe,
                     "secret_pattern_detected": has_secret(
                         {
+                            "description": [item["description"] for item in group],
                             "actual": [item["actual"] for item in group],
                             "expected": [item["expected"] for item in group],
                             "evidence": finding_evidence,
@@ -2482,6 +2752,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 "agent_id": handoff["source"]["agent_id"],
                 "status": handoff["cleanup"]["status"],
                 "evidence": sorted(handoff["cleanup"]["evidence"], key=lambda item: item["evidence_id"]),
+                "artifacts": sorted(handoff["cleanup"]["artifacts"], key=lambda item: item["artifact_id"]),
                 "notes": handoff["cleanup"].get("notes"),
             }
             for filename, handoff in sorted(handoffs, key=lambda item: item[0])
@@ -2609,6 +2880,7 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             "finding_key",
             "identity",
             "title",
+            "description",
             "candidate_ids",
             "source_agents",
             "source_roles",
@@ -2646,6 +2918,7 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
         case_ids = expect_id_list(item["case_ids"], f"{item_path}.case_ids", nonempty=True)
         if set(case_ids) - set(planned):
             fail("finding references unknown planned case", f"{item_path}.case_ids")
+        expect_string(item["description"], f"{item_path}.description")
         expect_bool(item["canonical_conflict"], f"{item_path}.canonical_conflict")
         occurrence = expect_object(item["occurrence"], f"{item_path}.occurrence")
         expect_keys(occurrence, f"{item_path}.occurrence", required={"attempts", "observed", "rate", "attempt_ids", "observed_attempt_ids"})
@@ -2667,7 +2940,25 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
         if set(keys) - finding_keys:
             fail("probable duplicate group references unknown finding", f"{group_path}.finding_keys")
 
-    expect_list(ledger["cleanup"], f"{path}.cleanup")
+    for cleanup_index, raw_cleanup in enumerate(expect_list(ledger["cleanup"], f"{path}.cleanup")):
+        cleanup_path = f"{path}.cleanup[{cleanup_index}]"
+        cleanup = expect_object(raw_cleanup, cleanup_path)
+        expect_keys(
+            cleanup,
+            cleanup_path,
+            required={"file", "agent_id", "status", "evidence", "artifacts", "notes"},
+        )
+        expect_string(cleanup["file"], f"{cleanup_path}.file")
+        expect_stable_id(cleanup["agent_id"], f"{cleanup_path}.agent_id")
+        validate_cleanup(
+            {
+                "status": cleanup["status"],
+                "evidence": cleanup["evidence"],
+                "artifacts": cleanup["artifacts"],
+                **({"notes": cleanup["notes"]} if cleanup["notes"] is not None else {}),
+            },
+            cleanup_path,
+        )
     expect_list(ledger["sources"], f"{path}.sources")
     return ledger
 
@@ -2701,6 +2992,7 @@ def gate_reasons(
     plan: dict[str, Any],
     probable_group_members: set[str],
     search: dict[str, Any] | None,
+    provider_field_validation: dict[str, Any] | None,
 ) -> list[str]:
     reasons: list[str] = []
     decision = finding.get("triage")
@@ -2759,6 +3051,11 @@ def gate_reasons(
                 metadata_requested and search["metadata_validation"] != "passed"
             ):
                 reasons.append("G015_METADATA_VALIDATION_FAILED")
+        if required_provider_fields(target) and (
+            not provider_field_validation
+            or provider_field_validation.get("status") != "passed"
+        ):
+            reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
     return sorted(set(reasons))
 
 
@@ -2840,7 +3137,9 @@ def ticket_context(plan: dict[str, Any], finding: dict[str, Any]) -> tuple[list[
             for selected in affected
         )
     )
+    parsed_base = urlsplit(contract["target"]["base_url"])
     context_items = [
+        f"Base origin: {parsed_base.scheme}://{parsed_base.netloc}",
         f"Environment: {contract['target']['environment']}",
         f"Build: {contract['target']['build_ref']}",
         f"Browser/profile: {'; '.join(profile_lines) if profile_lines else 'Not recorded'}",
@@ -2907,7 +3206,10 @@ def render_ticket_body(plan: dict[str, Any], finding: dict[str, Any], key: str, 
             f"- Tracking key: {key}",
         ]
     )
-    summary = f"{md_escape(finding['title'])} Impact: {md_escape('; '.join(finding['impact_observations']))}"
+    summary = (
+        f"{md_escape(finding['description'])} "
+        f"Impact: {md_escape('; '.join(finding['impact_observations']))}"
+    )
     expected = md_bullets(finding["expected_observations"])
     if provider == "github":
         return "\n\n".join(
@@ -2955,7 +3257,7 @@ def render_ticket_html(plan: dict[str, Any], finding: dict[str, Any], key: str) 
     ]
     severity = finding.get("triage", {}).get("severity") if finding.get("triage") else finding["severity_proposals"][0]
     resolved_context, resolved_notes = ticket_context(plan, finding)
-    summary = f"{finding['title']} Impact: {'; '.join(finding['impact_observations'])}"
+    summary = f"{finding['description']} Impact: {'; '.join(finding['impact_observations'])}"
     context_items = [
         f"Module: {identity['module_id']}",
         f"Workflow: {identity['workflow_id']}",
@@ -2999,11 +3301,55 @@ def render_ticket_html(plan: dict[str, Any], finding: dict[str, Any], key: str) 
     )
 
 
+def render_azure_bug_repro_steps_html(finding: dict[str, Any]) -> str:
+    """Render the dedicated Azure Bug Repro Steps field."""
+
+    reproduction = finding["primary_reproduction"]
+    evidence_lines = [
+        f"{item['kind']}: {item['evidence_id']} — {item.get('path') or item.get('summary') or 'recorded'}"
+        for item in finding["evidence"]
+    ]
+    description = (
+        f"{finding['description']} Impact: {'; '.join(finding['impact_observations'])}"
+    )
+    return "".join(
+        [
+            "<h3>Detailed finding</h3>",
+            f"<p>{html_text(description)}</p>",
+            "<h3>Preconditions</h3>",
+            html_list(reproduction["preconditions"]),
+            "<h3>Steps to reproduce</h3>",
+            html_list((step["action"] for step in reproduction["steps"]), ordered=True),
+            "<h3>Evidence</h3>",
+            html_list(evidence_lines),
+            "<h3>Acceptance criteria</h3>",
+            html_list((criterion["outcome"] for criterion in finding["acceptance_criteria"])),
+            "<h3>Actual behavior</h3>",
+            html_list(finding["actual_observations"]),
+            "<h3>Expected results</h3>",
+            html_list(finding["expected_observations"]),
+        ]
+    )
+
+
+def render_azure_bug_system_info_html(plan: dict[str, Any], finding: dict[str, Any]) -> str:
+    """Render the dedicated Azure Bug System Info field."""
+
+    resolved_context, _ = ticket_context(plan, finding)
+    return "".join(
+        [
+            "<h3>Test environment</h3>",
+            html_list(resolved_context),
+        ]
+    )
+
+
 def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str, Any] | None) -> dict[str, Any]:
     validate_ledger(ledger, plan, "ledger:$")
     ticketing = plan["contract"]["ticketing"]
     target = ticketing.get("target")
     scan_map = {item["tracking_key"]: item for item in (scan or {}).get("searches", [])}
+    provider_field_validation = (scan or {}).get("provider_field_validation")
     probable_members = {
         finding_key_value
         for group in ledger["probable_duplicate_groups"]
@@ -3024,7 +3370,13 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             else None
         )
         body_html = render_ticket_html(plan, finding, key) if provider == "azure" else None
-        reasons = gate_reasons(finding, plan, probable_members & {finding["finding_key"]}, search)
+        reasons = gate_reasons(
+            finding,
+            plan,
+            probable_members & {finding["finding_key"]},
+            search,
+            provider_field_validation,
+        )
         if has_secret(
             {
                 "title": provider_title,
@@ -3060,7 +3412,11 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             operation = "suppress"
             reasons = [] if disposition in {"duplicate", "not-a-defect"} else ["TICKETING_OFF"]
         elif mode == "draft":
-            operation = "draft"
+            # A missing destination is expected for a provider-neutral draft, but
+            # every content, evidence, privacy, triage, and duplicate gate must
+            # pass before the finalizer may offer that draft for publication.
+            draft_blockers = [reason for reason in reasons if reason != "G008_TARGET_UNRESOLVED"]
+            operation = "hold" if draft_blockers else "draft"
         elif not reasons:
             if len(open_matches) == 1 and len(key_matches) == 1:
                 operation = "reuse"
@@ -3094,6 +3450,16 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
         if mode == "off":
             body_markdown = None
             body_html = None
+        azure_fields = None
+        if provider == "azure" and mode != "off":
+            azure_fields = {"System.Description": body_html}
+            if canonical_text(target["work_item_type"]).casefold() == "bug":
+                azure_fields.update(
+                    {
+                        "Microsoft.VSTS.TCM.ReproSteps": render_azure_bug_repro_steps_html(finding),
+                        "Microsoft.VSTS.TCM.SystemInfo": render_azure_bug_system_info_html(plan, finding),
+                    }
+                )
         entries.append(
             {
                 "finding_key": finding["finding_key"],
@@ -3105,6 +3471,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                 "title": provider_title,
                 "body_markdown": body_markdown,
                 "body_html": body_html,
+                "azure_fields": azure_fields,
                 "requested_labels": ticketing.get("requested_labels", []),
                 "requested_tags": ticketing.get("requested_tags", []),
                 "dedupe": {
@@ -3230,6 +3597,7 @@ def validate_manifest(
                 "title",
                 "body_markdown",
                 "body_html",
+                "azure_fields",
                 "requested_labels",
                 "requested_tags",
                 "dedupe",
@@ -3261,13 +3629,19 @@ def validate_manifest(
         if entry["title"] != expected_title:
             fail("manifest title does not match canonical provider title", f"{item_path}.title")
         if manifest["mode"] == "off":
-            if entry["body_markdown"] is not None or entry["body_html"] is not None:
+            if (
+                entry["body_markdown"] is not None
+                or entry["body_html"] is not None
+                or entry["azure_fields"] is not None
+            ):
                 fail("ticketing off must not retain a provider-formatted body", item_path)
             body = ""
         elif provider == "github":
             body = expect_string(entry["body_markdown"], f"{item_path}.body_markdown")
             if entry["body_html"] is not None:
                 fail("GitHub manifest entry must not contain body_html", f"{item_path}.body_html")
+            if entry["azure_fields"] is not None:
+                fail("GitHub manifest entry must not contain Azure fields", f"{item_path}.azure_fields")
             headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
             if headings != ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]:
                 fail("GitHub body must contain the exact five H2 sections", f"{item_path}.body_markdown")
@@ -3278,22 +3652,75 @@ def validate_manifest(
             headings = re.findall(r"<h2>([^<]+)</h2>", body)
             if headings != ["Summary", "Context", "Details", "Expected Outcome", "Acceptance Criteria", "Additional Notes"]:
                 fail("Azure body must contain the exact six H2 elements", f"{item_path}.body_html")
+            azure_fields = expect_object(entry["azure_fields"], f"{item_path}.azure_fields")
+            expected_azure_fields = {"System.Description"}
+            if canonical_text(target["work_item_type"]).casefold() == "bug":
+                expected_azure_fields.update(
+                    {
+                        "Microsoft.VSTS.TCM.ReproSteps",
+                        "Microsoft.VSTS.TCM.SystemInfo",
+                    }
+                )
+            if set(azure_fields) != expected_azure_fields:
+                fail(
+                    "Azure fields do not match the selected work-item type",
+                    f"{item_path}.azure_fields",
+                    details={"expected": sorted(expected_azure_fields), "received": sorted(azure_fields)},
+                )
+            if azure_fields["System.Description"] != body:
+                fail("Azure System.Description must match body_html", f"{item_path}.azure_fields.System.Description")
+            for field_name, field_body in azure_fields.items():
+                expect_string(field_body, f"{item_path}.azure_fields.{field_name}")
+            if canonical_text(target["work_item_type"]).casefold() == "bug":
+                repro_headings = re.findall(
+                    r"<h3>([^<]+)</h3>",
+                    azure_fields["Microsoft.VSTS.TCM.ReproSteps"],
+                )
+                if repro_headings != [
+                    "Detailed finding",
+                    "Preconditions",
+                    "Steps to reproduce",
+                    "Evidence",
+                    "Acceptance criteria",
+                    "Actual behavior",
+                    "Expected results",
+                ]:
+                    fail(
+                        "Azure Bug Repro Steps field has an invalid section structure",
+                        f"{item_path}.azure_fields.Microsoft.VSTS.TCM.ReproSteps",
+                    )
+                system_headings = re.findall(
+                    r"<h3>([^<]+)</h3>",
+                    azure_fields["Microsoft.VSTS.TCM.SystemInfo"],
+                )
+                if system_headings != ["Test environment"]:
+                    fail(
+                        "Azure Bug System Info field has an invalid section structure",
+                        f"{item_path}.azure_fields.Microsoft.VSTS.TCM.SystemInfo",
+                    )
         else:
             if manifest["mode"] == "draft":
                 body = expect_string(entry["body_markdown"], f"{item_path}.body_markdown")
                 if entry["body_html"] is not None:
                     fail("unresolved draft must not contain body_html", f"{item_path}.body_html")
+                if entry["azure_fields"] is not None:
+                    fail("unresolved draft must not contain Azure fields", f"{item_path}.azure_fields")
                 headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
                 if headings != ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]:
                     fail("unresolved draft body must contain the exact five H2 sections", f"{item_path}.body_markdown")
             else:
-                if entry["body_markdown"] is not None or entry["body_html"] is not None:
+                if (
+                    entry["body_markdown"] is not None
+                    or entry["body_html"] is not None
+                    or entry["azure_fields"] is not None
+                ):
                     fail("unresolved non-draft target must not contain provider body", item_path)
                 body = ""
         if operation in {"create", "reuse"} and has_secret(
             {
                 "title": entry["title"],
                 "body": body,
+                "azure_fields": entry["azure_fields"],
                 "labels": entry["requested_labels"],
                 "tags": entry["requested_tags"],
             }
@@ -3409,6 +3836,168 @@ def record_ticket_result(
     return current, "created"
 
 
+def summarize_ticket_handoff(
+    manifest: dict[str, Any],
+    result_map: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    dispositions = {status: 0 for status in sorted(TICKET_RESULT_VALUES | {"pending"})}
+    findings: list[dict[str, Any]] = []
+    for entry in manifest["entries"]:
+        result = result_map.get(entry["tracking_key"])
+        disposition = result["status"] if result else {
+            "draft": "drafted",
+            "hold": "held",
+            "suppress": "suppressed",
+        }.get(entry["operation"], "pending")
+        dispositions[disposition] += 1
+        item = {
+            "finding_key": entry["finding_key"],
+            "tracking_key": entry["tracking_key"],
+            "title": entry["title"],
+            "severity": entry["severity"],
+            "operation": entry["operation"],
+            "disposition": disposition,
+            "reason_codes": entry["reason_codes"],
+        }
+        if result and result.get("url"):
+            item["url"] = result["url"]
+            item["external_id"] = result["external_id"]
+        if result and result.get("message"):
+            item["message"] = result["message"]
+        if result and result.get("verified_fields"):
+            item["verified_fields"] = sorted(
+                field["reference_name"] for field in result["verified_fields"]
+            )
+            item["field_verification_evidence"] = result["field_verification_evidence"]
+        if disposition == "drafted":
+            if entry.get("body_markdown"):
+                item["ticket_preview"] = {
+                    "format": "markdown",
+                    "body": entry["body_markdown"],
+                    "provider": (manifest["target"] or {}).get("provider", "unresolved"),
+                    "exact_for_filing": manifest["target"] is not None,
+                }
+            elif entry.get("body_html"):
+                item["ticket_preview"] = {
+                    "format": "html",
+                    "body": entry["body_html"],
+                    "provider": "azure",
+                    "exact_for_filing": True,
+                }
+            if entry.get("azure_fields"):
+                item["ticket_preview"]["fields"] = entry["azure_fields"]
+        findings.append(item)
+
+    mode = manifest["mode"]
+    target = manifest["target"]
+    if target and target["provider"] == "github":
+        target_label = f"GitHub {target['owner']}/{target['repo']}"
+    elif target:
+        target_label = (
+            f"Azure Boards {target['organization']}/{target['project']} "
+            f"({target['work_item_type']})"
+        )
+    else:
+        target_label = None
+
+    if not findings:
+        status = "no-findings"
+        next_action = {
+            "kind": "none",
+            "required": False,
+            "instruction": "No validated finding requires a bug ticket.",
+        }
+    elif mode == "draft":
+        if dispositions["held"] or dispositions["pending"]:
+            status = "drafts-incomplete"
+            next_action = {
+                "kind": "resolve-draft-blockers",
+                "required": True,
+                "instruction": (
+                    "No external tickets were created, and no filing authorization is requested. "
+                    "Resolve every held or pending finding using its reason codes, regenerate the "
+                    "ticket previews, and review them before authorizing any write."
+                ),
+            }
+        elif dispositions["drafted"] and target_label:
+            status = "drafts-ready"
+            draft_count = dispositions["drafted"]
+            instruction = (
+                f"No external tickets were created. Review the exact provider-specific previews. "
+                f"If they are correct, reply: \"Create these {draft_count} "
+                f"{'ticket' if draft_count == 1 else 'tickets'} in {target_label}.\""
+            )
+            next_action = {
+                "kind": "authorize-auto-publishing",
+                "required": True,
+                "instruction": instruction,
+            }
+        elif dispositions["drafted"]:
+            status = "target-required"
+            next_action = {
+                "kind": "select-ticket-target",
+                "required": True,
+                "instruction": (
+                    "No external tickets were created. Choose exactly one GitHub owner/repo or Azure "
+                    "organization/project for Bug work items. QA will then regenerate an exact "
+                    "provider-specific preview before requesting separate filing authorization."
+                ),
+            }
+        else:
+            status = "no-tickets-needed"
+            next_action = {
+                "kind": "none",
+                "required": False,
+                "instruction": "No remaining finding requires a new bug ticket.",
+            }
+    elif mode == "off":
+        status = "ticketing-off"
+        next_action = {
+            "kind": "choose-ticket-policy",
+            "required": False,
+            "instruction": (
+                "Ticketing was off, so no drafts or external tickets were created. Start a draft "
+                "or explicitly authorized auto-ticketing step with one exact tracker target if tickets are wanted."
+            ),
+        }
+    elif any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
+        status = "publishing-incomplete"
+        next_action = {
+            "kind": "resolve-publishing-blockers",
+            "required": True,
+            "instruction": (
+                "Ticket publishing is incomplete. Resolve each pending, held, failed, or partial "
+                "finding using its reason codes before retrying or closing the run."
+            ),
+        }
+    elif dispositions["created"] or dispositions["reused"]:
+        status = "published"
+        next_action = {
+            "kind": "track-and-retest",
+            "required": False,
+            "instruction": (
+                "Ticket publishing is complete. Track the linked issues and run a focused retest "
+                "after fixes are available."
+            ),
+        }
+    else:
+        status = "no-tickets-needed"
+        next_action = {
+            "kind": "none",
+            "required": False,
+            "instruction": "No remaining finding requires a new bug ticket.",
+        }
+
+    return {
+        "mode": mode,
+        "target": target,
+        "status": status,
+        "by_disposition": dispositions,
+        "findings": findings,
+        "next_action": next_action,
+    }
+
+
 def finalize_run(
     plan: dict[str, Any],
     ledger: dict[str, Any],
@@ -3498,9 +4087,10 @@ def finalize_run(
             ticket_counts[result["status"]] += 1
             if result["status"] in {"failed", "partial"}:
                 ticket_incomplete.append(f"{entry['tracking_key']}: {result['status']}")
-        if manifest["mode"] == "auto" and operation == "hold":
+        if manifest["mode"] in {"auto", "draft"} and operation == "hold":
             ticket_incomplete.append(
-                f"{entry['tracking_key']}: auto publishing held ({', '.join(entry['reason_codes']) or 'no rationale'})"
+                f"{entry['tracking_key']}: {manifest['mode']} ticket handling held "
+                f"({', '.join(entry['reason_codes']) or 'no rationale'})"
             )
 
     finding_incomplete: list[str] = []
@@ -3518,13 +4108,40 @@ def finalize_run(
             )
 
     cleanup_gaps = []
+    discovery_cleanup = discovery["cleanup"]
+    cleanup_artifacts = [
+        {
+            "phase": "discovery",
+            "agent_id": discovery.get("agent_id", "workflow-discovery"),
+            **artifact,
+        }
+        for artifact in discovery_cleanup["artifacts"]
+    ] + [
+        {"phase": "specialist", "agent_id": item["agent_id"], **artifact}
+        for item in ledger.get("cleanup", [])
+        for artifact in item["artifacts"]
+    ]
+    cleanup_by_disposition = {
+        disposition: sum(
+            1 for artifact in cleanup_artifacts if artifact["disposition"] == disposition
+        )
+        for disposition in sorted(CLEANUP_DISPOSITION_VALUES)
+    }
     if not ledger.get("cleanup"):
         cleanup_gaps.append("run: no cleanup result was recorded")
+    if discovery_cleanup["status"] not in {"completed", "not-required"}:
+        cleanup_gaps.append(f"discovery: cleanup {discovery_cleanup['status']}")
     for item in ledger.get("cleanup", []):
         if item["status"] != "completed" and plan["contract"]["safety"]["cleanup"] == "required":
             cleanup_gaps.append(f"{item['agent_id']}: cleanup {item['status']}")
         elif item["status"] not in {"completed", "not-required"}:
             cleanup_gaps.append(f"{item['agent_id']}: cleanup {item['status']}")
+    for artifact in cleanup_artifacts:
+        if artifact["disposition"] == "retained":
+            residual.append(
+                f"{artifact['agent_id']}/{artifact['artifact_id']}: retained by "
+                f"{artifact['retention_basis']} ({artifact['reason']})"
+            )
     for finding in ledger["findings"]:
         if any(state in {"pending", "blocked"} for state in finding["cleanup_states"]):
             cleanup_gaps.append(f"{finding['finding_key']}: finding cleanup {', '.join(finding['cleanup_states'])}")
@@ -3591,8 +4208,18 @@ def finalize_run(
             "validated": len(validated_findings),
             "critical_or_high": len(severe_findings),
         },
-        "tickets": {"manifest": manifest["counts"], "results": ticket_counts},
+        "tickets": {
+            "manifest": manifest["counts"],
+            "results": ticket_counts,
+            **summarize_ticket_handoff(manifest, result_map),
+        },
         "cleanup_status": "incomplete" if cleanup_gaps else "complete",
+        "cleanup": {
+            "status": "incomplete" if cleanup_gaps else "complete",
+            "artifacts_total": len(cleanup_artifacts),
+            "by_disposition": cleanup_by_disposition,
+            "artifacts": cleanup_artifacts,
+        },
         "incomplete_reasons": incomplete_reasons,
         "residual_risk": sorted(set(residual)),
     }
@@ -3608,6 +4235,36 @@ def validate_generated_envelope(value: Any, kind: str, run_id: str, path: str = 
 
 def add_common_input(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--input", type=Path, required=True)
+
+
+def parse_verified_field_arguments(values: list[str]) -> list[dict[str, str]]:
+    """Parse repeatable REFERENCE_NAME=SHA256 read-back assertions."""
+
+    parsed: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for value in values:
+        reference_name, separator, content_digest = value.partition("=")
+        if not separator or not reference_name or not content_digest:
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                "--verified-field must be REFERENCE_NAME=sha256:<64 lowercase hex characters>",
+            )
+        if reference_name in seen:
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                f"duplicate --verified-field reference: {reference_name}",
+            )
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", content_digest):
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                "--verified-field must be REFERENCE_NAME=sha256:<64 lowercase hex characters>",
+            )
+        seen.add(reference_name)
+        parsed.append({"reference_name": reference_name, "content_digest": content_digest})
+    return sorted(parsed, key=lambda item: item["reference_name"])
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -3682,6 +4339,14 @@ def build_parser() -> argparse.ArgumentParser:
     record_parser.add_argument("--message")
     record_parser.add_argument("--applied-label", action="append", default=[])
     record_parser.add_argument("--applied-tag", action="append", default=[])
+    record_parser.add_argument(
+        "--verified-field",
+        action="append",
+        default=[],
+        metavar="REFERENCE_NAME=SHA256",
+        help="record one Azure field read-back digest",
+    )
+    record_parser.add_argument("--field-verification-evidence")
     record_parser.add_argument("--verified", action="store_true")
 
     finalize_parser = sub.add_parser("finalize", help="compute completion state and final verdict")
@@ -3849,6 +4514,10 @@ def main(argv: list[str] | None = None) -> int:
                 record["applied_labels"] = sorted(set(args.applied_label))
             if args.applied_tag:
                 record["applied_tags"] = sorted(set(args.applied_tag))
+            if args.verified_field:
+                record["verified_fields"] = parse_verified_field_arguments(args.verified_field)
+            if args.field_verification_evidence is not None:
+                record["field_verification_evidence"] = args.field_verification_evidence
             candidate_results = {
                 "schema_version": SCHEMA_VERSION,
                 "kind": "ticket-results",

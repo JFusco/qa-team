@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+
+qa_repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "error: pre-push must run inside the qa-team Git working tree" >&2
+  exit 1
+}
+qa_git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
+  echo "error: unable to resolve the qa-team common Git directory" >&2
+  exit 1
+}
+
+qa_legacy_hook="$qa_git_common_dir/hooks/pre-push"
+if [ -x "$qa_legacy_hook" ] && ! [ "$qa_legacy_hook" -ef "$0" ]; then
+  (
+    cd "$qa_repo_root" || exit 1
+    "$qa_legacy_hook" "$@"
+  )
+  qa_legacy_status=$?
+  if [ "$qa_legacy_status" -ne 0 ]; then
+    exit "$qa_legacy_status"
+  fi
+fi
+
+for qa_git_environment_variable in $(git rev-parse --local-env-vars); do
+  unset "$qa_git_environment_variable"
+done
+unset qa_git_environment_variable
+
+cd "$qa_repo_root" || exit 1
+pnpm run verify:push
