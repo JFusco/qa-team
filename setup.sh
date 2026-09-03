@@ -6,16 +6,28 @@ SKILL_NAME="qa-team"
 
 usage() {
   cat <<'EOF'
-Usage: ./setup.sh [--ide codex|claude|both]
+Usage: bash setup.sh [codex] [claude] [options]
 
-Install qa-team as a global skill for Codex, Claude, or both.
+Install qa-team as a global skill for one or more supported hosts.
+
+Hosts:
+  codex                         Install for Codex.
+  claude                        Install for Claude.
 
 Options:
-  --ide VALUE   Install for codex, claude, or both.
-  -h, --help    Show this help text.
+  --codex-home=<absolute-path>  Override CODEX_HOME or $HOME/.codex.
+  --claude-home=<absolute-path> Override $HOME/.claude.
+  -h, --help                    Show this help text.
 
-With no arguments, setup.sh prompts for the target IDE.
+Name both hosts to install both. With no host names, explicit home options
+select their matching hosts; with no arguments, existing configured roots are
+auto-detected. Home options require the equals form shown above.
 EOF
+}
+
+fail() {
+  printf 'Error: %s\n' "$1" >&2
+  exit 1
 }
 
 fail_usage() {
@@ -24,75 +36,202 @@ fail_usage() {
   exit 2
 }
 
-selected_ide=""
-while (($# > 0)); do
-  case "$1" in
-    --ide)
-      (($# >= 2)) || fail_usage "--ide requires a value"
-      [[ -z "$selected_ide" ]] || fail_usage "--ide may be supplied only once"
-      selected_ide="$2"
-      shift 2
+require_absolute_cli_path() {
+  local option="$1"
+  local value="$2"
+
+  [[ -n "$value" ]] || fail_usage "$option requires a non-empty absolute path"
+  [[ "$value" == /* ]] || fail_usage "$option must be an absolute path: $value"
+}
+
+requested_hosts=()
+codex_requested=0
+claude_requested=0
+codex_home_option=""
+claude_home_option=""
+codex_home_seen=0
+claude_home_seen=0
+help_requested=0
+
+# Parse and validate the complete command line before inspecting or changing any
+# destination. Host names are positional; path-valued options use = exclusively.
+for argument in "$@"; do
+  case "$argument" in
+    codex)
+      [[ "$codex_requested" -eq 0 ]] || fail_usage "host 'codex' may be supplied only once"
+      codex_requested=1
+      requested_hosts+=("codex")
       ;;
-    --ide=*)
-      [[ -z "$selected_ide" ]] || fail_usage "--ide may be supplied only once"
-      selected_ide="${1#--ide=}"
-      shift
+    claude)
+      [[ "$claude_requested" -eq 0 ]] || fail_usage "host 'claude' may be supplied only once"
+      claude_requested=1
+      requested_hosts+=("claude")
+      ;;
+    --codex-home=*)
+      [[ "$codex_home_seen" -eq 0 ]] || fail_usage "--codex-home may be supplied only once"
+      codex_home_seen=1
+      codex_home_option="${argument#*=}"
+      require_absolute_cli_path "--codex-home" "$codex_home_option"
+      ;;
+    --claude-home=*)
+      [[ "$claude_home_seen" -eq 0 ]] || fail_usage "--claude-home may be supplied only once"
+      claude_home_seen=1
+      claude_home_option="${argument#*=}"
+      require_absolute_cli_path "--claude-home" "$claude_home_option"
+      ;;
+    --codex-home|--claude-home)
+      fail_usage "$argument requires the equals form: $argument=<absolute-path>"
+      ;;
+    --ide|--ide=*)
+      fail_usage "--ide is not supported; name codex and/or claude as positional hosts"
       ;;
     -h|--help)
-      usage
-      exit 0
+      [[ "$help_requested" -eq 0 ]] || fail_usage "--help may be supplied only once"
+      help_requested=1
+      ;;
+    -*)
+      fail_usage "unknown option: $argument"
       ;;
     *)
-      fail_usage "unknown argument: $1"
+      fail_usage "unknown host '$argument' (expected: codex or claude)"
       ;;
   esac
 done
 
-if [[ -z "$selected_ide" ]]; then
-  printf '%s\n' \
-    'Install qa-team for:' \
-    '  1) Codex' \
-    '  2) Claude' \
-    '  3) Both'
-  printf 'Choose 1, 2, or 3: '
-  IFS= read -r choice || fail_usage "no IDE selection was provided"
-  case "$choice" in
-    1) selected_ide="codex" ;;
-    2) selected_ide="claude" ;;
-    3) selected_ide="both" ;;
-    *) fail_usage "selection must be 1, 2, or 3" ;;
+if [[ "$help_requested" -eq 1 ]]; then
+  if [[ "${#requested_hosts[@]}" -ne 0 || "$codex_home_seen" -eq 1 || "$claude_home_seen" -eq 1 ]]; then
+    fail_usage "--help cannot be combined with hosts or home options"
+  fi
+  usage
+  exit 0
+fi
+
+explicit_host_count="${#requested_hosts[@]}"
+if [[ "$explicit_host_count" -gt 0 ]]; then
+  if [[ "$codex_home_seen" -eq 1 && "$codex_requested" -eq 0 ]]; then
+    fail_usage "--codex-home is unused unless codex is selected"
+  fi
+  if [[ "$claude_home_seen" -eq 1 && "$claude_requested" -eq 0 ]]; then
+    fail_usage "--claude-home is unused unless claude is selected"
+  fi
+elif [[ "$codex_home_seen" -eq 1 || "$claude_home_seen" -eq 1 ]]; then
+  [[ "$codex_home_seen" -eq 0 ]] || requested_hosts+=("codex")
+  [[ "$claude_home_seen" -eq 0 ]] || requested_hosts+=("claude")
+fi
+
+home_value="${HOME:-}"
+codex_root=""
+claude_root=""
+
+if [[ "$codex_home_seen" -eq 1 ]]; then
+  codex_root="$codex_home_option"
+elif [[ -n "${CODEX_HOME:-}" ]]; then
+  codex_root="$CODEX_HOME"
+elif [[ -n "$home_value" ]]; then
+  codex_root="$home_value/.codex"
+fi
+
+if [[ "$claude_home_seen" -eq 1 ]]; then
+  claude_root="$claude_home_option"
+elif [[ -n "$home_value" ]]; then
+  claude_root="$home_value/.claude"
+fi
+
+validate_resolved_root() {
+  local host="$1"
+  local value="$2"
+  local source="$3"
+
+  [[ -n "$value" ]] || fail "$host has no install root; set HOME or pass --$host-home=<absolute-path>"
+  [[ "$value" == /* ]] || fail "$source must resolve to an absolute path for $host: $value"
+}
+
+# With no positional hosts or home options, mirror ai-orchestration's behavior:
+# select only hosts whose configured global roots already exist.
+if [[ "${#requested_hosts[@]}" -eq 0 ]]; then
+  if [[ -n "$codex_root" ]]; then
+    validate_resolved_root "codex" "$codex_root" "CODEX_HOME or HOME"
+    [[ ! -d "$codex_root" ]] || requested_hosts+=("codex")
+  fi
+  if [[ -n "$claude_root" ]]; then
+    validate_resolved_root "claude" "$claude_root" "HOME"
+    [[ ! -d "$claude_root" ]] || requested_hosts+=("claude")
+  fi
+  if [[ "${#requested_hosts[@]}" -eq 0 ]]; then
+    fail_usage "no configured Codex or Claude root was found; name at least one host"
+  fi
+fi
+
+for host in "${requested_hosts[@]}"; do
+  case "$host" in
+    codex)
+      if [[ "$codex_home_seen" -eq 1 ]]; then
+        validate_resolved_root "codex" "$codex_root" "--codex-home"
+      elif [[ -n "${CODEX_HOME:-}" ]]; then
+        validate_resolved_root "codex" "$codex_root" "CODEX_HOME"
+      else
+        validate_resolved_root "codex" "$codex_root" "HOME"
+      fi
+      ;;
+    claude)
+      if [[ "$claude_home_seen" -eq 1 ]]; then
+        validate_resolved_root "claude" "$claude_root" "--claude-home"
+      else
+        validate_resolved_root "claude" "$claude_root" "HOME"
+      fi
+      ;;
   esac
-fi
-
-case "$selected_ide" in
-  codex|claude|both) ;;
-  *) fail_usage "--ide must be codex, claude, or both" ;;
-esac
-
-if [[ -z "${HOME:-}" ]]; then
-  printf 'Error: HOME must be set.\n' >&2
-  exit 1
-fi
+done
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-codex_root="${CODEX_HOME:-$HOME/.codex}"
+
+required_directories=("agents" "references" "scripts")
+required_files=(
+  "SKILL.md"
+  "agents/openai.yaml"
+  "references/azure-boards.md"
+  "references/browser-execution.md"
+  "references/findings-and-ticketing.md"
+  "references/github-issues.md"
+  "references/harness-contract.md"
+  "references/regression-strategy.md"
+  "references/role-briefs.md"
+  "references/ux-accessibility.md"
+  "scripts/qa_harness.py"
+)
+
+for relative_path in "${required_directories[@]}"; do
+  [[ -d "$script_dir/$relative_path" ]] || fail "qa-team checkout is incomplete; missing directory: $script_dir/$relative_path"
+  [[ -r "$script_dir/$relative_path" && -x "$script_dir/$relative_path" ]] || fail "qa-team checkout is unusable; directory is not readable and searchable: $script_dir/$relative_path"
+done
+for relative_path in "${required_files[@]}"; do
+  [[ -f "$script_dir/$relative_path" ]] || fail "qa-team checkout is incomplete; missing file: $script_dir/$relative_path"
+  [[ -r "$script_dir/$relative_path" ]] || fail "qa-team checkout is unusable; file is not readable: $script_dir/$relative_path"
+done
+
+command -v python3 >/dev/null 2>&1 || fail "Python 3.10 or newer is required to run the qa-team harness; install python3 and retry"
+if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+  python_version="$(python3 --version 2>&1 || true)"
+  fail "Python 3.10 or newer is required to run the qa-team harness (found: ${python_version:-unknown version})"
+fi
+if ! python3 -B "$script_dir/scripts/qa_harness.py" --help >/dev/null; then
+  fail "qa-team harness preflight failed; restore the checkout or fix the reported Python error, then retry"
+fi
 
 destinations=()
 labels=()
-case "$selected_ide" in
-  codex)
-    destinations+=("$codex_root/skills/$SKILL_NAME")
-    labels+=("Codex")
-    ;;
-  claude)
-    destinations+=("$HOME/.claude/skills/$SKILL_NAME")
-    labels+=("Claude")
-    ;;
-  both)
-    destinations+=("$codex_root/skills/$SKILL_NAME" "$HOME/.claude/skills/$SKILL_NAME")
-    labels+=("Codex" "Claude")
-    ;;
-esac
+for host in "${requested_hosts[@]}"; do
+  case "$host" in
+    codex)
+      destinations+=("$codex_root/skills/$SKILL_NAME")
+      labels+=("Codex")
+      ;;
+    claude)
+      destinations+=("$claude_root/skills/$SKILL_NAME")
+      labels+=("Claude")
+      ;;
+  esac
+done
 
 resolve_directory() {
   CDPATH= cd -- "$1" 2>/dev/null && pwd -P
@@ -112,11 +251,13 @@ preflight_destination() {
       return 0
     fi
     printf 'Error: %s destination is a broken symlink or points elsewhere: %s\n' "$label" "$destination" >&2
+    printf 'Move that link aside, or select a different absolute home path, then retry.\n' >&2
     return 1
   fi
 
   if [[ -e "$destination" ]]; then
-    printf 'Error: %s destination already exists and will not be replaced: %s\n' "$label" "$destination" >&2
+    printf 'Error: %s destination exists and is not the qa-team link: %s\n' "$label" "$destination" >&2
+    printf 'Move that file or directory aside, or select a different absolute home path, then retry.\n' >&2
     return 1
   fi
 
@@ -128,7 +269,13 @@ preflight_destination() {
     probe="$next_probe"
   done
   if [[ ! -d "$probe" ]]; then
-    printf 'Error: %s destination has a non-directory parent and cannot be installed: %s\n' "$label" "$probe" >&2
+    printf 'Error: %s destination has a non-directory ancestor: %s\n' "$label" "$probe" >&2
+    printf 'Move the conflicting path aside or select a different absolute home path, then retry.\n' >&2
+    return 1
+  fi
+  if [[ ! -w "$probe" || ! -x "$probe" ]]; then
+    printf 'Error: %s destination cannot be created below non-writable ancestor: %s\n' "$label" "$probe" >&2
+    printf 'Fix that directory permission or select a writable absolute home path, then retry.\n' >&2
     return 1
   fi
 
@@ -140,24 +287,55 @@ for index in "${!destinations[@]}"; do
   preflight_destination "${destinations[$index]}" "${labels[$index]}" || exit 1
 done
 
+created_links=()
+rollback_created_links() {
+  local status="$?"
+  local index=""
+  local created=""
+  local resolved=""
+
+  trap - EXIT
+  if [[ "$status" -ne 0 && "${#created_links[@]}" -gt 0 ]]; then
+    printf 'Install failed; rolling back links created by this run.\n' >&2
+    for ((index=${#created_links[@]} - 1; index >= 0; index--)); do
+      created="${created_links[$index]}"
+      resolved="$(resolve_directory "$created" || true)"
+      if [[ -L "$created" && -n "$resolved" && "$resolved" == "$script_dir" ]]; then
+        if rm -- "$created"; then
+          printf 'Rolled back: %s\n' "$created" >&2
+        else
+          printf 'Warning: could not roll back link: %s\n' "$created" >&2
+        fi
+      fi
+    done
+  fi
+  exit "$status"
+}
+trap rollback_created_links EXIT
+
 for index in "${!destinations[@]}"; do
   destination="${destinations[$index]}"
   label="${labels[$index]}"
 
-  # The Codex and Claude skills directories may resolve to the same shared
-  # directory. Recheck after each install so selecting both remains idempotent.
+  # Two configured roots may resolve to the same directory. Recheck after each
+  # link so that selecting both remains idempotent in that layout.
   if [[ -L "$destination" ]]; then
-    printf '%s already installed: %s -> %s\n' "$label" "$destination" "$script_dir"
-    continue
+    resolved="$(resolve_directory "$destination" || true)"
+    if [[ -n "$resolved" && "$resolved" == "$script_dir" ]]; then
+      printf '%s already installed: %s -> %s\n' "$label" "$destination" "$script_dir"
+      continue
+    fi
+    fail "$label destination changed after preflight and was not modified: $destination"
   fi
 
   mkdir -p -- "$(dirname -- "$destination")"
   ln -s -- "$script_dir" "$destination"
+  created_links+=("$destination")
   printf '%s installed: %s -> %s\n' "$label" "$destination" "$script_dir"
 done
 
-if [[ "$selected_ide" == "both" ]]; then
-  printf 'Reload the selected IDEs so they can discover the skill.\n'
+if [[ "${#requested_hosts[@]}" -gt 1 ]]; then
+  printf 'Done. Reload the selected hosts so they can discover qa-team.\n'
 else
-  printf 'Reload the selected IDE so it can discover the skill.\n'
+  printf 'Done. Reload the selected host so it can discover qa-team.\n'
 fi

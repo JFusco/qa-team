@@ -7,9 +7,12 @@ import copy
 import contextlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 
@@ -82,6 +85,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "cleanup": {
                     "status": "not-required",
                     "evidence": [],
+                    "artifacts": [],
                     "notes": "No discovery session was needed.",
                 },
             },
@@ -302,6 +306,10 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
                 "case_ids": ["checkout.rapid-submit.desktop"],
                 "identity": copy.deepcopy(IDENTITY),
                 "title": "Repeated submission creates duplicate orders",
+                "description": (
+                    "Rapidly activating Place order sends two successful order submissions and "
+                    "creates two orders for one intended purchase."
+                ),
                 "preconditions": ["The buyer has one item in the cart."],
                 "steps": [
                     {"step": 1, "action": "Open checkout."},
@@ -329,14 +337,30 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
                 "cleanup": "completed",
             }
         ],
-        "cleanup": {
-            "status": "completed",
-            "evidence": [
+                "cleanup": {
+                    "status": "completed",
+                    "evidence": [
                 {
                     "evidence_id": f"ev-{suffix}-cleanup",
                     "kind": "ui",
                     "summary": "Synthetic checkout data was removed.",
                     "redaction_status": "reviewed-safe",
+                }
+            ],
+            "artifacts": [
+                {
+                    "artifact_id": f"generated-order-draft-{suffix}",
+                    "kind": "application-draft",
+                    "ownership": "current-run",
+                    "disposition": "discarded",
+                    "evidence_ids": [f"ev-{suffix}-cleanup"],
+                },
+                {
+                    "artifact_id": f"generated-criteria-draft-{suffix}",
+                    "kind": "application-draft",
+                    "ownership": "current-run",
+                    "disposition": "discarded",
+                    "evidence_ids": [f"ev-{suffix}-cleanup"],
                 }
             ],
             "notes": "Synthetic checkout data removed.",
@@ -409,6 +433,7 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
                     "redaction_status": "reviewed-safe",
                 }
             ],
+            "artifacts": [],
             "notes": "Synthetic state cleared.",
         },
     }
@@ -442,13 +467,45 @@ def triage_fixture() -> dict:
     }
 
 
-def scan_fixture(plan: dict, *, matches: list[dict] | None = None) -> dict:
+def provider_field_validation_fixture(
+    plan: dict,
+    *,
+    status: str | None = None,
+) -> dict:
+    required = qh.required_provider_fields(plan["contract"]["ticketing"].get("target"))
+    resolved_status = status or ("passed" if required else "not-required")
+    observed = (
+        [
+            {"reference_name": field, "data_type": "html", "read_only": False}
+            for field in required
+        ]
+        if resolved_status == "passed"
+        else []
+    )
+    return {
+        "status": resolved_status,
+        "required_fields": required,
+        "observed_fields": observed,
+        "evidence": "Target process fields were inspected through the provider API.",
+    }
+
+
+def scan_fixture(
+    plan: dict,
+    *,
+    matches: list[dict] | None = None,
+    provider_fields_status: str | None = None,
+) -> dict:
     finding = qh.finding_key(IDENTITY)
     key = qh.tracking_key(plan["contract"]["ticketing"]["target"], finding)
     return {
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "tracker-scan",
         "run_id": plan["run_id"],
+        "provider_field_validation": provider_field_validation_fixture(
+            plan,
+            status=provider_fields_status,
+        ),
         "searches": [
             {
                 "tracking_key": key,
@@ -496,12 +553,19 @@ class HarnessTests(unittest.TestCase):
             qh.validate_plan(value)
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
 
-    def test_v1_plan_is_rejected_with_clear_version_error(self) -> None:
-        value = copy.deepcopy(self.plan)
-        value["schema_version"] = "browser-qa/v1"
+    def test_legacy_plans_are_rejected_with_clear_version_error(self) -> None:
+        for legacy_version in ("browser-qa/v1", "browser-qa/v2"):
+            with self.subTest(legacy_version=legacy_version):
+                value = copy.deepcopy(self.plan)
+                value["schema_version"] = legacy_version
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_plan(value)
+                self.assertIn("browser-qa/v3", caught.exception.message)
+        legacy_scan = scan_fixture(self.plan)
+        legacy_scan["schema_version"] = "browser-qa/v2"
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_plan(value)
-        self.assertIn("browser-qa/v2", caught.exception.message)
+            qh.validate_tracker_scan(legacy_scan, self.plan)
+        self.assertIn("browser-qa/v3", caught.exception.message)
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -538,9 +602,10 @@ class HarnessTests(unittest.TestCase):
                         "kind": "ui",
                         "summary": "Discovery test data was removed.",
                         "redaction_status": "reviewed-safe",
-                    }
-                ],
-            },
+                        }
+                    ],
+                    "artifacts": [],
+                },
         }
         qh.validate_plan(value)
 
@@ -640,6 +705,108 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(9, report["checkpoints"]["total"])
         self.assertEqual(8, report["checkpoints"]["by_disposition"]["pass"])
         self.assertEqual(1, report["checkpoints"]["by_disposition"]["fail"])
+        self.assertEqual("auto", report["tickets"]["mode"])
+        self.assertEqual("publishing-incomplete", report["tickets"]["status"])
+        self.assertEqual("pending", report["tickets"]["findings"][0]["disposition"])
+        self.assertEqual(
+            "resolve-publishing-blockers",
+            report["tickets"]["next_action"]["kind"],
+        )
+
+    def test_draft_final_report_requests_target_before_filing_authorization(self) -> None:
+        plan = plan_fixture(mode="draft")
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            triage,
+        )
+        manifest = qh.build_manifest(plan, ledger, None)
+        report, _ = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("target-required", report["tickets"]["status"])
+        self.assertEqual(1, report["tickets"]["by_disposition"]["drafted"])
+        self.assertEqual("drafted", report["tickets"]["findings"][0]["disposition"])
+        self.assertEqual(
+            "select-ticket-target",
+            report["tickets"]["next_action"]["kind"],
+        )
+        self.assertTrue(report["tickets"]["next_action"]["required"])
+        self.assertIn("No external tickets were created", report["tickets"]["next_action"]["instruction"])
+        self.assertIn("separate filing authorization", report["tickets"]["next_action"]["instruction"])
+        preview = report["tickets"]["findings"][0]["ticket_preview"]
+        self.assertEqual("markdown", preview["format"])
+        self.assertEqual("unresolved", preview["provider"])
+        self.assertFalse(preview["exact_for_filing"])
+        self.assertIn("## Summary", preview["body"])
+        self.assertIn("Environment: staging", preview["body"])
+        self.assertIn("Browser/profile:", preview["body"])
+        self.assertIn("### Steps to reproduce", preview["body"])
+        self.assertIn("### Actual behavior", preview["body"])
+        self.assertIn("## Expected Outcome", preview["body"])
+        self.assertIn("**Acceptance Criteria**", preview["body"])
+
+    def test_resolved_draft_requests_separate_authorization_for_exact_preview(self) -> None:
+        plan = plan_fixture(mode="draft")
+        plan["contract"]["ticketing"]["target"] = copy.deepcopy(
+            self.plan["contract"]["ticketing"]["target"]
+        )
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            triage,
+        )
+        manifest = qh.build_manifest(plan, ledger, None)
+        report, _ = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("drafts-ready", report["tickets"]["status"])
+        self.assertEqual(
+            "authorize-auto-publishing",
+            report["tickets"]["next_action"]["kind"],
+        )
+        self.assertIn(
+            'reply: "Create these 1 ticket in GitHub Example/Web-App."',
+            report["tickets"]["next_action"]["instruction"],
+        )
+        preview = report["tickets"]["findings"][0]["ticket_preview"]
+        self.assertEqual("github", preview["provider"])
+        self.assertTrue(preview["exact_for_filing"])
+
+    def test_incomplete_draft_is_held_without_filing_authorization(self) -> None:
+        plan = plan_fixture(mode="draft")
+        qh.validate_plan(plan)
+        incomplete_handoff = copy.deepcopy(self.handoff)
+        incomplete_handoff["findings"][0]["acceptance_criteria"] = []
+        qh.validate_handoff(incomplete_handoff, plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", incomplete_handoff), *self.supporting],
+            triage,
+        )
+
+        manifest = qh.build_manifest(plan, ledger, None)
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G013_ACCEPTANCE_CRITERIA_MISSING", manifest["entries"][0]["reason_codes"])
+
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("drafts-incomplete", report["tickets"]["status"])
+        self.assertEqual("held", report["tickets"]["findings"][0]["disposition"])
+        self.assertNotIn("ticket_preview", report["tickets"]["findings"][0])
+        self.assertEqual(
+            "resolve-draft-blockers",
+            report["tickets"]["next_action"]["kind"],
+        )
+        self.assertIn(
+            "no filing authorization is requested",
+            report["tickets"]["next_action"]["instruction"],
+        )
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
 
     def test_blocked_discovery_keeps_run_incomplete(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -660,11 +827,12 @@ class HarnessTests(unittest.TestCase):
                 }
             ],
             "unknowns": ["The required account entitlement is unknown."],
-            "cleanup": {
-                "status": "not-required",
-                "evidence": [],
-                "notes": "Discovery did not mutate application data.",
-            },
+                "cleanup": {
+                    "status": "not-required",
+                    "evidence": [],
+                    "artifacts": [],
+                    "notes": "Discovery did not mutate application data.",
+                },
         }
         qh.validate_plan(plan)
         ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], self.triage)
@@ -720,6 +888,19 @@ class HarnessTests(unittest.TestCase):
         ]
         with self.assertRaises(qh.HarnessError):
             qh.validate_plan(multiple)
+
+    def test_azure_target_rejects_noncanonical_whitespace(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["target"] = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug ",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(plan)
+        self.assertIn("canonical whitespace", caught.exception.message)
 
     def test_core_roles_require_owned_rows_without_waivers(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -961,8 +1142,11 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue(manifest["entries"][0]["eligible"])
         self.assertEqual([], manifest["entries"][0]["reason_codes"])
         body = manifest["entries"][0]["body_markdown"]
+        self.assertIsNone(manifest["entries"][0]["azure_fields"])
         self.assertEqual(5, body.count("\n## ") + 1)
         for expected in (
+            "Rapidly activating Place order sends two successful order submissions",
+            "Base origin: https://staging.example.test",
             "Browser/profile:",
             "version Not recorded",
             "OS macos",
@@ -980,6 +1164,24 @@ class HarnessTests(unittest.TestCase):
         ):
             self.assertIn(expected, body)
 
+    def test_ticket_context_publishes_only_base_origin(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["target"]["base_url"] = (
+            "https://staging.example.test/internal/path?access_token=short-secret-123#debug"
+        )
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            self.triage,
+        )
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        body = manifest["entries"][0]["body_markdown"]
+        self.assertIn("Base origin: https://staging.example.test", body)
+        for excluded in ("/internal/path", "access_token", "short-secret-123", "#debug"):
+            self.assertNotIn(excluded, body)
+
     def test_scan_plan_emits_exact_provider_title_and_tracking_key(self) -> None:
         ledger = self.merge()
         scan_plan = qh.build_scan_plan(self.plan, ledger)
@@ -988,6 +1190,7 @@ class HarnessTests(unittest.TestCase):
         )
         self.assertEqual(expected_key, scan_plan["searches"][0]["tracking_key"])
         self.assertEqual("[Bug] Rapid checkout submission creates duplicate orders", scan_plan["searches"][0]["exact_title"])
+        self.assertEqual([], scan_plan["required_provider_fields"])
 
     def test_requested_metadata_requires_passed_validation(self) -> None:
         for field, value in (("requested_labels", ["bug"]), ("requested_tags", ["QA"])):
@@ -999,6 +1202,57 @@ class HarnessTests(unittest.TestCase):
                 manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
                 self.assertEqual("hold", manifest["entries"][0]["operation"])
                 self.assertIn("G015_METADATA_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
+
+    def test_provider_field_validation_requires_exact_writable_html_fields(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["target"] = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug",
+        }
+        qh.validate_plan(plan)
+        scan = scan_fixture(plan)
+        scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
+        qh.validate_tracker_scan(scan, plan)
+
+        missing = copy.deepcopy(scan)
+        missing["provider_field_validation"]["observed_fields"].pop()
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_tracker_scan(missing, plan)
+        self.assertIn("exact observed fields", caught.exception.message)
+
+        read_only = copy.deepcopy(scan)
+        read_only["provider_field_validation"]["observed_fields"][0]["read_only"] = True
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_tracker_scan(read_only, plan)
+        self.assertIn("writable HTML fields", caught.exception.message)
+
+        wrong_type = copy.deepcopy(scan)
+        wrong_type["provider_field_validation"]["observed_fields"][0]["data_type"] = "string"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_tracker_scan(wrong_type, plan)
+
+    def test_non_bug_azure_type_also_gates_required_description_field(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["target"] = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Task",
+        }
+        qh.validate_plan(plan)
+        triage = copy.deepcopy(self.triage)
+        triage["decisions"][0]["ticket_target_id"] = "azure-main"
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        scan = scan_fixture(plan, provider_fields_status="failed")
+        scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
+        manifest = qh.build_manifest(plan, ledger, scan)
+        self.assertEqual(["System.Description"], qh.required_provider_fields(plan["contract"]["ticketing"]["target"]))
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G022_PROVIDER_FIELD_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
 
     def test_reuse_with_requested_metadata_requires_match_level_proof(self) -> None:
         for provider in ("github", "azure"):
@@ -1046,6 +1300,7 @@ class HarnessTests(unittest.TestCase):
                     "schema_version": qh.SCHEMA_VERSION,
                     "kind": "tracker-scan",
                     "run_id": plan["run_id"],
+                    "provider_field_validation": provider_field_validation_fixture(plan),
                     "searches": [
                         {
                             "tracking_key": key,
@@ -1151,6 +1406,10 @@ class HarnessTests(unittest.TestCase):
         self.assertIsNone(entry["body_markdown"])
         self.assertIsNone(entry["body_html"])
         qh.validate_manifest(manifest, plan, ledger, None)
+        report, _ = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("ticketing-off", report["tickets"]["status"])
+        self.assertEqual("suppressed", report["tickets"]["findings"][0]["disposition"])
+        self.assertEqual("choose-ticket-policy", report["tickets"]["next_action"]["kind"])
 
     def test_secret_in_step_is_rejected_before_merge(self) -> None:
         handoff = copy.deepcopy(self.handoff)
@@ -1304,17 +1563,27 @@ class HarnessTests(unittest.TestCase):
         triage["decisions"][0]["ticket_target_id"] = "azure-main"
         qh.validate_triage(triage, plan)
         ledger = qh.merge_run(plan, [("functional.json", handoff)], triage)
+        scan_plan = qh.build_scan_plan(plan, ledger)
+        self.assertEqual(
+            [
+                "System.Description",
+                "Microsoft.VSTS.TCM.ReproSteps",
+                "Microsoft.VSTS.TCM.SystemInfo",
+            ],
+            scan_plan["required_provider_fields"],
+        )
         key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
         scan = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "tracker-scan",
             "run_id": plan["run_id"],
+            "provider_field_validation": provider_field_validation_fixture(plan),
             "searches": [
                 {
                     "tracking_key": key,
                     "performed": True,
                     "exact_title": "Rapid checkout submission creates duplicate orders",
-                    "metadata_validation": "not-required",
+                    "metadata_validation": "passed",
                     "matches": [],
                 }
             ],
@@ -1329,6 +1598,7 @@ class HarnessTests(unittest.TestCase):
         self.assertNotIn("<twice>", entry["body_html"])
         self.assertIn("&lt;twice&gt; &amp; inspect", entry["body_html"])
         for expected in (
+            "Base origin: https://staging.example.test",
             "Browser/profile:",
             "version Not recorded",
             "OS macos",
@@ -1342,8 +1612,47 @@ class HarnessTests(unittest.TestCase):
             "Cleanup: completed",
             "Regression scope: checkout.regression.desktop; checkout.ux.desktop",
             "Retest guidance:",
+            "Rapidly activating Place order sends two successful order submissions",
         ):
             self.assertIn(expected, entry["body_html"])
+        azure_fields = entry["azure_fields"]
+        self.assertEqual(
+            {
+                "System.Description",
+                "Microsoft.VSTS.TCM.ReproSteps",
+                "Microsoft.VSTS.TCM.SystemInfo",
+            },
+            set(azure_fields),
+        )
+        self.assertEqual(entry["body_html"], azure_fields["System.Description"])
+        repro_steps = azure_fields["Microsoft.VSTS.TCM.ReproSteps"]
+        for expected in (
+            "<h3>Detailed finding</h3>",
+            "<h3>Preconditions</h3>",
+            "<h3>Steps to reproduce</h3>",
+            "<h3>Evidence</h3>",
+            "<h3>Acceptance criteria</h3>",
+            "<h3>Actual behavior</h3>",
+            "<h3>Expected results</h3>",
+            "&lt;twice&gt; &amp; inspect",
+            "At most one order is created.",
+        ):
+            self.assertIn(expected, repro_steps)
+        self.assertTrue(repro_steps.endswith("</ul>"))
+        self.assertGreater(
+            repro_steps.rfind("<h3>Expected results</h3>"),
+            repro_steps.rfind("<h3>Actual behavior</h3>"),
+        )
+        system_info = azure_fields["Microsoft.VSTS.TCM.SystemInfo"]
+        for expected in (
+            "<h3>Test environment</h3>",
+            "Base origin: https://staging.example.test",
+            "Environment: staging",
+            "Build: git:abc123",
+            "OS macos",
+            "viewport 1440x900",
+        ):
+            self.assertIn(expected, system_info)
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -1356,15 +1665,91 @@ class HarnessTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
                     "external_id": "17",
+                    "verified_fields": [
+                        {
+                            "reference_name": reference_name,
+                            "content_digest": qh.document_digest(content),
+                        }
+                        for reference_name, content in sorted(azure_fields.items())
+                    ],
+                    "field_verification_evidence": (
+                        "Azure Work Item Get returned all mapped fields after creation."
+                    ),
                 }
             ],
         }
+        missing_readback = copy.deepcopy(results)
+        del missing_readback["results"][0]["verified_fields"]
+        del missing_readback["results"][0]["field_verification_evidence"]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_results(
+                missing_readback,
+                plan["run_id"],
+                expected_manifest_digest=qh.document_digest(manifest),
+                manifest=manifest,
+            )
+        self.assertEqual("TICKET_FIELD_VERIFICATION_MISMATCH", caught.exception.error_code)
+
+        wrong_digest = copy.deepcopy(results)
+        wrong_digest["results"][0]["verified_fields"][0]["content_digest"] = (
+            "sha256:" + "0" * 64
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_results(
+                wrong_digest,
+                plan["run_id"],
+                expected_manifest_digest=qh.document_digest(manifest),
+                manifest=manifest,
+            )
+        self.assertEqual("TICKET_FIELD_VERIFICATION_MISMATCH", caught.exception.error_code)
+
         qh.validate_ticket_results(
             results,
             plan["run_id"],
             expected_manifest_digest=qh.document_digest(manifest),
             manifest=manifest,
         )
+
+    def test_azure_bug_field_mapping_must_be_validated_before_create(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["ticketing"]["target"] = {
+            "target_id": "azure-main",
+            "provider": "azure",
+            "organization": "example-org",
+            "project": "Web Project",
+            "work_item_type": "Bug",
+            "visibility": "private",
+            "private_route_authorized": False,
+        }
+        qh.validate_plan(plan)
+        triage = copy.deepcopy(self.triage)
+        triage["decisions"][0]["ticket_target_id"] = "azure-main"
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        scan = scan_fixture(plan, provider_fields_status="failed")
+        scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
+        manifest = qh.build_manifest(plan, ledger, scan)
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G022_PROVIDER_FIELD_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
+
+    def test_verified_field_cli_arguments_are_strict_and_deterministic(self) -> None:
+        first = qh.document_digest("first")
+        second = qh.document_digest("second")
+        parsed = qh.parse_verified_field_arguments(
+            [f"System.Description={second}", f"Microsoft.VSTS.TCM.ReproSteps={first}"]
+        )
+        self.assertEqual(
+            ["Microsoft.VSTS.TCM.ReproSteps", "System.Description"],
+            [item["reference_name"] for item in parsed],
+        )
+        for invalid in (["System.Description"], ["System.Description=sha256:nope"]):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.parse_verified_field_arguments(invalid)
+                self.assertEqual(qh.EXIT_USAGE, caught.exception.exit_code)
+        with self.assertRaises(qh.HarnessError):
+            qh.parse_verified_field_arguments(
+                [f"System.Description={first}", f"System.Description={second}"]
+            )
 
     def test_reuse_manifest_entry_cannot_be_recorded_as_created(self) -> None:
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
@@ -1543,6 +1928,160 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError):
             qh.validate_triage(unsafe_triage, self.plan)
 
+    def test_finding_requires_a_detailed_description(self) -> None:
+        for replacement in (None, "   "):
+            with self.subTest(replacement=replacement):
+                handoff = copy.deepcopy(self.handoff)
+                if replacement is None:
+                    del handoff["findings"][0]["description"]
+                else:
+                    handoff["findings"][0]["description"] = replacement
+                with self.assertRaises(qh.HarnessError):
+                    qh.validate_handoff(handoff, self.plan)
+
+    def test_cleanup_inventory_discards_current_run_drafts_and_protects_other_state(self) -> None:
+        qh.validate_handoff(self.handoff, self.plan)
+        ledger = self.merge()
+        artifact = ledger["cleanup"][0]["artifacts"][0]
+        self.assertEqual("application-draft", artifact["kind"])
+        self.assertEqual("discarded", artifact["disposition"])
+
+        retained_without_authority = copy.deepcopy(self.handoff)
+        retained_without_authority["cleanup"]["artifacts"][0]["disposition"] = "retained"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(retained_without_authority, self.plan)
+        self.assertIn("retention_basis", caught.exception.message)
+
+        deletes_preexisting = copy.deepcopy(self.handoff)
+        deletes_preexisting["cleanup"]["artifacts"][0]["ownership"] = "pre-existing"
+        deletes_preexisting["cleanup"]["artifacts"][0]["disposition"] = "deleted"
+        deletes_preexisting["cleanup"]["artifacts"][0]["reason"] = "Present before QA."
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(deletes_preexisting, self.plan)
+        self.assertIn("must not be deleted", caught.exception.message)
+
+    def test_discovery_cleanup_artifacts_are_included_in_final_inventory(self) -> None:
+        plan = plan_fixture(mode="draft")
+        plan["contract"]["discovery"] = {
+            "policy": "risk-triggered",
+            "status": "performed",
+            "reasons": ["The authoring workflow was stateful and gated."],
+            "agent_id": "workflow-mapper-a",
+            "observed_at": "2026-09-02T15:00:00Z",
+            "browser_profile": "chrome-desktop",
+            "persona": "buyer",
+            "evidence": [
+                {
+                    "evidence_id": "discovery-map",
+                    "kind": "ui",
+                    "summary": "The gated workflow was mapped.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "unknowns": [],
+            "cleanup": {
+                "status": "completed",
+                "evidence": [
+                    {
+                        "evidence_id": "discovery-retention",
+                        "kind": "ui",
+                        "summary": "The retained draft was identified for focused investigation.",
+                        "redaction_status": "reviewed-safe",
+                    }
+                ],
+                "artifacts": [
+                    {
+                        "artifact_id": "discovery-functional-spec-draft",
+                        "kind": "application-draft",
+                        "ownership": "current-run",
+                        "disposition": "retained",
+                        "evidence_ids": ["discovery-retention"],
+                        "reason": "Required to investigate the observed state transition.",
+                        "retention_basis": "documented-investigation",
+                    }
+                ],
+                "notes": "One current-run draft is retained for the recorded investigation.",
+            },
+        }
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            triage,
+        )
+        manifest = qh.build_manifest(plan, ledger, None)
+
+        report, _ = qh.finalize_run(plan, ledger, manifest, None)
+        retained = next(
+            artifact
+            for artifact in report["cleanup"]["artifacts"]
+            if artifact["artifact_id"] == "discovery-functional-spec-draft"
+        )
+        self.assertEqual("discovery", retained["phase"])
+        self.assertEqual("workflow-mapper-a", retained["agent_id"])
+        self.assertEqual("retained", retained["disposition"])
+        self.assertEqual(3, report["cleanup"]["artifacts_total"])
+        self.assertEqual(1, report["cleanup"]["by_disposition"]["retained"])
+        self.assertTrue(
+            any(
+                "workflow-mapper-a/discovery-functional-spec-draft: retained by documented-investigation"
+                in risk
+                for risk in report["residual_risk"]
+            )
+        )
+
+    def test_pending_discovery_cleanup_keeps_final_cleanup_incomplete(self) -> None:
+        plan = plan_fixture(mode="draft")
+        plan["contract"]["discovery"] = {
+            "policy": "risk-triggered",
+            "status": "performed",
+            "reasons": ["The authoring workflow was stateful and gated."],
+            "agent_id": "workflow-mapper-a",
+            "observed_at": "2026-09-02T15:00:00Z",
+            "browser_profile": "chrome-desktop",
+            "persona": "buyer",
+            "evidence": [
+                {
+                    "evidence_id": "discovery-map",
+                    "kind": "ui",
+                    "summary": "The gated workflow was mapped.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "unknowns": [],
+            "cleanup": {
+                "status": "pending",
+                "evidence": [],
+                "artifacts": [
+                    {
+                        "artifact_id": "discovery-unsaved-draft",
+                        "kind": "application-draft",
+                        "ownership": "current-run",
+                        "disposition": "not-touched",
+                        "evidence_ids": [],
+                        "reason": "The discard confirmation is still pending.",
+                    }
+                ],
+                "notes": "The current-run draft still needs to be discarded.",
+            },
+        }
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        qh.validate_triage(triage, plan)
+        ledger = qh.merge_run(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            triage,
+        )
+        manifest = qh.build_manifest(plan, ledger, None)
+
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
+        self.assertEqual("incomplete", report["cleanup"]["status"])
+        self.assertIn("discovery: cleanup pending", report["incomplete_reasons"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+
     def test_zero_defect_run_requires_run_level_cleanup_evidence(self) -> None:
         pending = copy.deepcopy(self.handoff)
         pending["executions"][0]["status"] = "pass"
@@ -1553,6 +2092,16 @@ class HarnessTests(unittest.TestCase):
         pending["cleanup"] = {
             "status": "pending",
             "evidence": [],
+            "artifacts": [
+                {
+                    "artifact_id": "synthetic-checkout-record",
+                    "kind": "test-record",
+                    "ownership": "current-run",
+                    "disposition": "not-touched",
+                    "evidence_ids": [],
+                    "reason": "Synthetic checkout data still needs removal.",
+                }
+            ],
             "notes": "Synthetic checkout data still needs removal.",
         }
         qh.validate_handoff(pending, self.plan)
@@ -1612,6 +2161,7 @@ class HarnessTests(unittest.TestCase):
             handoff["cleanup"] = {
                 "status": "not-required",
                 "evidence": [],
+                "artifacts": [],
                 "notes": "No application mutation occurred.",
             }
             qh.validate_handoff(handoff, plan)
@@ -1660,6 +2210,16 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual("complete", report["completion_status"])
         self.assertEqual("fail", report["verdict"])
         self.assertEqual(qh.FINAL_FAIL, exit_code)
+        self.assertEqual("published", report["tickets"]["status"])
+        self.assertEqual("created", report["tickets"]["findings"][0]["disposition"])
+        self.assertEqual(
+            "https://github.com/example/web-app/issues/20",
+            report["tickets"]["findings"][0]["url"],
+        )
+        self.assertEqual("track-and-retest", report["tickets"]["next_action"]["kind"])
+        self.assertEqual("complete", report["cleanup"]["status"])
+        self.assertEqual(2, report["cleanup"]["artifacts_total"])
+        self.assertEqual(2, report["cleanup"]["by_disposition"]["discarded"])
 
     def test_auto_hold_makes_run_incomplete(self) -> None:
         ledger = self.merge()

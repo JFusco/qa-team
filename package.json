@@ -9,10 +9,16 @@
     "node": ">=24.14.0"
   },
   "scripts": {
-    "test": "python3 -B -m unittest discover -s scripts -p 'test_*.py'",
+    "prepare": "node scripts/install-git-hooks.cjs",
+    "check:setup": "bash -n setup.sh && python3 -B scripts/tests/unit/test_setup.py",
+    "test": "pnpm run test:unit",
+    "test:unit": "python3 -B -m unittest discover -s scripts/tests/unit -p 'test_*.py'",
+    "test:fast": "pnpm run test:unit",
     "validate:skill": "python3 -B scripts/validate_skill.py",
     "wiki:build": "node scripts/wiki/build-graph.cjs",
     "wiki:check": "node scripts/wiki/check.cjs",
-    "validate": "pnpm run test && pnpm run validate:skill && pnpm run wiki:check"
+    "validate": "bash -n setup.sh && pnpm run test:unit && pnpm run validate:skill && pnpm run wiki:check",
+    "verify:push": "pnpm run test:fast && pnpm run validate:skill",
+    "verify:ci": "pnpm run validate"
   }
 }

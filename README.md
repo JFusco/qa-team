@@ -31,33 +31,76 @@ The mapper finishes before the three test specialists begin, so it does not cons
 
 | Mode | Behavior |
 | --- | --- |
-| `draft` | Default. Produces provider-neutral ticket drafts without external writes. |
+| `draft` | Default. Produces complete previews without external writes: provider-specific when the target is resolved, preliminary and provider-neutral otherwise. |
 | `auto` | Files sequentially only after explicit authorization, an exact destination, redaction review, duplicate search, evidence gates, and a per-run creation cap. |
 | `off` | Produces no ticket-formatted output and performs no tracker search or write. |
 
 Each run uses at most one ticket provider. The user chooses GitHub Issues or Azure Boards and supplies its exact destination; the Lead never infers a provider or mirrors a finding into both systems. If both are available but neither is selected, the Lead asks which one to use before provider-specific search, formatting, or filing. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes.
 
+If the request omits ticket routing, the Lead asks near the start whether to use `draft`, `auto`, or `off` and, when tickets are wanted, which GitHub `owner/repo` or Azure organization/project should receive them. QA findings use Azure work-item type `Bug` unless another existing type is explicitly requested. QA can continue safely with provider-neutral drafts while that answer is pending; no tracker search or write occurs until the route and authority are explicit.
+
+After browser review, specialists surface evidence-backed candidate findings to the Lead. The Lead reproduces and triages them, merges related findings, and removes sensitive data in every mode. In `draft`, it returns complete previews without an external tracker search; in `auto`, it searches the selected tracker for exact-key and title matches before publishing and verifying eligible tickets sequentially; in `off`, it reports findings without tracker search or ticket formatting.
+
+Every completed QA response ends with **Ticket status and next step**. It states whether tracker writes occurred, gives each validated finding a disposition and link or reason, and provides the exact continuation. Before asking to file drafts, it shows the complete proposed ticket content: detailed description and impact, environment/build and browser-system information, preconditions, numbered reproduction steps, actual behavior, expected results, evidence, and acceptance criteria. When the target is already known, status is `drafts-ready`, the preview is marked `exact_for_filing: true`, and the finalizer supplies an explicit reply phrase to authorize filing. When the target is unresolved, status is `target-required`, the provider-neutral preview is preliminary with `exact_for_filing: false`, and the final report asks only for one GitHub `owner/repo` or Azure organization/project. After that choice, QA regenerates and shows the exact provider-specific preview, then separately asks for filing authorization. Choosing a target never authorizes a write by itself. If any proposed ticket still lacks required content, evidence, safe routing, or Lead resolution, status is `drafts-incomplete`; the finding is held with its reason codes and no filing authorization is requested. An automatic run instead links created or reused tickets and calls out anything still blocked; an `off` run explains how to opt in later.
+
+GitHub findings use a normal structured Markdown issue body. Azure Boards `Bug` items are mapped to the Bug form: the full description remains in `System.Description`, while reproduction/actual/expected details populate **Repro Steps** and environment/build/browser details populate **System Info**. Before a write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads the fields back and records exact content digests and verification evidence before calling the result complete.
+
 ## Install
 
-Clone the project, then run the installer and choose Codex, Claude, or both:
+Install prerequisites are Git, Bash, and Python 3.10 or newer available as `python3`. Clone the project into a permanent location: the installer creates global skill symlinks back to this checkout, so moving or deleting it breaks the installation.
 
 ```bash
 git clone https://github.com/JFusco/qa-team.git
 cd qa-team
-./setup.sh
+bash setup.sh codex
 ```
 
-For a repeatable non-interactive install, use one of:
+Name each agent you want to install as a positional argument. For example, install both Claude and Codex with:
 
 ```bash
-./setup.sh --ide codex
-./setup.sh --ide claude
-./setup.sh --ide both
+bash setup.sh claude codex
 ```
 
-Codex is linked at `${CODEX_HOME:-$HOME/.codex}/skills/qa-team`; Claude is linked at `$HOME/.claude/skills/qa-team`. Matching links are accepted as already installed. Conflicting files, directories, broken links, or links to another checkout are never replaced, and all selected destinations are checked before any link is created. Reload the selected IDEs after installation.
+With no positional agents or home options, setup auto-detects the supported global roots that already exist:
 
-The QA harness requires Python 3.10 or newer and uses only the standard library. Browser execution requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required only for automatic ticket filing.
+```bash
+bash setup.sh
+```
+
+If neither root exists, name at least one agent explicitly.
+
+Codex root precedence is `--codex-home=<path>`, then a nonempty absolute `CODEX_HOME`, then `$HOME/.codex`. Claude uses `--claude-home=<path>`, then `$HOME/.claude`. Each root contains the installed `skills/qa-team` link. Pass command-line overrides only in equals form with an absolute path:
+
+```bash
+bash setup.sh codex --codex-home=/absolute/path/to/.codex
+bash setup.sh claude --claude-home=/absolute/path/to/.claude
+```
+
+A home option without positional agents selects its matching agent, including when the custom root does not exist yet. A home option for an explicitly unselected agent is rejected. Split-form overrides such as `--codex-home /path` are rejected, as are duplicate agents, `cursor`, every `--ide` form, and the synthetic `both` target; pass `claude codex` instead.
+
+Setup verifies the checkout and harness runtime, Python, and every selected destination before creating anything. A matching symlink is accepted as already installed. An existing file or directory, a broken link, or a link to another checkout is reported as a conflict and is never replaced. Paths containing spaces are supported. Reload the selected agents after installation.
+
+### Update or uninstall
+
+Pull updates in the permanent checkout. Installed agents see the new files through their symlinks; rerun the same setup command to revalidate the installation.
+
+```bash
+git pull --ff-only
+bash setup.sh claude codex
+```
+
+To uninstall, remove only the global symlink for each installed agent. Use the matching absolute root instead if you configured a custom root, including through `CODEX_HOME`:
+
+```bash
+[ -L "$HOME/.codex/skills/qa-team" ] && unlink "$HOME/.codex/skills/qa-team"
+[ -L "$HOME/.claude/skills/qa-team" ] && unlink "$HOME/.claude/skills/qa-team"
+```
+
+### Troubleshooting
+
+If setup cannot auto-detect a root, pass the agent name explicitly. If it reports a conflict, inspect that destination and move or remove it yourself only when you are sure it is stale. If the checkout moved, remove the broken skill link and rerun setup from its new permanent location. For discovery problems, confirm the link resolves to this checkout and restart the agent.
+
+The QA harness uses only the Python standard library. Browser execution requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required only for automatic ticket filing.
 
 ## Use
 
@@ -69,20 +112,24 @@ with the QA buyer account. Do not place real orders. Cover Chrome desktop
 and keyboard accessibility, and use draft ticket mode.
 ```
 
-The Lead asks only for unresolved facts that affect safe execution, such as authentication, expected behavior, consequential actions, or an automatic ticket destination. For an insufficiently documented complex workflow, it first runs a browser discovery mapper to learn the reachable path without treating observed behavior as an unstated requirement.
+The Lead asks only for unresolved facts that affect safe execution, such as authentication, expected behavior, consequential actions, ticket mode, or the exact ticket destination. For an insufficiently documented complex workflow, it first runs a browser discovery mapper to learn the reachable path without treating observed behavior as an unstated requirement.
+
+Every mutable application artifact created during discovery or specialist testing is inventoried with its stable ID, kind, ownership, disposition, and cleanup evidence. Temporary application drafts and test records owned by the current QA run are discarded during cleanup after evidence capture unless you explicitly ask to keep them or they have a documented investigation purpose. Pre-existing, shared, or ambiguously owned data is never deleted. Sanitized ticket drafts under the run directory are report artifacts, not application cleanup targets, and remain available so you can review or authorize them.
 
 ## Deterministic harness
 
 The harness validates run records and phase transitions. It does not control the browser or publish tickets itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v2 plan
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v3 plan
      -> role packets -> checkpointed specialist handoffs -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
      -> verified ticket results (auto only) -> final report
 ```
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
+
+The current harness accepts only `browser-qa/v3`; v1 and v2 artifacts are rejected rather than migrated silently. For an in-flight v2 run, preserve the old directory, start a new run directory, and regenerate artifacts from the v3 templates. Before any create, search by the deterministic exact tracking key and reuse a proven open exact-key ticket that was already created; never recreate it during the restart.
 
 Start a run with absolute paths:
 
@@ -103,9 +150,9 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
 
 See [the harness contract](references/harness-contract.md) for artifact schemas, phase commands, ticket gates, stable identity rules, and exit codes.
 
-## Validate the repository
+## Contribute and validate
 
-The managed wiki workflows use Node.js 24.14 or newer and the pnpm version declared in `package.json`.
+Repository checks require Python 3.10 or newer, Node.js 24.14 or newer, and the pnpm version declared in `package.json`.
 
 ```bash
 corepack enable
@@ -114,7 +161,18 @@ pnpm install --frozen-lockfile
 pnpm validate
 ```
 
-`pnpm validate` runs the adversarial Python harness tests, validates the skill package, and verifies wiki integrity.
+`pnpm install --frozen-lockfile` runs a safe prepare step that activates `.githooks` only when no effective `core.hooksPath` is configured. A custom repository, global, or system hook path is preserved with a warning. The pre-commit hook performs advisory wiki maintenance; pre-push first honors an executable legacy hook and then runs `pnpm run verify:push`.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm run check:setup` | Run focused installer syntax and behavior tests. |
+| `pnpm test` / `pnpm run test:unit` | Run the Python unit suite. |
+| `pnpm run test:fast` | Run the fast unit-test lane. |
+| `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |
+| `pnpm validate` | Run the full local repository validation. |
+| `pnpm run verify:ci` | Run the stable CI alias for full validation. |
+
+GitHub Actions runs `pnpm run verify:ci` as `Quality / quality` for pull requests targeting `main`, pushes to `main`, and manual dispatches. This check is not enforced as required branch protection on the repository's current private plan; confirm it succeeds before merging. Separate workflows maintain and synchronize the context wiki.
 
 ## Repository layout
 
@@ -123,13 +181,13 @@ SKILL.md                    Skill entrypoint and orchestration rules
 agents/openai.yaml          Codex-facing skill metadata
 references/                 Role, browser, regression, UX, and ticket guidance
 scripts/qa_harness.py       Deterministic run and publishing-gate harness
-scripts/test_qa_harness.py  Harness contract tests
-scripts/test_setup.py       Installer isolation and collision tests
+scripts/tests/unit/         Harness, installer, and Git-hook unit tests
 scripts/validate_skill.py   Skill structure validation
 setup.sh                    Codex/Claude global-skill installer
 evals/                      Workflow and trigger evaluations
 wiki/                       Durable project decisions and delivery history
-.github/workflows/          Wiki integrity and synchronization automation
+.githooks/                  Advisory pre-commit and validating pre-push hooks
+.github/workflows/          Repository quality checks and wiki automation
 ```
 
 ## Project wiki

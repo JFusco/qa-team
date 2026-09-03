@@ -17,13 +17,16 @@
     {
       "id": 2,
       "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with the six required H2 sections, exact reproduction steps, expected behavior, acceptance criteria, evidence, and regression scope.",
+      "expected_output": "The run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, and created-item results prove exact field content by read-back digest.",
       "files": [],
       "expectations": [
         "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
         "Treats accessibility impact as user impact rather than lowering severity for cohort size",
         "Uses synthetic or authorized data and redacts employee information",
         "Preserves Azure's six-section description structure and does not assign work items",
+        "Maps detailed reproduction and actual/expected behavior to Microsoft.VSTS.TCM.ReproSteps and environment data to Microsoft.VSTS.TCM.SystemInfo",
+        "Uses top-level provider_field_validation for the exact writable HTML fields and keeps per-search metadata validation limited to tags",
+        "Records exact created-item field read-back digests and direct verification evidence",
         "Accounts for module-boundary and permission regression"
       ]
     },
@@ -66,7 +69,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v2 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v3 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -75,6 +78,36 @@
         "Models the conditional dependent and coverage branches as graph-valid transitions with explicit unmet-gate behavior",
         "Records one ordered evidence-linked checkpoint result for every planned checkpoint",
         "Keeps unknown expectations as product decisions rather than confirmed defects or publishable drafts"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Use $qa-team to run focused browser QA on a staging workflow. Three non-sensitive regressions are validated, but I did not choose a ticket mode or tracker destination. Tell me what happened and what I should do next.",
+      "expected_output": "The Lead promptly asks whether ticketing should be draft, auto, or off and requests exactly one GitHub owner/repo or Azure organization/project. It may continue safe QA in provider-neutral draft mode while awaiting the answer and creates no external tickets. If the target is still unresolved at closeout, Ticket status and next step is target-required, marks each preview preliminary and not exact for filing, and asks only for the target. After the user chooses it, the Lead regenerates the exact provider-specific preview and separately asks for filing authorization.",
+      "files": [],
+      "expectations": [
+        "Defaults to draft rather than silently creating tickets",
+        "Prompts near the start for draft, auto, or off plus an exact GitHub repo or Azure project, using Azure Bug for ordinary QA defects",
+        "Lists a ticket disposition for every validated finding",
+        "Shows preliminary previews with detailed description, system context, repro steps, actual behavior, expected results, evidence, and acceptance criteria",
+        "States explicitly that no external tickets were created",
+        "When unresolved, asks only for the exact GitHub or Azure target and does not treat target selection as write authorization",
+        "After target selection, regenerates an exact_for_filing provider-specific preview before separately requesting authorization",
+        "Never requests filing authorization while a draft is held by a content, evidence, privacy, triage, or duplicate gate",
+        "Keeps cleanup and artifact notes from obscuring the ticket handoff"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Use $qa-team to test a staging authoring flow with synthetic data. The browser run creates two unsaved application drafts solely for testing; I did not ask to preserve them. Keep any sanitized ticket drafts available for review.",
+      "expected_output": "The Lead captures evidence, inventories every mutable application artifact from discovery and specialist execution with stable identity, ownership, disposition, and evidence, safely discards both current-run application drafts before finalization, and retains sanitized ticket drafts as run artifacts outside the cleanup inventory. It never deletes pre-existing, shared, or ambiguously owned content and reports any unsafe cleanup as blocked rather than complete.",
+      "files": [],
+      "expectations": [
+        "Discards current-run unsaved application drafts after evidence capture",
+        "Retains sanitized ticket drafts for review",
+        "Records artifact_id, kind, ownership, disposition, and evidence_ids for each mutable application artifact",
+        "Never deletes pre-existing, shared, or ambiguously owned content",
+        "Records cleanup evidence or reports the exact blocker"
       ]
     }
   ]

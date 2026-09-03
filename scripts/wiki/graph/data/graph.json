@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 12,
-    "edges": 27,
+    "nodes": 18,
+    "edges": 47,
     "byType": {
       "index": 3,
-      "journal": 4,
-      "plan": 4,
+      "journal": 6,
+      "plan": 8,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -63,8 +63,27 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": 0.173648,
+      "y": 0.984808,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-03-setup-quality-parity.md",
+      "label": "Setup and quality parity",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 4,
+          "url": "https://github.com/jfusco/qa-team/issues/4"
+        }
+      ],
+      "bytes": 2193,
+      "degree": 4,
+      "x": -0.173648,
+      "y": 0.984808,
       "size": 8
     },
     {
@@ -75,8 +94,27 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": -0.866025,
-      "y": 0.5,
+      "x": -0.5,
+      "y": 0.866025,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "label": "Test layout and explicit ticket handoff",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 4,
+          "url": "https://github.com/jfusco/qa-team/issues/4"
+        }
+      ],
+      "bytes": 4683,
+      "degree": 8,
+      "x": -0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -87,8 +125,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.866025,
-      "y": 0.5,
+      "x": 0.939693,
+      "y": 0.34202,
       "size": 12
     },
     {
@@ -98,6 +136,25 @@
       "aliases": [],
       "githubRefs": [],
       "bytes": 1457,
+      "degree": 4,
+      "x": -0.939693,
+      "y": 0.34202,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
+      "label": "Align QA-team setup and quality gates with ai-orchestration",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 4,
+          "url": "https://github.com/jfusco/qa-team/issues/4"
+        }
+      ],
+      "bytes": 2878,
       "degree": 4,
       "x": -1,
       "y": 0,
@@ -111,8 +168,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.866025,
-      "y": -0.5,
+      "x": -0.939693,
+      "y": -0.34202,
       "size": 8
     },
     {
@@ -122,6 +179,18 @@
       "aliases": [],
       "githubRefs": [],
       "bytes": 1299,
+      "degree": 4,
+      "x": -0.766044,
+      "y": -0.642788,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "label": "Harden draft authorization and discovery cleanup closeout",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1557,
       "degree": 4,
       "x": -0.5,
       "y": -0.866025,
@@ -142,8 +211,32 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": 0,
-      "y": -1,
+      "x": -0.173648,
+      "y": -0.984808,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "label": "Make QA closeout actionable and provider-aware",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 3113,
+      "degree": 4,
+      "x": 0.173648,
+      "y": -0.984808,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
+      "label": "Mirror ai-orchestration's unit-test layout",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1816,
+      "degree": 4,
+      "x": 0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -157,12 +250,18 @@
           "kind": "issue",
           "number": 1,
           "url": "https://github.com/jfusco/qa-team/issues/1"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 4,
+          "url": "https://github.com/jfusco/qa-team/issues/4"
         }
       ],
-      "bytes": 1773,
-      "degree": 6,
-      "x": 0.5,
-      "y": -0.866025,
+      "bytes": 3404,
+      "degree": 10,
+      "x": 0.766044,
+      "y": -0.642788,
       "size": 12
     },
     {
@@ -171,10 +270,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 9989,
-      "degree": 12,
-      "x": 0.866025,
-      "y": -0.5,
+      "bytes": 14763,
+      "degree": 20,
+      "x": 0.939693,
+      "y": -0.34202,
       "size": 8
     }
   ],
@@ -201,6 +300,27 @@
       "relation": "link"
     },
     {
+      "id": "2549feca24e7a207",
+      "source": "wiki/journal/2026-09-03-setup-quality-parity.md",
+      "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "2646f1a48099a48b",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "264b11ad0e605dff",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "28e4e9970cd872b8",
       "source": "wiki/journal/2026-09-03-install-and-workflow-discovery.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -222,6 +342,13 @@
       "relation": "link"
     },
     {
+      "id": "3fc23b6434aa5e82",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "40f703b80ee4999d",
       "source": "wiki/journal/2026-09-02-qa-team-initial-delivery.md",
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
@@ -231,6 +358,20 @@
     {
       "id": "46e4d81461b21d59",
       "source": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "4cb8f16267241bcf",
+      "source": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "5481daf79ce44306",
+      "source": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -271,6 +412,20 @@
       "relation": "link"
     },
     {
+      "id": "74910e82d230cf93",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "7648266de1a0e738",
+      "source": "wiki/journal/2026-09-03-setup-quality-parity.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "7859914b5034c4aa",
       "source": "wiki/journal/2026-09-03-install-and-workflow-discovery.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -278,9 +433,23 @@
       "relation": "link"
     },
     {
+      "id": "78738d6ff82a7507",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "7912586a1929d0bb",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "8785655b2470793c",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
       "type": "link",
       "relation": "link"
     },
@@ -320,11 +489,25 @@
       "relation": "link"
     },
     {
+      "id": "a82b0f84b1206ed0",
+      "source": "wiki/journal/2026-09-03-setup-quality-parity.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "ab6e6ce4a5133256",
       "source": "wiki/plans/2026-09-03-enforce-single-provider-ticket-routing-9314cd3e9f.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "ad2c6d8bfdafe366",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "b55d64a5ca4fdd41",
@@ -337,6 +520,13 @@
       "id": "ba9131ee27797ef2",
       "source": "wiki/journal/2026-09-03-install-and-workflow-discovery.md",
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "bbf9049f62b3fced",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
       "type": "link",
       "relation": "link"
     },
@@ -355,9 +545,51 @@
       "relation": "topic"
     },
     {
+      "id": "cd665f96ef76cab7",
+      "source": "wiki/journal/2026-09-03-setup-quality-parity.md",
+      "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
+      "id": "d1f7bc0d0655b35b",
+      "source": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "d496a169ac3e6e89",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "d780d0e0406e85b1",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
       "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
+      "id": "dd1b1547a4568b27",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
+      "id": "dd4ad55efe0d7980",
+      "source": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "dd90b285b470121c",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
       "type": "plan",
       "relation": "plan"
     },
@@ -367,6 +599,13 @@
       "target": "wiki/plans/INDEX.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "f58efb2cfbb027d9",
+      "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
+      "target": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "type": "plan",
+      "relation": "plan"
     }
   ]
 }
