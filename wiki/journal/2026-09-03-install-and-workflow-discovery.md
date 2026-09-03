@@ -4,6 +4,8 @@ topics:
   - qa-team-architecture
 plans:
   - 2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md
+issue: "https://github.com/jfusco/qa-team/issues/1"
+issues: ["https://github.com/jfusco/qa-team/issues/1"]
 ---
 # Installable skill and workflow discovery
 
