@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -88,6 +89,12 @@ def main() -> int:
         errors.append("agents/openai.yaml is missing")
     elif f"${name}" not in openai_path.read_text(encoding="utf-8"):
         errors.append("agents/openai.yaml default prompt does not reference the skill name")
+
+    setup_path = root / "setup.sh"
+    if not setup_path.is_file():
+        errors.append("setup.sh is missing")
+    elif not os.access(setup_path, os.X_OK):
+        errors.append("setup.sh must be executable")
 
     evals_path = root / "evals" / "evals.json"
     triggers_path = root / "evals" / "trigger-evals.json"

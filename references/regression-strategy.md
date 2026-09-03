@@ -34,10 +34,12 @@ At minimum, consider:
 - validation and error recovery do not corrupt or discard valid state;
 - roles and permissions neither over-grant nor unexpectedly block access;
 - refresh, back/forward, deep link, cancellation, and retry preserve coherent state;
+- form and wizard gates prevent invalid progression without discarding valid input, and conditional branches preserve coherent state across back, forward, interruption, and resume;
 - duplicate or rapid actions do not create duplicate mutations or stale UI;
 - shared UI changes remain usable at responsive boundaries and with keyboard input;
 - console/network behavior has no new exceptions, failed calls, races, or unexpected requests;
 - cross-module values, status, and navigation remain synchronized.
+- every planned workflow checkpoint was actually reached or is explicitly blocked/not-run; a final success screen does not prove the intermediate journey.
 
 Record each matrix row as `pass`, `fail`, `blocked`, `not-run`, or `needs-product-decision`. Never convert blocked or unexecuted coverage into a pass.
 

@@ -7,6 +7,7 @@ It is designed for hands-on testing of web applications. It does not replace uni
 ## What it does
 
 - Exercises real user workflows in an interactive browser.
+- Maps undocumented, gated, branching, form-based, and multi-step workflows before assigning test coverage.
 - Covers success, alternate, negative, permission, state-transition, persistence, and cross-module cases.
 - Builds risk-based regression coverage around critical and adjacent paths.
 - Reviews responsive UX, keyboard and focus behavior, semantics, content clarity, and accessibility.
@@ -19,11 +20,12 @@ It is designed for hands-on testing of web applications. It does not replace uni
 | Role | Responsibility |
 | --- | --- |
 | Lead QA | Resolves scope and safety boundaries, assigns coverage, triages findings, controls deduplication and ticket publishing, and owns the final verdict. |
+| Workflow Discovery/Mapper | Runs first when risk-triggered, mapping source-tagged prerequisites, gates, branches, terminal states, and unknowns without filing defects. |
 | Functional and state explorer | Tests primary, alternate, negative, permission, transition, persistence, and cross-module behavior. |
 | Regression tester | Independently checks critical baselines, adjacent risk, shared components, and fix verification. |
 | UX and accessibility tester | Reviews usability, responsive behavior, keyboard and focus flow, semantics, content, and interaction consistency. |
 
-Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
+The mapper finishes before the three test specialists begin, so it does not consume a concurrent specialist slot. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
 
 ## Ticket modes
 
@@ -37,15 +39,23 @@ Each run uses at most one ticket provider. The user chooses GitHub Issues or Azu
 
 ## Install
 
-Clone the project, then link the project directory into the Codex skills directory with the same `qa-team` name:
+Clone the project, then run the installer and choose Codex, Claude, or both:
 
 ```bash
-git clone https://github.com/JFusco/qa-team.git /Users/joe.fusco/Projects/qa-team
-mkdir -p /Users/joe.fusco/.agents/skills
-ln -s /Users/joe.fusco/Projects/qa-team /Users/joe.fusco/.agents/skills/qa-team
+git clone https://github.com/JFusco/qa-team.git
+cd qa-team
+./setup.sh
 ```
 
-For another machine, replace `/Users/joe.fusco` with that user's home directory. If Codex uses a different skills directory, link the repository there instead. Reload Codex after installation so it can discover the skill.
+For a repeatable non-interactive install, use one of:
+
+```bash
+./setup.sh --ide codex
+./setup.sh --ide claude
+./setup.sh --ide both
+```
+
+Codex is linked at `${CODEX_HOME:-$HOME/.codex}/skills/qa-team`; Claude is linked at `$HOME/.claude/skills/qa-team`. Matching links are accepted as already installed. Conflicting files, directories, broken links, or links to another checkout are never replaced, and all selected destinations are checked before any link is created. Reload the selected IDEs after installation.
 
 The QA harness requires Python 3.10 or newer and uses only the standard library. Browser execution requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required only for automatic ticket filing.
 
@@ -59,17 +69,20 @@ with the QA buyer account. Do not place real orders. Cover Chrome desktop
 and keyboard accessibility, and use draft ticket mode.
 ```
 
-The Lead asks only for unresolved facts that affect safe execution, such as authentication, expected behavior, consequential actions, or an automatic ticket destination.
+The Lead asks only for unresolved facts that affect safe execution, such as authentication, expected behavior, consequential actions, or an automatic ticket destination. For an insufficiently documented complex workflow, it first runs a browser discovery mapper to learn the reachable path without treating observed behavior as an unstated requirement.
 
 ## Deterministic harness
 
 The harness validates run records and phase transitions. It does not control the browser or publish tickets itself.
 
 ```text
-plan -> role packets -> specialist handoffs -> merge and Lead triage
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v2 plan
+     -> role packets -> checkpointed specialist handoffs -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
      -> verified ticket results (auto only) -> final report
 ```
+
+Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
 Start a run with absolute paths:
 
@@ -111,7 +124,9 @@ agents/openai.yaml          Codex-facing skill metadata
 references/                 Role, browser, regression, UX, and ticket guidance
 scripts/qa_harness.py       Deterministic run and publishing-gate harness
 scripts/test_qa_harness.py  Harness contract tests
+scripts/test_setup.py       Installer isolation and collision tests
 scripts/validate_skill.py   Skill structure validation
+setup.sh                    Codex/Claude global-skill installer
 evals/                      Workflow and trigger evaluations
 wiki/                       Durable project decisions and delivery history
 .github/workflows/          Wiki integrity and synchronization automation

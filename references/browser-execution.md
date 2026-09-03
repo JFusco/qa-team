@@ -10,6 +10,7 @@ Use this reference to turn a test charter into observable browser evidence. Scal
 - Before every navigation and action, compare the destination origin and intended effect with `contract.target.allowed_origins` and `contract.safety.forbidden_actions`. Never perform a forbidden action. If a redirect, popup, link, or form submission leaves the allowed origins, stop before interacting with it, record the boundary as blocked, and return control to the Lead. Do not continue through an off-origin page merely to observe it.
 - If a scenario exposes a secret, private data, exploitable security behavior, or suspected data loss, stop immediately. Preserve only sanitized minimum evidence and ask the Lead for an approved private route before any further reproduction.
 - Start console and network observation before the first relevant action. Clear or record baseline noise, and preserve evidence across navigation when the browser supports it.
+- Follow the assigned workflow graph through visible actions. At each ordered checkpoint, record the observed state and evidence IDs before continuing; never jump to a later route, invoke an internal API, or inject state to bypass a prerequisite.
 - A `pass` is directly observed. The absence of an error is not proof that a scenario ran.
 
 ## Coverage dimensions
@@ -23,6 +24,8 @@ For each in-scope workflow, cover applicable combinations of:
 - anonymous/authenticated users, supported roles, permissions, ownership states, and account lifecycle states;
 - relevant flags, configuration, data sizes, themes, locales, browsers, compact/mobile, tablet, desktop, and wide viewports;
 - pointer, keyboard-only, and touch interaction where supported.
+
+For forms and multi-step processes, additionally cover applicable field requirements, format and boundary validation, conditional fields, disabled progression, error association and recovery, preserved valid input, back/forward navigation, cancellation, interruption and resume, repeated submission, branch selection, cross-step data propagation, and persisted terminal state. Explicitly exercise gates such as “step B is unavailable until step A is complete” on both the satisfied and unmet paths. When the intended gate or outcome is unknown, record `needs-product-decision`; observed behavior alone is not a defect oracle.
 
 Test both sides of responsive breakpoints. Cover every critical workflow on its supported primary platform; use risk-based or pairwise coverage for lower-risk combinations and record exclusions.
 
