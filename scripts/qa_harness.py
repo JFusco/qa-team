@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
 
-SCHEMA_VERSION = "browser-qa/v1"
+SCHEMA_VERSION = "browser-qa/v2"
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -60,6 +60,7 @@ ROLES = {
 ROLE_VALUES = set(ROLES)
 STATUS_VALUES = {"pass", "fail", "blocked", "needs-product-decision"}
 FINAL_COVERAGE_VALUES = STATUS_VALUES | {"not-run"}
+CHECKPOINT_STATUS_VALUES = FINAL_COVERAGE_VALUES
 RISK_VALUES = {"critical", "high", "medium", "low"}
 CONFIDENCE_VALUES = {"confirmed", "high", "medium", "low"}
 REPRODUCTION_VALUES = {"deterministic", "repeatable", "intermittent", "unconfirmed"}
@@ -75,6 +76,8 @@ STANDARD_VARIANT_KEYS = {
     "test_data",
 }
 TICKET_MODES = {"auto", "draft", "off"}
+DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked"}
+EXPECTATION_SOURCE_VALUES = {"user-instruction", "requirement", "browser-observation", "unknown"}
 TRIAGE_VALUES = {
     "validated",
     "needs-product-decision",
@@ -332,6 +335,42 @@ def expect_url(value: Any, path: str) -> str:
     return url
 
 
+def validate_expectation_source(value: Any, path: str, discovery_evidence_ids: set[str]) -> dict[str, str]:
+    source = expect_object(value, path)
+    expect_keys(source, path, required={"kind", "reference"})
+    kind = expect_enum(source["kind"], f"{path}.kind", EXPECTATION_SOURCE_VALUES)
+    reference = expect_string(source["reference"], f"{path}.reference")
+    if kind == "browser-observation" and reference not in discovery_evidence_ids:
+        fail(
+            "browser-observation source must reference discovery evidence",
+            f"{path}.reference",
+            details={"evidence_id": reference},
+        )
+    return {"kind": kind, "reference": reference}
+
+
+def validate_cleanup(value: Any, path: str, *, used_evidence_ids: set[str] | None = None) -> dict[str, Any]:
+    cleanup = expect_object(value, path)
+    expect_keys(cleanup, path, required={"status", "evidence"}, optional={"notes"})
+    cleanup_status = expect_enum(cleanup["status"], f"{path}.status", {"completed", "not-required", "blocked", "pending"})
+    cleanup_evidence = expect_list(cleanup["evidence"], f"{path}.evidence")
+    evidence_ids = set() if used_evidence_ids is None else set(used_evidence_ids)
+    for evidence_index, raw_evidence in enumerate(cleanup_evidence):
+        item_path = f"{path}.evidence[{evidence_index}]"
+        item = validate_evidence(raw_evidence, item_path)
+        evidence_id = item["evidence_id"]
+        if evidence_id in evidence_ids:
+            fail("duplicate evidence_id", f"{item_path}.evidence_id")
+        evidence_ids.add(evidence_id)
+    if cleanup_status == "completed" and not cleanup_evidence:
+        fail("completed cleanup requires evidence", f"{path}.evidence")
+    if cleanup_status in {"blocked", "pending", "not-required"} and not cleanup.get("notes"):
+        fail(f"{cleanup_status} cleanup requires notes", f"{path}.notes")
+    if "notes" in cleanup:
+        expect_string(cleanup["notes"], f"{path}.notes")
+    return cleanup
+
+
 def validate_top(value: Any, kind: str, path: str, *, required: Iterable[str], optional: Iterable[str] = ()) -> dict[str, Any]:
     obj = expect_object(value, path)
     expect_keys(obj, path, required={"schema_version", "kind", "run_id", *required}, optional=optional)
@@ -457,12 +496,22 @@ def ticket_url_matches_target(url: str, external_id: str, target: dict[str, Any]
 
 
 def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
-    plan = validate_top(value, "plan", path, required={"contract", "coverage"})
+    plan = validate_top(value, "plan", path, required={"contract", "workflows", "coverage"})
     contract = expect_object(plan["contract"], f"{path}.contract")
     expect_keys(
         contract,
         f"{path}.contract",
-        required={"objective", "completion_tier", "scope", "target", "browser_profiles", "personas", "safety", "ticketing"},
+        required={
+            "objective",
+            "completion_tier",
+            "scope",
+            "target",
+            "browser_profiles",
+            "personas",
+            "safety",
+            "discovery",
+            "ticketing",
+        },
         optional={"variants"},
     )
     expect_string(contract["objective"], f"{path}.contract.objective")
@@ -578,6 +627,75 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     if environment_class == "production" and mutation != "read-only" and not safety.get("authorization_source"):
         fail("non-read-only production testing requires an explicit authorization_source", f"{path}.contract.safety")
 
+    discovery = expect_object(contract["discovery"], f"{path}.contract.discovery")
+    expect_keys(
+        discovery,
+        f"{path}.contract.discovery",
+        required={"policy", "status", "reasons", "evidence", "unknowns", "cleanup"},
+        optional={"agent_id", "observed_at", "browser_profile", "persona"},
+    )
+    expect_enum(discovery["policy"], f"{path}.contract.discovery.policy", {"risk-triggered"})
+    discovery_status = expect_enum(
+        discovery["status"], f"{path}.contract.discovery.status", DISCOVERY_STATUS_VALUES
+    )
+    expect_string_list(discovery["reasons"], f"{path}.contract.discovery.reasons", nonempty=True)
+    expect_string_list(discovery["unknowns"], f"{path}.contract.discovery.unknowns")
+    discovery_evidence = expect_list(discovery["evidence"], f"{path}.contract.discovery.evidence")
+    discovery_evidence_ids: set[str] = set()
+    for evidence_index, raw_evidence in enumerate(discovery_evidence):
+        evidence_path = f"{path}.contract.discovery.evidence[{evidence_index}]"
+        evidence = validate_evidence(raw_evidence, evidence_path)
+        evidence_id = evidence["evidence_id"]
+        if evidence_id in discovery_evidence_ids:
+            fail("duplicate evidence_id", f"{evidence_path}.evidence_id")
+        discovery_evidence_ids.add(evidence_id)
+    validate_cleanup(
+        discovery["cleanup"],
+        f"{path}.contract.discovery.cleanup",
+        used_evidence_ids=discovery_evidence_ids,
+    )
+    context_fields = {"agent_id", "observed_at", "browser_profile", "persona"}
+    present_context = context_fields & set(discovery)
+    if discovery_status == "performed":
+        missing_context = sorted(context_fields - set(discovery))
+        if missing_context:
+            fail(
+                "performed discovery requires agent and browser context",
+                f"{path}.contract.discovery",
+                details=missing_context,
+            )
+        if not discovery_evidence:
+            fail("performed discovery requires evidence", f"{path}.contract.discovery.evidence")
+    elif discovery_status == "not-required":
+        if present_context or discovery_evidence:
+            fail(
+                "not-required discovery must not claim an agent context or evidence",
+                f"{path}.contract.discovery",
+            )
+        if discovery["cleanup"]["status"] != "not-required":
+            fail(
+                "not-required discovery requires not-required cleanup",
+                f"{path}.contract.discovery.cleanup.status",
+            )
+    else:
+        for field in ("agent_id", "observed_at"):
+            if field not in discovery:
+                fail("blocked discovery requires agent_id and observed_at", f"{path}.contract.discovery.{field}")
+        if not discovery_evidence:
+            fail("blocked discovery requires attempted-setup evidence", f"{path}.contract.discovery.evidence")
+    if "agent_id" in discovery:
+        expect_stable_id(discovery["agent_id"], f"{path}.contract.discovery.agent_id")
+    if "observed_at" in discovery:
+        observed_at = expect_string(discovery["observed_at"], f"{path}.contract.discovery.observed_at")
+        if not RFC3339_RE.fullmatch(observed_at):
+            fail("expected an RFC 3339 timestamp", f"{path}.contract.discovery.observed_at")
+    if "browser_profile" in discovery:
+        if expect_stable_id(discovery["browser_profile"], f"{path}.contract.discovery.browser_profile") not in profile_ids:
+            fail("unknown browser_profile", f"{path}.contract.discovery.browser_profile")
+    if "persona" in discovery:
+        if expect_stable_id(discovery["persona"], f"{path}.contract.discovery.persona") not in persona_ids:
+            fail("unknown persona", f"{path}.contract.discovery.persona")
+
     ticketing = expect_object(contract["ticketing"], f"{path}.contract.ticketing")
     expect_keys(
         ticketing,
@@ -616,6 +734,114 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
                 raw_values, f"{path}.contract.variants.{dimension}", nonempty=True
             )
 
+    workflows = expect_list(plan["workflows"], f"{path}.workflows", nonempty=True)
+    workflow_by_id: dict[str, dict[str, Any]] = {}
+    for workflow_index, raw_workflow in enumerate(workflows):
+        workflow_path = f"{path}.workflows[{workflow_index}]"
+        workflow = expect_object(raw_workflow, workflow_path)
+        expect_keys(
+            workflow,
+            workflow_path,
+            required={
+                "workflow_id",
+                "title",
+                "prerequisites",
+                "entry_step_ids",
+                "terminal_step_ids",
+                "steps",
+                "transitions",
+            },
+        )
+        workflow_id = expect_stable_id(workflow["workflow_id"], f"{workflow_path}.workflow_id")
+        if workflow_id in workflow_by_id:
+            fail("duplicate workflow_id", f"{workflow_path}.workflow_id")
+        workflow_by_id[workflow_id] = workflow
+        expect_string(workflow["title"], f"{workflow_path}.title")
+
+        prerequisite_ids: set[str] = set()
+        for prerequisite_index, raw_prerequisite in enumerate(
+            expect_list(workflow["prerequisites"], f"{workflow_path}.prerequisites")
+        ):
+            prerequisite_path = f"{workflow_path}.prerequisites[{prerequisite_index}]"
+            prerequisite = expect_object(raw_prerequisite, prerequisite_path)
+            expect_keys(prerequisite, prerequisite_path, required={"prerequisite_id", "statement", "source"})
+            prerequisite_id = expect_stable_id(
+                prerequisite["prerequisite_id"], f"{prerequisite_path}.prerequisite_id"
+            )
+            if prerequisite_id in prerequisite_ids:
+                fail("duplicate prerequisite_id", f"{prerequisite_path}.prerequisite_id")
+            prerequisite_ids.add(prerequisite_id)
+            expect_string(prerequisite["statement"], f"{prerequisite_path}.statement")
+            validate_expectation_source(
+                prerequisite["source"], f"{prerequisite_path}.source", discovery_evidence_ids
+            )
+
+        steps = expect_list(workflow["steps"], f"{workflow_path}.steps", nonempty=True)
+        step_by_id: dict[str, dict[str, Any]] = {}
+        for step_index, raw_step in enumerate(steps):
+            step_path = f"{workflow_path}.steps[{step_index}]"
+            step = expect_object(raw_step, step_path)
+            expect_keys(step, step_path, required={"step_id", "action", "expected_state", "source"})
+            step_id = expect_stable_id(step["step_id"], f"{step_path}.step_id")
+            if step_id in step_by_id:
+                fail("duplicate step_id", f"{step_path}.step_id")
+            step_by_id[step_id] = step
+            expect_string(step["action"], f"{step_path}.action")
+            expect_string(step["expected_state"], f"{step_path}.expected_state")
+            validate_expectation_source(step["source"], f"{step_path}.source", discovery_evidence_ids)
+
+        entry_step_ids = expect_id_list(
+            workflow["entry_step_ids"], f"{workflow_path}.entry_step_ids", nonempty=True
+        )
+        terminal_step_ids = expect_id_list(
+            workflow["terminal_step_ids"], f"{workflow_path}.terminal_step_ids", nonempty=True
+        )
+        for field, values in (("entry_step_ids", entry_step_ids), ("terminal_step_ids", terminal_step_ids)):
+            unknown_steps = sorted(set(values) - set(step_by_id))
+            if unknown_steps:
+                fail("unknown workflow step", f"{workflow_path}.{field}", details=unknown_steps)
+
+        transitions = expect_list(workflow["transitions"], f"{workflow_path}.transitions")
+        transition_ids: set[str] = set()
+        outgoing_terminal_steps: set[str] = set()
+        for transition_index, raw_transition in enumerate(transitions):
+            transition_path = f"{workflow_path}.transitions[{transition_index}]"
+            transition = expect_object(raw_transition, transition_path)
+            expect_keys(
+                transition,
+                transition_path,
+                required={
+                    "transition_id",
+                    "from_step_id",
+                    "to_step_id",
+                    "condition",
+                    "unmet_behavior",
+                    "source",
+                },
+            )
+            transition_id = expect_stable_id(transition["transition_id"], f"{transition_path}.transition_id")
+            if transition_id in transition_ids:
+                fail("duplicate transition_id", f"{transition_path}.transition_id")
+            transition_ids.add(transition_id)
+            from_step_id = expect_stable_id(transition["from_step_id"], f"{transition_path}.from_step_id")
+            to_step_id = expect_stable_id(transition["to_step_id"], f"{transition_path}.to_step_id")
+            for field, step_id in (("from_step_id", from_step_id), ("to_step_id", to_step_id)):
+                if step_id not in step_by_id:
+                    fail("unknown workflow step", f"{transition_path}.{field}", details={"step_id": step_id})
+            if from_step_id in terminal_step_ids:
+                outgoing_terminal_steps.add(from_step_id)
+            expect_string(transition["condition"], f"{transition_path}.condition")
+            expect_string(transition["unmet_behavior"], f"{transition_path}.unmet_behavior")
+            validate_expectation_source(
+                transition["source"], f"{transition_path}.source", discovery_evidence_ids
+            )
+        if outgoing_terminal_steps:
+            fail(
+                "terminal workflow steps cannot have outgoing transitions",
+                f"{workflow_path}.transitions",
+                details=sorted(outgoing_terminal_steps),
+            )
+
     coverage = expect_list(plan["coverage"], f"{path}.coverage", nonempty=True)
     case_ids: set[str] = set()
     coverage_owners: set[str] = set()
@@ -638,6 +864,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
                 "variants",
                 "expected_invariants",
                 "required_evidence",
+                "checkpoints",
             },
             optional={"module_id"},
         )
@@ -647,7 +874,9 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         case_ids.add(case_id)
         if expect_stable_id(item["scope_id"], f"{item_path}.scope_id") not in scope_ids:
             fail("unknown scope_id", f"{item_path}.scope_id")
-        expect_stable_id(item["workflow_id"], f"{item_path}.workflow_id")
+        workflow_id = expect_stable_id(item["workflow_id"], f"{item_path}.workflow_id")
+        if workflow_id not in workflow_by_id:
+            fail("unknown workflow_id", f"{item_path}.workflow_id")
         expect_stable_id(item["scenario_id"], f"{item_path}.scenario_id")
         if "module_id" in item:
             expect_stable_id(item["module_id"], f"{item_path}.module_id")
@@ -699,6 +928,51 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             )
         if item["owner"] == "ux-accessibility" and "accessibility" not in evidence_set:
             fail("ux-accessibility cases require accessibility evidence", f"{item_path}.required_evidence")
+
+        workflow = workflow_by_id[workflow_id]
+        workflow_steps = {step["step_id"]: step for step in workflow["steps"]}
+        workflow_transitions = {transition["transition_id"]: transition for transition in workflow["transitions"]}
+        checkpoints = expect_list(item["checkpoints"], f"{item_path}.checkpoints", nonempty=True)
+        checkpoint_ids: set[str] = set()
+        previous_step_id: str | None = None
+        for checkpoint_index, raw_checkpoint in enumerate(checkpoints):
+            checkpoint_path = f"{item_path}.checkpoints[{checkpoint_index}]"
+            checkpoint = expect_object(raw_checkpoint, checkpoint_path)
+            expect_keys(
+                checkpoint,
+                checkpoint_path,
+                required={"checkpoint_id", "workflow_step_id"},
+                optional={"via_transition_id"},
+            )
+            checkpoint_id = expect_stable_id(checkpoint["checkpoint_id"], f"{checkpoint_path}.checkpoint_id")
+            if checkpoint_id in checkpoint_ids:
+                fail("duplicate checkpoint_id", f"{checkpoint_path}.checkpoint_id")
+            checkpoint_ids.add(checkpoint_id)
+            workflow_step_id = expect_stable_id(
+                checkpoint["workflow_step_id"], f"{checkpoint_path}.workflow_step_id"
+            )
+            if workflow_step_id not in workflow_steps:
+                fail("unknown workflow step", f"{checkpoint_path}.workflow_step_id")
+            if checkpoint_index == 0:
+                if "via_transition_id" in checkpoint:
+                    fail("the first checkpoint cannot use a transition", f"{checkpoint_path}.via_transition_id")
+                if workflow_step_id not in workflow["entry_step_ids"]:
+                    fail("the first checkpoint must reference an entry step", f"{checkpoint_path}.workflow_step_id")
+            else:
+                if "via_transition_id" not in checkpoint:
+                    fail("non-entry checkpoints require via_transition_id", checkpoint_path)
+                transition_id = expect_stable_id(
+                    checkpoint["via_transition_id"], f"{checkpoint_path}.via_transition_id"
+                )
+                transition = workflow_transitions.get(transition_id)
+                if transition is None:
+                    fail("unknown workflow transition", f"{checkpoint_path}.via_transition_id")
+                if transition["from_step_id"] != previous_step_id or transition["to_step_id"] != workflow_step_id:
+                    fail(
+                        "checkpoint transition does not connect the preceding and current workflow steps",
+                        f"{checkpoint_path}.via_transition_id",
+                    )
+            previous_step_id = workflow_step_id
     missing_roles = CORE_SPECIALIST_ROLES - coverage_owners
     if missing_roles:
         fail(
@@ -784,7 +1058,16 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
         expect_keys(
             execution,
             item_path,
-            required={"attempt_id", "case_id", "status", "observed_at", "browser_profile", "persona", "evidence"},
+            required={
+                "attempt_id",
+                "case_id",
+                "status",
+                "observed_at",
+                "browser_profile",
+                "persona",
+                "evidence",
+                "checkpoint_results",
+            },
             optional={"notes", "blocked_reason"},
         )
         attempt_id = expect_stable_id(execution["attempt_id"], f"{item_path}.attempt_id")
@@ -821,12 +1104,82 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                 f"{item_path}.persona",
                 details={"expected": planned_variants["persona"]},
             )
+        execution_evidence_ids: set[str] = set()
         for evidence_index, raw_evidence in enumerate(expect_list(execution["evidence"], f"{item_path}.evidence")):
             evidence = validate_evidence(raw_evidence, f"{item_path}.evidence[{evidence_index}]")
             evidence_id = evidence["evidence_id"]
             if evidence_id in evidence_ids:
                 fail("duplicate evidence_id within handoff", f"{item_path}.evidence[{evidence_index}].evidence_id")
             evidence_ids.add(evidence_id)
+            execution_evidence_ids.add(evidence_id)
+
+        planned_case = coverage_by_id[execution_case_id]
+        planned_checkpoints = planned_case["checkpoints"]
+        checkpoint_results = expect_list(
+            execution["checkpoint_results"], f"{item_path}.checkpoint_results", nonempty=True
+        )
+        if len(checkpoint_results) != len(planned_checkpoints):
+            fail(
+                "checkpoint_results must contain exactly one result per planned checkpoint",
+                f"{item_path}.checkpoint_results",
+                details={"expected": len(planned_checkpoints), "received": len(checkpoint_results)},
+            )
+        workflow = next(item for item in plan["workflows"] if item["workflow_id"] == planned_case["workflow_id"])
+        workflow_steps = {item["step_id"]: item for item in workflow["steps"]}
+        checkpoint_statuses: list[str] = []
+        for checkpoint_index, raw_result in enumerate(checkpoint_results):
+            result_path = f"{item_path}.checkpoint_results[{checkpoint_index}]"
+            result = expect_object(raw_result, result_path)
+            expect_keys(
+                result,
+                result_path,
+                required={"checkpoint_id", "status", "observed", "evidence_ids"},
+                optional={"reason"},
+            )
+            expected_checkpoint = planned_checkpoints[checkpoint_index]
+            checkpoint_id = expect_stable_id(result["checkpoint_id"], f"{result_path}.checkpoint_id")
+            if checkpoint_id != expected_checkpoint["checkpoint_id"]:
+                fail(
+                    "checkpoint_results must follow the exact planned checkpoint order",
+                    f"{result_path}.checkpoint_id",
+                    details={"expected": expected_checkpoint["checkpoint_id"]},
+                )
+            checkpoint_status = expect_enum(
+                result["status"], f"{result_path}.status", CHECKPOINT_STATUS_VALUES
+            )
+            checkpoint_statuses.append(checkpoint_status)
+            expect_string(result["observed"], f"{result_path}.observed")
+            result_evidence_ids = expect_id_list(
+                result["evidence_ids"],
+                f"{result_path}.evidence_ids",
+                nonempty=checkpoint_status != "not-run",
+            )
+            unknown_evidence = sorted(set(result_evidence_ids) - execution_evidence_ids)
+            if unknown_evidence:
+                fail(
+                    "checkpoint result references evidence outside its execution",
+                    f"{result_path}.evidence_ids",
+                    details=unknown_evidence,
+                )
+            if checkpoint_status in {"blocked", "not-run"} and not result.get("reason"):
+                fail(f"{checkpoint_status} checkpoint requires reason", f"{result_path}.reason")
+            if "reason" in result:
+                expect_string(result["reason"], f"{result_path}.reason")
+            step = workflow_steps[expected_checkpoint["workflow_step_id"]]
+            if step["source"]["kind"] == "unknown" and checkpoint_status in {"pass", "fail"}:
+                fail(
+                    "a checkpoint with an unknown expectation cannot pass or fail",
+                    f"{result_path}.status",
+                )
+        derived_status = derive_checkpoint_disposition(checkpoint_statuses)
+        if derived_status == "not-run":
+            derived_status = "blocked"
+        if status != derived_status:
+            fail(
+                "execution status is inconsistent with checkpoint results",
+                f"{item_path}.status",
+                details={"expected": derived_status, "received": status},
+            )
         if "notes" in execution and execution["notes"] is not None:
             expect_string(execution["notes"], f"{item_path}.notes")
         if status == "blocked" and not execution.get("blocked_reason"):
@@ -947,14 +1300,35 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
         if wrong_cases:
             fail("finding attempts must belong to a referenced case", f"{item_path}.attempt_ids", details=wrong_cases)
         nonfailed_observations = sorted(
-            attempt_id for attempt_id in observed_attempts if attempts_by_id[attempt_id]["status"] != "fail"
+            attempt_id
+            for attempt_id in observed_attempts
+            if attempts_by_id[attempt_id]["status"] not in {"fail", "needs-product-decision"}
         )
         if nonfailed_observations:
             fail(
-                "observed finding attempts must have execution status fail",
+                "observed finding attempts must have execution status fail or needs-product-decision",
                 f"{item_path}.observed_attempt_ids",
                 details=nonfailed_observations,
             )
+        for observed_attempt_id in observed_attempts:
+            observed_execution = attempts_by_id[observed_attempt_id]
+            observed_case = coverage_by_id[observed_execution["case_id"]]
+            step_by_checkpoint = {
+                checkpoint["checkpoint_id"]: checkpoint["workflow_step_id"]
+                for checkpoint in observed_case["checkpoints"]
+            }
+            matching_results = [
+                result
+                for result in observed_execution["checkpoint_results"]
+                if step_by_checkpoint[result["checkpoint_id"]] == identity["action_id"]
+                and result["status"] in {"fail", "needs-product-decision"}
+            ]
+            if not matching_results:
+                fail(
+                    "finding action_id must identify a failed or product-decision workflow checkpoint",
+                    f"{item_path}.identity.action_id",
+                    details={"attempt_id": observed_attempt_id},
+                )
         expect_enum(finding["reproduction_mode"], f"{item_path}.reproduction_mode", REPRODUCTION_VALUES)
         expect_enum(finding["severity_proposed"], f"{item_path}.severity_proposed", RISK_VALUES)
         expect_enum(finding["confidence"], f"{item_path}.confidence", CONFIDENCE_VALUES)
@@ -1320,6 +1694,32 @@ def derive_disposition(executions: list[dict[str, Any]]) -> str:
     return "not-run"
 
 
+def derive_checkpoint_disposition(statuses: Iterable[str]) -> str:
+    status_set = set(statuses)
+    for status in ("fail", "needs-product-decision", "blocked", "not-run", "pass"):
+        if status in status_set:
+            return status
+    return "not-run"
+
+
+def summarize_checkpoints(case: dict[str, Any], executions: list[dict[str, Any]]) -> tuple[dict[str, int], list[str]]:
+    counts = {status: 0 for status in sorted(CHECKPOINT_STATUS_VALUES)}
+    gaps: list[str] = []
+    for checkpoint in case["checkpoints"]:
+        checkpoint_id = checkpoint["checkpoint_id"]
+        statuses = [
+            result["status"]
+            for execution in executions
+            for result in execution["checkpoint_results"]
+            if result["checkpoint_id"] == checkpoint_id
+        ]
+        disposition = derive_checkpoint_disposition(statuses)
+        counts[disposition] += 1
+        if disposition in {"blocked", "not-run", "needs-product-decision"}:
+            gaps.append(checkpoint_id)
+    return counts, gaps
+
+
 def has_secret(value: Any) -> bool:
     text = canonical_json(value)
     return any(pattern.search(text) for pattern in SECRET_PATTERNS)
@@ -1345,11 +1745,17 @@ def build_role_packets(plan: dict[str, Any]) -> dict[str, Any]:
     for role in sorted(used_roles):
         owned = [case for case in plan["coverage"] if case["owner"] == role]
         assignments = plan["coverage"] if role == "lead" or (role in {"functional", "regression", "ux-accessibility"} and not owned) else owned
+        assigned_workflow_ids = {case["workflow_id"] for case in assignments}
         packets.append(
             {
                 "role": role,
                 "responsibilities": ROLES[role],
                 "contract": plan["contract"],
+                "workflows": [
+                    workflow
+                    for workflow in plan["workflows"]
+                    if workflow["workflow_id"] in assigned_workflow_ids
+                ],
                 "assignments": sorted(assignments, key=lambda item: item["case_id"]),
                 "assignment_mode": "oversight" if role == "lead" else ("owned" if owned else "cross-cutting-review"),
                 "handoff_kind": None if role == "lead" else "handoff",
@@ -1437,6 +1843,18 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "forbidden_actions": ["real-purchase", "real-recipient-message"],
                     "cleanup": "required",
                 },
+                "discovery": {
+                    "policy": "risk-triggered",
+                    "status": "not-required",
+                    "reasons": ["The example workflow is fully specified by the run request."],
+                    "evidence": [],
+                    "unknowns": [],
+                    "cleanup": {
+                        "status": "not-required",
+                        "evidence": [],
+                        "notes": "No discovery browser session was needed.",
+                    },
+                },
                 "ticketing": {
                     "mode": "draft",
                     "required_evidence": ["ui", "console", "network"],
@@ -1444,6 +1862,77 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "max_write_attempts": 2,
                 },
             },
+            "workflows": [
+                {
+                    "workflow_id": "primary-path",
+                    "title": "Example multi-step workflow",
+                    "prerequisites": [
+                        {
+                            "prerequisite_id": "sanitized-account-ready",
+                            "statement": "A sanitized test account is ready.",
+                            "source": {
+                                "kind": "user-instruction",
+                                "reference": "replace-with-run-request-reference",
+                            },
+                        }
+                    ],
+                    "entry_step_ids": ["open-workflow"],
+                    "terminal_step_ids": ["submit"],
+                    "steps": [
+                        {
+                            "step_id": "open-workflow",
+                            "action": "Open the planned workflow.",
+                            "expected_state": "The first actionable state is visible.",
+                            "source": {
+                                "kind": "user-instruction",
+                                "reference": "replace-with-run-request-reference",
+                            },
+                        },
+                        {
+                            "step_id": "complete-input",
+                            "action": "Complete the required workflow input.",
+                            "expected_state": "The workflow permits progression after valid input.",
+                            "source": {
+                                "kind": "requirement",
+                                "reference": "replace-with-requirement-reference",
+                            },
+                        },
+                        {
+                            "step_id": "submit",
+                            "action": "Submit the completed workflow.",
+                            "expected_state": "The completed state is visible and persists.",
+                            "source": {
+                                "kind": "requirement",
+                                "reference": "completion-persists",
+                            },
+                        },
+                    ],
+                    "transitions": [
+                        {
+                            "transition_id": "open-to-input",
+                            "from_step_id": "open-workflow",
+                            "to_step_id": "complete-input",
+                            "condition": "The workflow is available to the selected persona.",
+                            "unmet_behavior": "Access is denied with an actionable explanation.",
+                            "source": {
+                                "kind": "user-instruction",
+                                "reference": "replace-with-run-request-reference",
+                            },
+                        },
+                        {
+                            "transition_id": "input-to-submit",
+                            "from_step_id": "complete-input",
+                            "to_step_id": "submit",
+                            "condition": "All required input is valid.",
+                            "unmet_behavior": "Progression is blocked and validation identifies the unresolved input.",
+                            "source": {
+                                "kind": "requirement",
+                                "reference": "replace-with-requirement-reference",
+                            },
+                        },
+                    ],
+                }
+            ],
             "coverage": [
                 {
                     "case_id": "example-workflow.primary-path.desktop",
@@ -1458,6 +1947,19 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["completion-persists"],
                     "required_evidence": ["ui", "console", "network"],
+                    "checkpoints": [
+                        {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
+                        {
+                            "checkpoint_id": "input-complete",
+                            "workflow_step_id": "complete-input",
+                            "via_transition_id": "open-to-input",
+                        },
+                        {
+                            "checkpoint_id": "submitted",
+                            "workflow_step_id": "submit",
+                            "via_transition_id": "input-to-submit",
+                        },
+                    ],
                 },
                 {
                     "case_id": "example-workflow.regression.desktop",
@@ -1472,6 +1974,19 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["baseline-remains-intact"],
                     "required_evidence": ["ui", "console", "network"],
+                    "checkpoints": [
+                        {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
+                        {
+                            "checkpoint_id": "input-complete",
+                            "workflow_step_id": "complete-input",
+                            "via_transition_id": "open-to-input",
+                        },
+                        {
+                            "checkpoint_id": "submitted",
+                            "workflow_step_id": "submit",
+                            "via_transition_id": "input-to-submit",
+                        },
+                    ],
                 },
                 {
                     "case_id": "example-workflow.ux-keyboard.desktop",
@@ -1486,6 +2001,19 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["keyboard-workflow-usable"],
                     "required_evidence": ["ui", "console", "network", "accessibility"],
+                    "checkpoints": [
+                        {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
+                        {
+                            "checkpoint_id": "input-complete",
+                            "workflow_step_id": "complete-input",
+                            "via_transition_id": "open-to-input",
+                        },
+                        {
+                            "checkpoint_id": "submitted",
+                            "workflow_step_id": "submit",
+                            "via_transition_id": "input-to-submit",
+                        },
+                    ],
                 },
             ],
         }
@@ -1522,6 +2050,26 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                             "kind": "network",
                             "summary": "The expected request completed but the UI state did not persist.",
                             "redaction_status": "reviewed-safe",
+                        },
+                    ],
+                    "checkpoint_results": [
+                        {
+                            "checkpoint_id": "open",
+                            "status": "pass",
+                            "observed": "The first actionable state was visible.",
+                            "evidence_ids": ["example-ui"],
+                        },
+                        {
+                            "checkpoint_id": "input-complete",
+                            "status": "pass",
+                            "observed": "Valid input permitted progression.",
+                            "evidence_ids": ["example-ui", "example-network"],
+                        },
+                        {
+                            "checkpoint_id": "submitted",
+                            "status": "fail",
+                            "observed": "The completed state disappeared after submission.",
+                            "evidence_ids": ["example-ui", "example-console", "example-network"],
                         },
                     ],
                     "notes": "Replace this example with the observed browser execution.",
@@ -1721,6 +2269,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
             for item in execution["evidence"]
             if item["redaction_status"] == "reviewed-safe"
         }
+        checkpoint_counts, checkpoint_gaps = summarize_checkpoints(case, case_executions)
         coverage_results.append(
             {
                 "case": case,
@@ -1728,6 +2277,8 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 "executions": case_executions,
                 "evidence_dimensions": sorted(dimensions),
                 "evidence_gaps": sorted(set(case["required_evidence"]) - dimensions),
+                "checkpoint_counts": checkpoint_counts,
+                "checkpoint_gaps": checkpoint_gaps,
             }
         )
 
@@ -1985,7 +2536,19 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
     for index, raw in enumerate(coverage_rows):
         row_path = f"{path}.coverage[{index}]"
         row = expect_object(raw, row_path)
-        expect_keys(row, row_path, required={"case", "disposition", "executions", "evidence_dimensions", "evidence_gaps"})
+        expect_keys(
+            row,
+            row_path,
+            required={
+                "case",
+                "disposition",
+                "executions",
+                "evidence_dimensions",
+                "evidence_gaps",
+                "checkpoint_counts",
+                "checkpoint_gaps",
+            },
+        )
         case = expect_object(row["case"], f"{row_path}.case")
         case_id = expect_string(case.get("case_id"), f"{row_path}.case.case_id")
         if case_id not in planned or canonical_json(case) != canonical_json(planned[case_id]):
@@ -2007,12 +2570,34 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             expect_enum(execution.get("status"), f"{execution_path}.status", STATUS_VALUES)
             if execution.get("source_role") != case["owner"]:
                 fail("execution role does not match planned owner", f"{execution_path}.source_role")
+            checkpoint_results = expect_list(
+                execution.get("checkpoint_results"), f"{execution_path}.checkpoint_results"
+            )
+            if len(checkpoint_results) != len(case["checkpoints"]):
+                fail(
+                    "ledger execution checkpoint count does not match its planned case",
+                    f"{execution_path}.checkpoint_results",
+                )
+            for checkpoint_index, raw_result in enumerate(checkpoint_results):
+                result_path = f"{execution_path}.checkpoint_results[{checkpoint_index}]"
+                result = expect_object(raw_result, result_path)
+                expected_checkpoint_id = case["checkpoints"][checkpoint_index]["checkpoint_id"]
+                if result.get("checkpoint_id") != expected_checkpoint_id:
+                    fail("ledger checkpoint order does not match its planned case", f"{result_path}.checkpoint_id")
+                expect_enum(result.get("status"), f"{result_path}.status", CHECKPOINT_STATUS_VALUES)
         if derive_disposition(executions) != disposition:
             fail("coverage disposition is inconsistent with executions", f"{row_path}.disposition")
         dimensions = expect_string_list(row["evidence_dimensions"], f"{row_path}.evidence_dimensions")
         gaps = expect_string_list(row["evidence_gaps"], f"{row_path}.evidence_gaps")
         if gaps != sorted(set(case["required_evidence"]) - set(dimensions)):
             fail("coverage evidence_gaps are not derived from the plan", f"{row_path}.evidence_gaps")
+        expected_checkpoint_counts, expected_checkpoint_gaps = summarize_checkpoints(case, executions)
+        checkpoint_counts = expect_object(row["checkpoint_counts"], f"{row_path}.checkpoint_counts")
+        if checkpoint_counts != expected_checkpoint_counts:
+            fail("checkpoint_counts are not derived from executions", f"{row_path}.checkpoint_counts")
+        checkpoint_gaps = expect_id_list(row["checkpoint_gaps"], f"{row_path}.checkpoint_gaps")
+        if checkpoint_gaps != expected_checkpoint_gaps:
+            fail("checkpoint_gaps are not derived from executions", f"{row_path}.checkpoint_gaps")
     if seen_cases != set(planned):
         fail("ledger is missing planned coverage", f"{path}.coverage", details=sorted(set(planned) - seen_cases))
 
@@ -2123,6 +2708,11 @@ def gate_reasons(
         reasons.append("G001_LEAD_NOT_VALIDATED")
     if not decision or not decision.get("expected_behavior_confirmed"):
         reasons.append("G002_EXPECTED_BEHAVIOR_UNRESOLVED")
+    identity = finding["identity"]
+    workflow = next(item for item in plan["workflows"] if item["workflow_id"] == identity["workflow_id"])
+    action_step = next(item for item in workflow["steps"] if item["step_id"] == identity["action_id"])
+    if action_step["source"]["kind"] == "unknown":
+        reasons.append("G021_EXPECTATION_SOURCE_UNKNOWN")
     occurrence = finding["occurrence"]
     if (
         finding["confidence"] not in {"confirmed", "high"}
@@ -2838,10 +3428,13 @@ def finalize_run(
         )
     result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
     coverage_counts = {status: 0 for status in sorted(FINAL_COVERAGE_VALUES)}
+    checkpoint_counts = {status: 0 for status in sorted(CHECKPOINT_STATUS_VALUES)}
     critical_gaps: list[str] = []
     residual: list[str] = []
     for row in ledger["coverage"]:
         coverage_counts[row["disposition"]] += 1
+        for status, count in row["checkpoint_counts"].items():
+            checkpoint_counts[status] += count
         case_id = row["case"]["case_id"]
         if row["disposition"] in {"blocked", "not-run", "needs-product-decision"}:
             residual.append(f"{case_id}: {row['disposition']}")
@@ -2849,6 +3442,10 @@ def finalize_run(
         if row["evidence_gaps"]:
             residual.append(f"{case_id}: missing evidence {', '.join(row['evidence_gaps'])}")
             critical_gaps.append(f"{case_id}: missing evidence {', '.join(row['evidence_gaps'])}")
+        if row["checkpoint_gaps"]:
+            reason = f"{case_id}: incomplete checkpoints {', '.join(row['checkpoint_gaps'])}"
+            residual.append(reason)
+            critical_gaps.append(reason)
         blocked_attempts = [item["attempt_id"] for item in row["executions"] if item["status"] == "blocked"]
         if blocked_attempts and row["disposition"] != "blocked":
             residual.append(f"{case_id}: blocked attempts retained ({', '.join(sorted(blocked_attempts))})")
@@ -2876,6 +3473,16 @@ def finalize_run(
         reason = "run: no reviewed browser UI evidence was recorded"
         critical_gaps.append(reason)
         residual.append(reason)
+    discovery = plan["contract"]["discovery"]
+    if discovery["status"] == "blocked":
+        reason = f"discovery: blocked ({'; '.join(discovery['reasons'])})"
+        critical_gaps.append(reason)
+        residual.append(reason)
+    if discovery["cleanup"]["status"] in {"blocked", "pending"}:
+        reason = f"discovery: cleanup {discovery['cleanup']['status']}"
+        residual.append(reason)
+        if plan["contract"]["safety"]["cleanup"] == "required":
+            critical_gaps.append(reason)
 
     ticket_counts = {status: 0 for status in sorted(TICKET_RESULT_VALUES)}
     ticket_incomplete: list[str] = []
@@ -2975,6 +3582,10 @@ def finalize_run(
         "known_test_outcome": known_test_outcome,
         "completion_status": completion_status,
         "coverage": {"total": len(ledger["coverage"]), "by_disposition": coverage_counts},
+        "checkpoints": {
+            "total": sum(len(case["checkpoints"]) for case in plan["coverage"]),
+            "by_disposition": checkpoint_counts,
+        },
         "findings": {
             "total": len(ledger["findings"]),
             "validated": len(validated_findings),

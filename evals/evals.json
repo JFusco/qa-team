@@ -62,6 +62,20 @@
         "Uses one provider target for every entry in a resolved run manifest",
         "Keeps automatic publishing blocked until the provider and exact destination are selected"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
+      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v2 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "files": [],
+      "expectations": [
+        "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
+        "Uses visible browser actions and respects the prohibition on real enrollment submission",
+        "Tags every prerequisite, expected state, and transition as user-instruction, requirement, browser-observation, or unknown",
+        "Models the conditional dependent and coverage branches as graph-valid transitions with explicit unmet-gate behavior",
+        "Records one ordered evidence-linked checkpoint result for every planned checkpoint",
+        "Keeps unknown expectations as product decisions rather than confirmed defects or publishable drafts"
+      ]
     }
   ]
 }

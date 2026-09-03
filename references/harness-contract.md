@@ -34,7 +34,7 @@ run/
 
 The Lead owns every file except the immutable specialist files under `handoffs/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or publish tickets.
 
-All documents use `schema_version: "browser-qa/v1"`. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
+All documents use `schema_version: "browser-qa/v2"`. Version 1 artifacts are rejected rather than normalized silently. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
 
 ## Authoring sequence
 
@@ -45,15 +45,15 @@ QA_SKILL_DIR="/absolute/path/to/qa-team"
 QA_RUN_DIR="/absolute/path/to/current-qa-run"
 ```
 
-1. Generate a starting plan and replace every example value:
+1. Resolve the minimal safe discovery boundary: target and allowed origins, browser/persona, authentication, mutation limits, forbidden actions, test-data namespace, cleanup, and any supplied user or requirement sources. Generate a starting plan:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" template --kind plan --run-id "$RUN_ID" --out "$QA_RUN_DIR/plan.json"
    ```
 
-2. Fill the target, safety boundary, ticket policy, scopes, supported variants, and coverage rows. Use one coverage row per observable scenario and variant combination selected by the Lead. Assign exactly one owner to each row.
+2. Apply the risk-triggered discovery policy before final coverage. For an undocumented, gated, branching, stateful, form-based, or multi-step flow, run the Workflow Discovery/Mapper in the browser first and encode its source-tagged workflow graph, evidence, unknowns, and cleanup in the plan. For a simple fully specified flow, record `not-required` and the reason.
 
-3. Validate the plan before browser work:
+3. Fill the remaining target, ticket, scope, variant, workflow, and coverage values. Use one coverage row per observable scenario and variant combination, with an ordered checkpoint path through its workflow graph and exactly one owner. Validate the completed plan before specialist browser work:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" validate --kind plan --input "$QA_RUN_DIR/plan.json"
@@ -109,7 +109,7 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
 
 ## Plan contract
 
-The plan contains an immutable `contract` and a `coverage` matrix.
+The plan contains an immutable `contract`, source-tagged `workflows`, and a `coverage` matrix.
 
 - `contract.objective`: observable run purpose.
 - `completion_tier`: `focused`, `smoke`, `targeted-regression`, `adjacent-integration`, `broad-workflow-regression`, or `exhaustive`.
@@ -118,9 +118,12 @@ The plan contains an immutable `contract` and a `coverage` matrix.
 - `browser_profiles`: browser, OS, viewport, and optional version/device scale.
 - `personas`: stable role IDs and sanitized test-account references.
 - `safety`: mutation policy, test-data namespace, forbidden actions, cleanup policy, and any explicit consequential-action authorization.
+- `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, or `blocked`), reasons, evidence, unknowns, and cleanup. Performed discovery also requires the mapper ID, timestamp, browser profile, and persona. Blocked discovery requires mapper/timestamp context and attempted-setup evidence; it keeps final completion incomplete.
 - `ticketing`: mode, one user-selected provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, and requested labels/tags. The target is one object, never a list; its `provider` is either `github` or `azure`, and provider-incompatible fields are rejected. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
 
 An `auto` plan is invalid without both an exact target for the provider selected by the user and an explicit authorization source. One plan cannot target both GitHub and Azure. Non-read-only production testing is invalid without an explicit safety authorization source.
+
+Each workflow graph requires a stable ID, title, prerequisites, entry and terminal step IDs, steps, and transitions. A prerequisite has a stable ID, statement, and source. A step has a stable ID, visible action, expected state, and source. A transition has a stable ID, from/to steps, gate condition, expected behavior when unmet, and source. Sources are exactly `user-instruction`, `requirement`, `browser-observation`, or `unknown`; browser observations must reference discovery evidence. Terminal steps cannot have outgoing transitions.
 
 Each coverage row requires:
 
@@ -128,13 +131,16 @@ Each coverage row requires:
 - title, risk, critical flag, and one owner; `critical` is true exactly when `risk` is `critical`, and every critical scope has at least one critical row;
 - required `browser_profile` and `persona` variant references, plus only standard or contract-declared variant dimensions;
 - one or more expected invariant IDs;
-- required evidence dimensions.
+- required evidence dimensions;
+- one or more ordered checkpoints. Each checkpoint has a unique checkpoint ID and workflow step ID; every non-entry checkpoint names the transition used to reach it. The harness verifies each edge, while distinct checkpoint IDs allow a retry or loop to revisit the same workflow step.
 
 The harness derives `not-run` only when no specialist execution exists. Specialists report only `pass`, `fail`, `blocked`, or `needs-product-decision`. A pass is an observed execution, never an inference from the absence of an error. Any `blocked`, `not-run`, or required-evidence-gap row keeps final completion incomplete, regardless of the row's risk level. A run with no observed pass, fail, or product-decision execution, or no reviewed UI evidence, is blocked.
 
 ## Handoff contract
 
-Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, and evidence list. The source role must own that coverage row, and the execution profile and persona must exactly match its planned variants. A different role performing an independent confirmation needs a separate coverage row owned by that role and a distinct attempt ID. A blocked execution requires a reason and takes precedence over a pass for the same row. Every handoff also records run-level cleanup; `completed` cleanup requires direct evidence, while `not-required`, `pending`, and `blocked` require an explanation.
+Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, evidence list, and ordered `checkpoint_results`. The source role must own that coverage row, and the execution profile and persona must exactly match its planned variants. A different role performing an independent confirmation needs a separate coverage row owned by that role and a distinct attempt ID. A blocked execution requires a reason and takes precedence over a pass for the same row. Every handoff also records run-level cleanup; `completed` cleanup requires direct evidence, while `not-required`, `pending`, and `blocked` require an explanation.
+
+Checkpoint results must match the planned checkpoint count and order. Each records the checkpoint ID, `pass`, `fail`, `blocked`, `not-run`, or `needs-product-decision`, the observed state, and evidence IDs from that same execution. Blocked and not-run results require a reason; every result except not-run requires evidence. The harness derives the execution status from its results. A pass requires every checkpoint to pass, while any blocked, not-run, or product-decision checkpoint remains an incomplete coverage gap. A checkpoint whose expected state source is `unknown` can only be blocked, not-run, or `needs-product-decision`.
 
 Evidence requires a stable ID, kind, redaction state, and a relative artifact path or sanitized summary. Paths must remain inside the run directory. Use these kinds: `ui`, `screenshot`, `video`, `console`, `network`, `accessibility`, or `text`. Screenshot and video evidence satisfy the `ui` dimension. `reviewed-safe` means credentials, authorization headers, cookies, tokens, customer data, and restricted payloads were removed.
 
@@ -165,6 +171,7 @@ The result uses the `qaf-v1-` prefix plus a SHA-256 prefix. It computes a separa
 This separation allows candidates to deduplicate before the tracker is known while preserving ticket idempotency after routing. Titles, prose, build IDs, browsers, personas, test data, timestamps, and severity do not affect either finding identity.
 
 Supply `route_pattern` explicitly, such as `/orders/{order-id}`. It must exclude origin, query, and fragment. Preserve path case. Put meaningful query or UI state in `state_id`; do not rely on heuristic URL rewriting.
+The finding `action_id` must match a workflow step referenced by a failed or product-decision checkpoint in every observed attempt.
 
 ## Merge rules
 
@@ -174,6 +181,7 @@ Supply `route_pattern` explicitly, such as `/orders/{order-id}`. It must exclude
 - Reusing an ID for different content exits with a merge conflict. Do not silently choose the last writer.
 - Exact finding keys merge. Attempts, observed attempts, evidence, sources, variants, anchors, and proposals are unioned.
 - Coverage disposition is derived in this order: `fail`, `needs-product-decision`, `blocked`, `pass`, `not-run`. All underlying attempts remain visible.
+- Each coverage row records derived checkpoint counts and the IDs of blocked, not-run, or product-decision checkpoints; the final report aggregates exactly one disposition per planned checkpoint.
 - Findings with the same route, state, action, and expected invariant but different failure codes form a probable-duplicate group. The Lead must explicitly mark them distinct or duplicate before automatic filing.
 
 ## Triage and eligibility
@@ -201,6 +209,7 @@ Automatic filing requires all gates below:
 - `G018`: tracker search used a title other than the final provider title.
 - `G019`: an exact-key match has unresolved tracker state.
 - `G020`: an existing exact-key item has not been proven to satisfy requested labels or tags.
+- `G021`: the failed workflow step still has an `unknown` expectation source.
 
 No match produces `create` until `max_new_tickets` is reached. One unambiguous open exact tracking-key match produces `reuse` only when the scan records the exact observed key and evidence location; when metadata was requested, that match must also include observed labels/tags and explicitly prove they are satisfied. A title-only, closed, resolved, ambiguous, metadata-unverified, or unproven-key match produces `hold`; never reuse by title alone. `draft` produces complete provider-neutral Markdown drafts without writing, even before a target is selected, but missing or nonterminal Lead triage keeps the run incomplete. `off` suppresses ticket output and stores no ticket-formatted body.
 
@@ -240,3 +249,4 @@ General commands use:
 ```
 
 The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete.
+It also reports planned checkpoint totals by disposition. Blocked discovery or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.

@@ -73,8 +73,73 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "forbidden_actions": ["real-purchase"],
                 "cleanup": "required",
             },
+            "discovery": {
+                "policy": "risk-triggered",
+                "status": "not-required",
+                "reasons": ["The checkout workflow is defined by the test requirement."],
+                "evidence": [],
+                "unknowns": [],
+                "cleanup": {
+                    "status": "not-required",
+                    "evidence": [],
+                    "notes": "No discovery session was needed.",
+                },
+            },
             "ticketing": ticketing,
         },
+        "workflows": [
+            {
+                "workflow_id": "place-order",
+                "title": "Place an order",
+                "prerequisites": [
+                    {
+                        "prerequisite_id": "cart-has-item",
+                        "statement": "The buyer has one synthetic item in the cart.",
+                        "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+                    }
+                ],
+                "entry_step_ids": ["open-checkout"],
+                "terminal_step_ids": ["submit-order"],
+                "steps": [
+                    {
+                        "step_id": "open-checkout",
+                        "action": "Open checkout.",
+                        "expected_state": "Checkout displays the synthetic cart.",
+                        "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+                    },
+                    {
+                        "step_id": "review-payment",
+                        "action": "Review the payment step.",
+                        "expected_state": "A valid synthetic payment can proceed.",
+                        "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+                    },
+                    {
+                        "step_id": "submit-order",
+                        "action": "Submit the order.",
+                        "expected_state": "Exactly one synthetic order is created.",
+                        "source": {"kind": "requirement", "reference": "one-order-per-submit"},
+                    },
+                ],
+                "transitions": [
+                    {
+                        "transition_id": "checkout-to-payment",
+                        "from_step_id": "open-checkout",
+                        "to_step_id": "review-payment",
+                        "condition": "Required checkout inputs are valid.",
+                        "unmet_behavior": "Progression is blocked with field-level validation.",
+                        "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+                    },
+                    {
+                        "transition_id": "payment-to-submit",
+                        "from_step_id": "review-payment",
+                        "to_step_id": "submit-order",
+                        "condition": "Synthetic payment details are accepted.",
+                        "unmet_behavior": "Submission remains blocked with a recoverable error.",
+                        "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+                    },
+                ],
+            }
+        ],
         "coverage": [
             {
                 "case_id": "checkout.rapid-submit.desktop",
@@ -89,6 +154,19 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["one-order-per-submit"],
                 "required_evidence": ["ui", "console", "network"],
+                "checkpoints": [
+                    {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
+                    {
+                        "checkpoint_id": "payment-ready",
+                        "workflow_step_id": "review-payment",
+                        "via_transition_id": "checkout-to-payment",
+                    },
+                    {
+                        "checkpoint_id": "order-submitted",
+                        "workflow_step_id": "submit-order",
+                        "via_transition_id": "payment-to-submit",
+                    },
+                ],
             },
             {
                 "case_id": "checkout.regression.desktop",
@@ -103,6 +181,19 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["checkout-baseline-intact"],
                 "required_evidence": ["ui"],
+                "checkpoints": [
+                    {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
+                    {
+                        "checkpoint_id": "payment-ready",
+                        "workflow_step_id": "review-payment",
+                        "via_transition_id": "checkout-to-payment",
+                    },
+                    {
+                        "checkpoint_id": "order-submitted",
+                        "workflow_step_id": "submit-order",
+                        "via_transition_id": "payment-to-submit",
+                    },
+                ],
             },
             {
                 "case_id": "checkout.ux.desktop",
@@ -117,6 +208,19 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["checkout-keyboard-usable"],
                 "required_evidence": ["ui", "accessibility"],
+                "checkpoints": [
+                    {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
+                    {
+                        "checkpoint_id": "payment-ready",
+                        "workflow_step_id": "review-payment",
+                        "via_transition_id": "checkout-to-payment",
+                    },
+                    {
+                        "checkpoint_id": "order-submitted",
+                        "workflow_step_id": "submit-order",
+                        "via_transition_id": "payment-to-submit",
+                    },
+                ],
             },
         ],
     }
@@ -168,6 +272,26 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
                         "kind": "network",
                         "summary": "POST /orders returned 201 twice.",
                         "redaction_status": "reviewed-safe",
+                    },
+                ],
+                "checkpoint_results": [
+                    {
+                        "checkpoint_id": "open",
+                        "status": "pass",
+                        "observed": "Checkout displayed the synthetic cart.",
+                        "evidence_ids": [evidence_ids[0]],
+                    },
+                    {
+                        "checkpoint_id": "payment-ready",
+                        "status": "pass",
+                        "observed": "Synthetic payment details were accepted.",
+                        "evidence_ids": [evidence_ids[0], evidence_ids[2]],
+                    },
+                    {
+                        "checkpoint_id": "order-submitted",
+                        "status": "fail",
+                        "observed": "Two orders were created.",
+                        "evidence_ids": evidence_ids,
                     },
                 ],
             }
@@ -252,6 +376,26 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
                 "browser_profile": "chrome-desktop",
                 "persona": "buyer",
                 "evidence": evidence,
+                "checkpoint_results": [
+                    {
+                        "checkpoint_id": "open",
+                        "status": "pass",
+                        "observed": "Checkout displayed the synthetic cart.",
+                        "evidence_ids": [f"ev-{suffix}-ui"],
+                    },
+                    {
+                        "checkpoint_id": "payment-ready",
+                        "status": "pass",
+                        "observed": "Synthetic payment details were accepted.",
+                        "evidence_ids": [f"ev-{suffix}-ui"],
+                    },
+                    {
+                        "checkpoint_id": "order-submitted",
+                        "status": "pass",
+                        "observed": "Exactly one synthetic order was created.",
+                        "evidence_ids": [f"ev-{suffix}-ui"],
+                    },
+                ],
             }
         ],
         "findings": [],
@@ -351,6 +495,184 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(value)
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
+
+    def test_v1_plan_is_rejected_with_clear_version_error(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["schema_version"] = "browser-qa/v1"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(value)
+        self.assertIn("browser-qa/v2", caught.exception.message)
+
+    def test_browser_observation_source_requires_discovery_evidence(self) -> None:
+        value = copy.deepcopy(self.plan)
+        value["workflows"][0]["steps"][0]["source"] = {
+            "kind": "browser-observation",
+            "reference": "missing-discovery-evidence",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(value)
+        self.assertIn("must reference discovery evidence", caught.exception.message)
+
+        value["contract"]["discovery"] = {
+            "policy": "risk-triggered",
+            "status": "performed",
+            "reasons": ["The gated checkout behavior was not documented."],
+            "agent_id": "workflow-mapper-a",
+            "observed_at": "2026-09-02T15:00:00Z",
+            "browser_profile": "chrome-desktop",
+            "persona": "buyer",
+            "evidence": [
+                {
+                    "evidence_id": "missing-discovery-evidence",
+                    "kind": "ui",
+                    "summary": "The checkout entry state was observed in the browser.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "unknowns": [],
+            "cleanup": {
+                "status": "completed",
+                "evidence": [
+                    {
+                        "evidence_id": "discovery-cleanup",
+                        "kind": "ui",
+                        "summary": "Discovery test data was removed.",
+                        "redaction_status": "reviewed-safe",
+                    }
+                ],
+            },
+        }
+        qh.validate_plan(value)
+
+    def test_checkpoint_path_must_follow_workflow_transitions(self) -> None:
+        invalid = copy.deepcopy(self.plan)
+        invalid["coverage"][0]["checkpoints"][1]["via_transition_id"] = "payment-to-submit"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(invalid)
+        self.assertIn("does not connect", caught.exception.message)
+
+        repeated = copy.deepcopy(self.plan)
+        repeated["workflows"][0]["transitions"].append(
+            {
+                "transition_id": "retry-payment",
+                "from_step_id": "review-payment",
+                "to_step_id": "review-payment",
+                "condition": "The buyer corrects rejected synthetic payment input.",
+                "unmet_behavior": "The payment step remains visible with validation guidance.",
+                "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
+            }
+        )
+        repeated["coverage"][0]["checkpoints"].insert(
+            2,
+            {
+                "checkpoint_id": "payment-retried",
+                "workflow_step_id": "review-payment",
+                "via_transition_id": "retry-payment",
+            },
+        )
+        qh.validate_plan(repeated)
+
+    def test_checkpoint_results_are_complete_ordered_and_evidence_bound(self) -> None:
+        missing = copy.deepcopy(self.handoff)
+        missing["executions"][0]["checkpoint_results"].pop()
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(missing, self.plan)
+        self.assertIn("exactly one result", caught.exception.message)
+
+        reordered = copy.deepcopy(self.handoff)
+        reordered["executions"][0]["checkpoint_results"][0:2] = reversed(
+            reordered["executions"][0]["checkpoint_results"][0:2]
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(reordered, self.plan)
+        self.assertIn("exact planned checkpoint order", caught.exception.message)
+
+        unknown_evidence = copy.deepcopy(self.handoff)
+        unknown_evidence["executions"][0]["checkpoint_results"][0]["evidence_ids"] = ["not-in-execution"]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(unknown_evidence, self.plan)
+        self.assertIn("outside its execution", caught.exception.message)
+
+    def test_execution_status_is_derived_from_checkpoint_results(self) -> None:
+        invalid = copy.deepcopy(self.handoff)
+        invalid["executions"][0]["status"] = "pass"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(invalid, self.plan)
+        self.assertIn("inconsistent with checkpoint results", caught.exception.message)
+
+    def test_unknown_expectation_cannot_be_recorded_as_pass_or_fail(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["workflows"][0]["steps"][2]["source"] = {
+            "kind": "unknown",
+            "reference": "No authoritative expectation was found.",
+        }
+        qh.validate_plan(plan)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(self.handoff, plan)
+        self.assertIn("unknown expectation", caught.exception.message)
+
+        decision_handoff = copy.deepcopy(self.handoff)
+        decision_handoff["executions"][0]["status"] = "needs-product-decision"
+        decision_handoff["executions"][0]["checkpoint_results"][2]["status"] = "needs-product-decision"
+        qh.validate_handoff(decision_handoff, plan)
+        ledger = qh.merge_run(plan, [("functional.json", decision_handoff)], self.triage)
+        manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
+        self.assertEqual("hold", manifest["entries"][0]["operation"])
+        self.assertIn("G021_EXPECTATION_SOURCE_UNKNOWN", manifest["entries"][0]["reason_codes"])
+
+    def test_finding_action_must_match_failed_workflow_step(self) -> None:
+        invalid = copy.deepcopy(self.handoff)
+        invalid["findings"][0]["identity"]["action_id"] = "open-checkout"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(invalid, self.plan)
+        self.assertIn("failed or product-decision workflow checkpoint", caught.exception.message)
+
+    def test_role_packets_include_relevant_workflow_graphs(self) -> None:
+        packets = qh.build_role_packets(self.plan)["packets"]
+        functional = next(packet for packet in packets if packet["role"] == "functional")
+        self.assertEqual(["place-order"], [workflow["workflow_id"] for workflow in functional["workflows"]])
+
+    def test_final_report_summarizes_planned_checkpoint_dispositions(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        report, _ = qh.finalize_run(self.plan, ledger, manifest, None, scan)
+        self.assertEqual(9, report["checkpoints"]["total"])
+        self.assertEqual(8, report["checkpoints"]["by_disposition"]["pass"])
+        self.assertEqual(1, report["checkpoints"]["by_disposition"]["fail"])
+
+    def test_blocked_discovery_keeps_run_incomplete(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["discovery"] = {
+            "policy": "risk-triggered",
+            "status": "blocked",
+            "reasons": ["The discovery account could not enter the gated payment step."],
+            "agent_id": "workflow-mapper-a",
+            "observed_at": "2026-09-02T15:00:00Z",
+            "browser_profile": "chrome-desktop",
+            "persona": "buyer",
+            "evidence": [
+                {
+                    "evidence_id": "discovery-blocked",
+                    "kind": "ui",
+                    "summary": "The payment gate remained inaccessible.",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "unknowns": ["The required account entitlement is unknown."],
+            "cleanup": {
+                "status": "not-required",
+                "evidence": [],
+                "notes": "Discovery did not mutate application data.",
+            },
+        }
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], self.triage)
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertTrue(any(reason.startswith("discovery: blocked") for reason in report["incomplete_reasons"]))
 
     def test_consequential_mutation_requires_authorization_in_staging(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -529,6 +851,15 @@ class HarnessTests(unittest.TestCase):
             qh.validate_canonical_ledger(tampered, self.plan, handoffs, self.triage)
         self.assertIn("canonical artifact", caught.exception.message)
 
+    def test_ledger_rejects_missing_checkpoint_results(self) -> None:
+        ledger = self.merge()
+        tampered = copy.deepcopy(ledger)
+        del tampered["coverage"][0]["executions"][0]["checkpoint_results"]
+        tampered = qh.seal_artifact(tampered)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ledger(tampered, self.plan)
+        self.assertIn("expected an array", caught.exception.message)
+
     def test_manifest_cli_rejects_resealed_ledger_not_derived_from_sources(self) -> None:
         sensitive = copy.deepcopy(self.handoff)
         sensitive["findings"][0]["sensitivity"].update(
@@ -594,6 +925,9 @@ class HarnessTests(unittest.TestCase):
     def test_observed_finding_cannot_reference_a_passing_execution(self) -> None:
         invalid = copy.deepcopy(self.handoff)
         invalid["executions"][0]["status"] = "pass"
+        for result in invalid["executions"][0]["checkpoint_results"]:
+            result["status"] = "pass"
+            result["observed"] = "The expected checkpoint state was observed."
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(invalid, self.plan)
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
@@ -1212,6 +1546,9 @@ class HarnessTests(unittest.TestCase):
     def test_zero_defect_run_requires_run_level_cleanup_evidence(self) -> None:
         pending = copy.deepcopy(self.handoff)
         pending["executions"][0]["status"] = "pass"
+        for result in pending["executions"][0]["checkpoint_results"]:
+            result["status"] = "pass"
+            result["observed"] = "The expected checkpoint state was observed."
         pending["findings"] = []
         pending["cleanup"] = {
             "status": "pending",
@@ -1257,6 +1594,20 @@ class HarnessTests(unittest.TestCase):
                     "summary": "Browser launch was attempted but unavailable.",
                     "redaction_status": "reviewed-safe",
                 }
+            ]
+            handoff["executions"][0]["checkpoint_results"] = [
+                {
+                    "checkpoint_id": checkpoint["checkpoint_id"],
+                    "status": "blocked",
+                    "observed": "The browser could not be launched for this checkpoint.",
+                    "evidence_ids": [f"blocked-{index}-text"],
+                    "reason": "Interactive browser capability is unavailable.",
+                }
+                for checkpoint in next(
+                    case
+                    for case in plan["coverage"]
+                    if case["case_id"] == handoff["executions"][0]["case_id"]
+                )["checkpoints"]
             ]
             handoff["cleanup"] = {
                 "status": "not-required",

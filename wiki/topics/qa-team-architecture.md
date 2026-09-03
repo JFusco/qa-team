@@ -13,6 +13,8 @@ The browser is the test surface. Static source review, unit-test authoring, nati
 
 The invoking agent is the Lead QA and owns the run contract, safety boundary, coverage matrix, assignments, triage, duplicate decisions, ticket queue, and final report. Three logical specialist roles remain visible even if runtime capacity requires one agent to perform more than one role:
 
+Before those roles start, a Workflow Discovery/Mapper runs sequentially when the flow is undocumented, gated, branching, stateful, form-based, or multi-step and supplied requirements do not already resolve it. The mapper uses the real browser inside the minimum safe boundary, records prerequisites, transitions, unmet-gate behavior, terminal states, evidence, unknowns, and cleanup, and then exits. It never owns test coverage or publishes findings. Simple fully specified checks may skip discovery only with a recorded reason.
+
 - Functional and state exploration owns success, negative, transition, persistence, permission, and module-boundary scenarios.
 - Regression owns independent critical baselines, adjacent risk, shared components, and fix verification.
 - UX and accessibility owns usability, responsive behavior, keyboard/focus, semantics, content resilience, and interaction consistency.
@@ -23,21 +25,24 @@ Specialists return immutable evidence handoffs; they never publish tickets. The 
 
 ## Deterministic lifecycle
 
-The standard-library Python harness turns the prose workflow into validated phase gates:
+The standard-library Python harness turns the prose workflow into validated phase gates. All run artifacts now use strict `browser-qa/v2`; version 1 artifacts are rejected instead of being silently normalized:
 
-1. A Lead-authored plan fixes scope, environment, origins, profiles, personas, mutation limits, evidence requirements, ticket mode, exact destination, and coverage ownership.
-2. Role packets partition that matrix without losing cross-cutting UX review.
-3. Specialist handoffs record observed executions, redacted UI/console/network evidence, candidate findings, and cleanup.
-4. Merge derives coverage dispositions and stable semantic finding keys. Lead triage remains a separate source input.
-5. `scan-plan` emits exact provider titles, tracking keys, and search queries; tracker results feed the gated manifest.
-6. The Lead publishes eligible entries sequentially and records verified external IDs and URLs.
-7. Finalization separates known product outcome from run completeness, then reports cleanup gaps and residual risk.
+1. The Lead resolves a minimum safe discovery boundary. Risk-triggered discovery or supplied instructions produce a source-tagged graph of prerequisites, steps, conditional transitions, gate behavior, and terminal states.
+2. A Lead-authored plan fixes scope, environment, origins, profiles, personas, mutation limits, evidence requirements, ticket mode, exact destination, workflow graphs, and coverage ownership. Each coverage row selects an ordered path of graph-valid checkpoints.
+3. Role packets include only the relevant workflow graphs and partition the matrix without losing cross-cutting UX review.
+4. Specialist handoffs record one evidence-linked result per checkpoint, observed executions, redacted UI/console/network evidence, candidate findings, and cleanup. Execution status is derived from checkpoint results, and a pass requires every checkpoint to pass.
+5. Merge derives coverage and checkpoint dispositions plus stable semantic finding keys. Lead triage remains a separate source input.
+6. `scan-plan` emits exact provider titles, tracking keys, and search queries; tracker results feed the gated manifest.
+7. The Lead publishes eligible entries sequentially and records verified external IDs and URLs.
+8. Finalization separates known product outcome from run completeness, then reports checkpoint totals, cleanup gaps, and residual risk.
 
 Stable finding identity excludes timestamps, build numbers, random test data, prose, and severity. Tracker identity additionally includes the canonical destination. Generated ledgers and manifests are content-bound and canonically rederived before ticket results or final reports are accepted.
 
 ## Browser and UX evidence
 
-Every critical scenario begins console and network observation before the triggering UI action. A pass requires a directly observed user interaction; absence of an error does not prove execution. The evidence contract correlates visible state with redacted console output, request outcome, persistence, and the selected profile/persona.
+Every critical scenario begins console and network observation before the triggering UI action. A pass requires a directly observed user interaction at every assigned checkpoint; a final screen or absence of an error does not prove the intermediate journey. The evidence contract correlates visible state with redacted console output, request outcome, form validation, conditional gates, navigation/recovery, cross-step propagation, persistence, and the selected profile/persona.
+
+Every prerequisite, expected step state, and transition is tagged as `user-instruction`, `requirement`, `browser-observation`, or `unknown`. Browser observations guide coverage but do not become requirements automatically. Unknown expectations cannot pass or fail, and the ticket manifest holds them until the expected behavior is resolved in a new authoritative plan.
 
 The UX rubric uses the product's own design system and accessibility target when supplied. Otherwise it applies Level AA practices from the latest stable [W3C WCAG 2 Recommendation](https://www.w3.org/TR/WCAG/) plus established platform conventions. Automated checks supplement rather than replace keyboard, focus, responsive, semantic, and recovery testing.
 
@@ -63,10 +68,10 @@ The root `SKILL.md` stays concise and links every conditional reference directly
 - [Anthropic skill-creator](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md)
 - [Anthropic eval schema](https://github.com/anthropics/skills/blob/main/skills/skill-creator/references/schemas.md#evalsjson)
 
-Workflow evals use the published `expectations` schema. Balanced trigger evals distinguish hands-on browser QA from nearby but out-of-scope requests. The harness unit suite includes adversarial authority, redaction, artifact-tampering, role-integrity, variant, deduplication, provider-format, idempotency, and completion cases.
+Workflow evals use the published `expectations` schema, including an undocumented gated enrollment wizard that requires discovery before testing. Balanced trigger evals distinguish hands-on browser QA from nearby but out-of-scope requests. The harness unit suite includes adversarial authority, redaction, artifact-tampering, role-integrity, workflow graph, checkpoint, variant, deduplication, provider-format, idempotency, and completion cases.
 
 ## Repository packaging and CI
 
-The root `README.md` is the human-facing entrypoint for installation, invocation, team roles, ticket safety, and deterministic validation. It summarizes rather than replaces `SKILL.md`; agent behavior continues to be governed by the skill and its directly linked references.
+The root `README.md` is the human-facing entrypoint for installation, invocation, team roles, ticket safety, and deterministic validation. The executable root `setup.sh` lets a user select Codex, Claude, or both and links the checkout into each selected global skill directory. Matching links are idempotent; conflicting destinations are never overwritten. The README summarizes rather than replaces `SKILL.md`; agent behavior continues to be governed by the skill and its directly linked references.
 
 The QA runtime remains a dependency-free Python harness. A minimal private `package.json` and frozen `pnpm-lock.yaml` exist to satisfy the canonical context-wiki GitHub workflows, which deliberately install the declared package manager before running repository checks. The package declares the same pnpm and Node versions as the wiki kit and exposes `wiki:check` plus a single `pnpm validate` entrypoint for harness tests, skill validation, and wiki integrity. Keeping this compatibility layer in repository scaffolding allows checksum-managed workflow assets to remain unmodified and drift-detectable.
