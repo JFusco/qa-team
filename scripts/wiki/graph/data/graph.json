@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 24,
-    "edges": 63,
+    "nodes": 26,
+    "edges": 69,
     "byType": {
       "index": 3,
-      "journal": 8,
-      "plan": 12,
+      "journal": 9,
+      "plan": 13,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.866025,
-      "y": 0.5,
+      "x": 0.885456,
+      "y": 0.464723,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.707107,
-      "y": 0.707107,
+      "x": 0.748511,
+      "y": 0.663123,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.568065,
+      "y": 0.822984,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.258819,
-      "y": 0.965926,
+      "x": 0.354605,
+      "y": 0.935016,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.120537,
+      "y": 0.992709,
       "size": 8
     },
     {
@@ -113,8 +113,27 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": -0.258819,
-      "y": 0.965926,
+      "x": -0.120537,
+      "y": 0.992709,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
+      "label": "Cost-aware routing, CMS authoring, and delivery gates",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 14,
+          "url": "https://github.com/jfusco/qa-team/issues/14"
+        }
+      ],
+      "bytes": 5690,
+      "degree": 4,
+      "x": -0.354605,
+      "y": 0.935016,
       "size": 8
     },
     {
@@ -132,8 +151,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": -0.568065,
+      "y": 0.822984,
       "size": 8
     },
     {
@@ -151,8 +170,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.707107,
-      "y": 0.707107,
+      "x": -0.748511,
+      "y": 0.663123,
       "size": 8
     },
     {
@@ -163,8 +182,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.965926,
-      "y": 0.258819,
+      "x": 0.970942,
+      "y": 0.239316,
       "size": 12
     },
     {
@@ -175,8 +194,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.866025,
-      "y": 0.5,
+      "x": -0.885456,
+      "y": 0.464723,
       "size": 8
     },
     {
@@ -200,8 +219,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.965926,
-      "y": 0.258819,
+      "x": -0.970942,
+      "y": 0.239316,
       "size": 8
     },
     {
@@ -231,8 +250,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.965926,
-      "y": -0.258819,
+      "x": -0.970942,
+      "y": -0.239316,
       "size": 8
     },
     {
@@ -243,8 +262,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.866025,
-      "y": -0.5,
+      "x": -0.885456,
+      "y": -0.464723,
       "size": 8
     },
     {
@@ -255,8 +274,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.707107,
-      "y": -0.707107,
+      "x": -0.748511,
+      "y": -0.663123,
       "size": 8
     },
     {
@@ -274,8 +293,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.568065,
+      "y": -0.822984,
       "size": 8
     },
     {
@@ -293,8 +312,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.258819,
-      "y": -0.965926,
+      "x": -0.354605,
+      "y": -0.935016,
       "size": 8
     },
     {
@@ -305,8 +324,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": 0,
-      "y": -1,
+      "x": -0.120537,
+      "y": -0.992709,
       "size": 8
     },
     {
@@ -317,8 +336,20 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": 0.258819,
-      "y": -0.965926,
+      "x": 0.120537,
+      "y": -0.992709,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
+      "label": "Cost-aware QA routing, CMS authoring, and delivery gates",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 9068,
+      "degree": 4,
+      "x": 0.354605,
+      "y": -0.935016,
       "size": 8
     },
     {
@@ -329,8 +360,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.5,
-      "y": -0.866025,
+      "x": 0.568065,
+      "y": -0.822984,
       "size": 8
     },
     {
@@ -341,8 +372,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.707107,
-      "y": -0.707107,
+      "x": 0.748511,
+      "y": -0.663123,
       "size": 8
     },
     {
@@ -376,10 +407,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 5046,
-      "degree": 14,
-      "x": 0.866025,
-      "y": -0.5,
+      "bytes": 5522,
+      "degree": 15,
+      "x": 0.885456,
+      "y": -0.464723,
       "size": 12
     },
     {
@@ -388,10 +419,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 19877,
-      "degree": 28,
-      "x": 0.965926,
-      "y": -0.258819,
+      "bytes": 24100,
+      "degree": 31,
+      "x": 0.970942,
+      "y": -0.239316,
       "size": 8
     }
   ],
@@ -407,6 +438,13 @@
       "id": "00c03a0acce64477",
       "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
       "target": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "01f94f85b9fb0cb4",
+      "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
+      "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
     },
@@ -453,6 +491,13 @@
       "relation": "topic"
     },
     {
+      "id": "28d4edc5f0200c22",
+      "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
+      "target": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "28e4e9970cd872b8",
       "source": "wiki/journal/2026-09-03-install-and-workflow-discovery.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -490,6 +535,13 @@
     {
       "id": "46e4d81461b21d59",
       "source": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "47e7f518c17774d9",
+      "source": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -614,8 +666,22 @@
       "relation": "link"
     },
     {
+      "id": "793c19dd2533adbd",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "7a2a6a4ca9763c18",
       "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "82ced56012d133ab",
+      "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -827,6 +893,13 @@
       "id": "e78eb38ff1cf3846",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "efa26d856cb20e36",
+      "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
+      "target": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
       "type": "link",
       "relation": "link"
     },

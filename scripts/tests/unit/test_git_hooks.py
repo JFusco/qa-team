@@ -13,8 +13,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
-BOOTSTRAP = ROOT / "scripts" / "install-git-hooks.cjs"
-PRE_PUSH = ROOT / ".githooks" / "pre-push"
+PRE_COMMIT = ROOT / ".husky" / "pre-commit"
+PRE_PUSH = ROOT / ".husky" / "pre-push"
 
 
 def clean_git_environment() -> dict[str, str]:
@@ -41,147 +41,91 @@ def make_executable(path: Path) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-class HookBootstrapTests(unittest.TestCase):
-    def make_repo(self, parent: Path) -> Path:
+class HuskyHookParityTests(unittest.TestCase):
+    def make_repo(self, parent: Path) -> tuple[Path, Path]:
         repo = parent / "repo"
         repo.mkdir()
-        (repo / ".githooks").mkdir()
         subprocess.run(
             ["git", "init", "-q"],
             cwd=repo,
             env=clean_git_environment(),
             check=True,
         )
-        return repo
+        hook = repo / ".husky" / "pre-commit"
+        hook.parent.mkdir()
+        shutil.copy2(PRE_COMMIT, hook)
+        return repo, hook
 
-    def run_bootstrap(
-        self,
-        cwd: Path,
-        extra_env: dict[str, str] | None = None,
-    ) -> subprocess.CompletedProcess[str]:
-        env = clean_git_environment()
-        if extra_env:
-            env.update(extra_env)
-        return subprocess.run(
-            ["node", str(BOOTSTRAP)],
-            cwd=cwd,
-            env=env,
-            text=True,
-            capture_output=True,
-            check=False,
+    def test_ai_commit_hooks_match_the_initializer_contract(self) -> None:
+        self.assertEqual(
+            (ROOT / ".husky" / "prepare-commit-msg").read_text(encoding="utf-8"),
+            '#!/usr/bin/env sh\npnpm exec ai-commit prepare-commit-msg "$1" "$2"\n',
+        )
+        self.assertEqual(
+            (ROOT / ".husky" / "commit-msg").read_text(encoding="utf-8"),
+            '#!/usr/bin/env sh\npnpm exec ai-commit lint --edit "$1"\n',
         )
 
-    def hooks_path(self, repo: Path) -> str:
-        result = subprocess.run(
-            ["git", "config", "--local", "--get", "core.hooksPath"],
-            cwd=repo,
-            env=clean_git_environment(),
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        return result.stdout.strip()
+    def test_prepare_uses_husky_and_all_real_hooks_exist(self) -> None:
+        package = (ROOT / "package.json").read_text(encoding="utf-8")
+        self.assertIn('"prepare": "husky"', package)
+        for hook_name in ("prepare-commit-msg", "commit-msg", "pre-commit", "pre-push"):
+            with self.subTest(hook=hook_name):
+                self.assertTrue((ROOT / ".husky" / hook_name).is_file())
 
-    def test_unset_hooks_path_is_configured(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks bootstrap ") as raw:
-            repo = self.make_repo(Path(raw))
-            result = self.run_bootstrap(repo)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(self.hooks_path(repo), ".githooks")
-            self.assertIn("configured core.hooksPath=.githooks", result.stdout)
-
-    def test_matching_hooks_path_is_left_in_place(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks bootstrap ") as raw:
-            repo = self.make_repo(Path(raw))
-            subprocess.run(
-                ["git", "config", "--local", "core.hooksPath", ".githooks"],
-                cwd=repo,
-                env=clean_git_environment(),
-                check=True,
-            )
-            result = self.run_bootstrap(repo)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(self.hooks_path(repo), ".githooks")
-            self.assertIn("already .githooks", result.stdout)
-
-    def test_custom_hooks_path_is_preserved_with_warning(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks bootstrap ") as raw:
-            repo = self.make_repo(Path(raw))
-            subprocess.run(
-                ["git", "config", "--local", "core.hooksPath", "custom-hooks"],
-                cwd=repo,
-                env=clean_git_environment(),
-                check=True,
-            )
-            result = self.run_bootstrap(repo)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(self.hooks_path(repo), "custom-hooks")
-            self.assertIn("preserving the custom value", result.stderr)
-
-    def test_global_custom_hooks_path_is_preserved_without_local_override(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks bootstrap ") as raw:
+    def test_legacy_pre_commit_runs_and_wiki_check_remains_advisory(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa pre-commit ") as raw:
             parent = Path(raw)
-            repo = self.make_repo(parent)
-            global_config = parent / "global.gitconfig"
-            isolated_home = parent / "home"
-            isolated_home.mkdir()
-            (repo / ".githooks").rmdir()
-            subprocess.run(
-                [
-                    "git",
-                    "config",
-                    "--file",
-                    str(global_config),
-                    "core.hooksPath",
-                    "global-hooks",
-                ],
+            repo, hook = self.make_repo(parent)
+            fake_bin = parent / "bin"
+            fake_bin.mkdir()
+            node_log = parent / "node.log"
+            fake_node = fake_bin / "node"
+            fake_node.write_text(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$QA_NODE_LOG\"\nexit 17\n",
+                encoding="utf-8",
+            )
+            make_executable(fake_node)
+            legacy_log = parent / "legacy.log"
+            legacy = repo / ".git" / "hooks" / "pre-commit"
+            legacy.write_text(
+                "#!/bin/sh\nprintf 'legacy\\n' > \"$QA_LEGACY_LOG\"\n",
+                encoding="utf-8",
+            )
+            make_executable(legacy)
+            env = clean_git_environment()
+            env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+            env["QA_NODE_LOG"] = str(node_log)
+            env["QA_LEGACY_LOG"] = str(legacy_log)
+            result = subprocess.run(
+                ["sh", str(hook)],
+                cwd=repo,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(legacy_log.read_text(encoding="utf-8").strip(), "legacy")
+            self.assertEqual(node_log.read_text(encoding="utf-8").strip(), "scripts/wiki/pre-commit.cjs")
+            self.assertIn("warning: wiki lifecycle failed; continuing", result.stderr)
+
+    def test_failing_legacy_pre_commit_blocks_before_advisory_check(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa pre-commit ") as raw:
+            parent = Path(raw)
+            repo, hook = self.make_repo(parent)
+            legacy = repo / ".git" / "hooks" / "pre-commit"
+            legacy.write_text("#!/bin/sh\nexit 23\n", encoding="utf-8")
+            make_executable(legacy)
+            result = subprocess.run(
+                ["sh", str(hook)],
+                cwd=repo,
                 env=clean_git_environment(),
-                check=True,
-            )
-            git_env = {
-                "GIT_CONFIG_GLOBAL": str(global_config),
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "HOME": str(isolated_home),
-            }
-
-            result = self.run_bootstrap(repo, git_env)
-            local_value = subprocess.run(
-                ["git", "config", "--local", "--get", "core.hooksPath"],
-                cwd=repo,
-                env={**clean_git_environment(), **git_env},
                 text=True,
                 capture_output=True,
                 check=False,
             )
-            effective_value = subprocess.run(
-                ["git", "config", "--get", "core.hooksPath"],
-                cwd=repo,
-                env={**clean_git_environment(), **git_env},
-                text=True,
-                capture_output=True,
-                check=False,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(local_value.returncode, 1)
-            self.assertEqual(effective_value.stdout.strip(), "global-hooks")
-            self.assertIn("preserving the custom value", result.stderr)
-
-    def test_non_git_checkout_is_a_safe_noop(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks no git ") as raw:
-            result = self.run_bootstrap(Path(raw))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("not a Git working tree", result.stderr)
-
-    def test_missing_tracked_hooks_directory_is_not_configured(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="qa hooks bootstrap ") as raw:
-            repo = self.make_repo(Path(raw))
-            (repo / ".githooks").rmdir()
-
-            result = self.run_bootstrap(repo)
-            self.assertEqual(result.returncode, 1)
-            self.assertEqual(self.hooks_path(repo), "")
-            self.assertIn("refusing to configure a broken hooks path", result.stderr)
+            self.assertEqual(result.returncode, 23, result.stderr)
 
 
 class PrePushHookTests(unittest.TestCase):
@@ -194,7 +138,7 @@ class PrePushHookTests(unittest.TestCase):
             env=clean_git_environment(),
             check=True,
         )
-        hook = repo / ".githooks" / "pre-push"
+        hook = repo / ".husky" / "pre-push"
         hook.parent.mkdir()
         shutil.copy2(PRE_PUSH, hook)
 
@@ -308,7 +252,7 @@ class PrePushHookTests(unittest.TestCase):
                 env=clean_git_environment(),
                 check=True,
             )
-            worktree_hook = worktree / ".githooks" / "pre-push"
+            worktree_hook = worktree / ".husky" / "pre-push"
             worktree_hook.parent.mkdir()
             shutil.copy2(PRE_PUSH, worktree_hook)
 
@@ -394,7 +338,7 @@ class PrePushHookTests(unittest.TestCase):
             parent = Path(raw)
             repo, hook, fake_bin = self.make_repo(parent)
             legacy = repo / ".git" / "hooks" / "pre-push"
-            legacy.symlink_to(Path("../../.githooks/pre-push"))
+            legacy.symlink_to(Path("../../.husky/pre-push"))
 
             result, pnpm_cwd_log, pnpm_args_log = self.run_hook(
                 repo,

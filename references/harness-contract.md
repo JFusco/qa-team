@@ -18,7 +18,7 @@ Keep one run in its own directory:
 ```text
 run/
 |-- plan.json
-|-- role-packets.json
+|-- agent-packets.json
 |-- capture-specs/
 |   `-- CASE_ID.json
 |-- captures/
@@ -26,9 +26,7 @@ run/
 |       |-- initial/capture-index.json
 |       `-- retest/retest-capture-index.json
 |-- handoffs/
-|   |-- functional.json
-|   |-- regression.json
-|   `-- ux-accessibility.json
+|   `-- AGENT_ID.json
 |-- triage.json
 |-- scan-plan.json            # auto only
 |-- tracker-scan.json          # auto only
@@ -51,7 +49,7 @@ run/
 
 The Lead owns every file except immutable specialist files under `handoffs/`, `fixes/`, and `retests/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or write to providers.
 
-Harness documents use `schema_version: "browser-qa/v5"`; capture specs and indexes use `browser-qa-capture/v1`. Prior run directories stay immutable and restart from v5 templates rather than being normalized silently. Stable finding and tracking-key inputs do not change. Before publishing from a restarted run, search by the same deterministic exact keys and reuse a proven open exact-key ticket only when its evidence and requested metadata already satisfy v5; never recreate it. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
+Harness documents use `schema_version: "browser-qa/v6"`; capture specs and indexes use `browser-qa-capture/v1`. Prior v5 and older run directories stay immutable. Restart unfinished work from fresh v6 templates instead of normalizing it silently. Stable finding and tracking-key inputs do not change. Before publishing from a restarted run, search by the same deterministic exact keys and reuse a proven open exact-key ticket only when its evidence and requested metadata already satisfy v6; never recreate it. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
 
 ## Authoring sequence
 
@@ -70,14 +68,14 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
 
 2. Apply the risk-triggered discovery policy before final coverage. For an undocumented, gated, branching, stateful, form-based, or multi-step flow, run the Workflow Discovery/Mapper in the browser first and encode its source-tagged workflow graph, evidence, unknowns, and cleanup in the plan. For a simple fully specified flow, record `not-required` and the reason.
 
-3. Fill the remaining target, ticket, scope, variant, workflow, and coverage values. Use one coverage row per observable scenario and variant combination, with an ordered checkpoint path through its workflow graph and exactly one owner. Validate the completed plan before specialist browser work:
+3. Fill the remaining target, ticket, scope, variant, workflow, coverage, and physical-agent assignment values. Use one coverage row per observable scenario and variant combination, with an ordered checkpoint path through its workflow graph and exactly one owner. Assign every case exactly once, validate all independence constraints, and validate the completed plan before specialist browser work:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" validate --kind plan --input "$QA_RUN_DIR/plan.json"
-   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" role-packets --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/role-packets.json"
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" agent-packets --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/agent-packets.json"
    ```
 
-4. Give each specialist its packet. The specialist uses the interactive browser for exploration and structured console/network evidence. For every case with a `capture_spec_id`, materialize the matching declarative spec and run the pinned Playwright adapter into a new immutable output directory. Validate the generated index against both the plan and the actual PNG/sidecar files before referencing it from a handoff:
+4. Spawn only the planned physical agents with the exact packet model/effort and `fork_turns: "none"`. Each minimal packet contains only its assigned workflow subgraph, referenced profiles and personas, safety boundaries, capture specifications, CMS boundary when applicable, applicable role guidance, and the exact Mini/low capability block when escalation was authorized. Packet bytes and invocation counts are deterministic context-cost proxies, not exact token totals. The specialist uses the interactive browser for exploration and structured console/network evidence. For every case with a `capture_spec_id`, materialize the matching declarative spec and run the pinned Playwright adapter into a new immutable output directory. Validate the generated index against both the plan and the actual PNG/sidecar files before referencing it from a handoff:
 
    ```bash
    node "$QA_SKILL_DIR/scripts/playwright_capture.mjs" doctor --json
@@ -187,7 +185,7 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
 
 ## Plan contract
 
-The plan contains an immutable `contract`, source-tagged `workflows`, and a `coverage` matrix.
+The plan contains an immutable `contract`, source-tagged `workflows`, a `coverage` matrix, explicit physical `agent_assignments`, and an optional top-level `model_capability_blocks` collection.
 
 - `contract.objective`: observable run purpose.
 - `completion_tier`: `focused`, `smoke`, `targeted-regression`, `adjacent-integration`, `broad-workflow-regression`, or `exhaustive`.
@@ -195,11 +193,17 @@ The plan contains an immutable `contract`, source-tagged `workflows`, and a `cov
 - `target`: base URL, explicit environment classification, build reference, full lowercase tested Git SHA, and allowed origins. The base URL origin must be present in `allowed_origins`.
 - `browser_profiles`: named browser, OS, and viewport contexts. Screenshot-enabled profiles additionally require pinned Chromium/version, exact OS platform/architecture, DPR, locale, timezone, and color scheme; screenshot-free exploratory runs may retain another browser profile.
 - `personas`: stable role IDs and sanitized test-account references. Screenshot-enabled personas additionally require an absolute authenticated Playwright storage-state path. Record the persona identity, never storage-state secrets.
-- `capture`: screenshot mode plus adapter, exact Playwright/Chromium versions, immutable initial/retest index paths, and declarative repro specs. Screenshot-enabled v5 plans require `screenshots: "required"`, `adapter: "playwright"`, Playwright `1.62.1`, Chromium `151.0.7922.34`, and at least one repro spec. A screenshot-free plan uses `screenshots: "not-required"`, no adapter/indexes/specs, and no screenshot evidence.
+- `capture`: screenshot mode plus adapter, exact Playwright/Chromium versions, immutable initial/retest index paths, and declarative repro specs. Screenshot-enabled v6 plans require `screenshots: "required"`, `adapter: "playwright"`, Playwright `1.62.1`, Chromium `151.0.7922.34`, and at least one repro spec. A screenshot-free plan uses `screenshots: "not-required"`, no adapter/indexes/specs, and no screenshot evidence.
 - `safety`: mutation policy, test-data namespace, forbidden actions, cleanup policy, and any explicit consequential-action authorization.
-- `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, or `blocked`), reasons, evidence, unknowns, and cleanup. Performed discovery also requires the mapper ID, timestamp, browser profile, and persona. Blocked discovery requires mapper/timestamp context and attempted-setup evidence; it keeps final completion incomplete.
+- `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, or `blocked`), reasons, evidence, unknowns, and cleanup. Performed discovery requires the mapper agent ID, exact model and reasoning effort, timestamp, browser profile, and persona. Blocked discovery requires the mapper agent ID, exact model and effort, timestamp, and attempted-setup evidence; profile and persona are included only when they were reached. A block keeps final completion incomplete.
 - `ticketing`: mode, one user-selected provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, required attachment policy, and requested labels/tags. The target is one object, never a list; its `provider` is either `github` or `azure`, and provider-incompatible fields are rejected. Screenshot-enabled runs require `attachment_policy: "required"`; automatic ticketing cannot use a screenshot-free capture contract. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
 - `remediation`: `off` by default. `auto` requires separate authorization, authorized automatic ticketing, one exact GitHub or Azure Repos source repository and full base SHA, `pr-per-root-cause`, `safe-eligible`, one initial attempt plus at most one retry, `link-and-leave-open`, resolved commit policy, deterministic PR template contract, and preview/local verification policy.
+- `cms_authoring`: required only when a case is owned by `cms-authoring`. It binds one allowlisted `cms_base_url`, exact `author_persona_id`, `allowed_content_refs`, `publish_boundary` (`draft-only` or `authorized-publish`), and `restore_required`. Authorized publication additionally requires an explicit consequential-action source, a non-production target, required cleanup, and restoration.
+- `model_capability_blocks`: prior Mini/low attempts that could not complete because of model capability. Each exact record contains unique `block_id` and blocked `agent_id`, `model: "gpt-5.4-mini"`, `reasoning_effort: "low"`, `roles`, `case_ids`, RFC 3339 `observed_at`, and a nonempty `reason`. A Mapper block has exactly `roles: ["mapper"]` and no case IDs. A specialist block has one or more known case IDs and roles exactly matching those cases' owners. Every block must authorize exactly one later escalation; orphaned or reused blocks are invalid.
+
+Each `agent_assignments` row contains `agent_id`, `model`, `reasoning_effort`, `roles`, `case_ids`, and optional `escalation_of`. Every case is assigned exactly once, assignment roles exactly match the owners of its cases, and any case in `independent_from_case_ids` must run on a different physical agent from every named case. A multi-role agent derives the logical `source_role` of each execution from the corresponding planned case.
+
+Use `gpt-5.4-mini` with `low` effort for routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent retest. A `gpt-5.6-terra`/`medium` browser assignment must name one existing capability block in `escalation_of`; its agent must differ from the blocked agent, and its roles and case IDs must match the block exactly. Terra Mapper discovery follows the same rule against a Mapper block, while routine Mini/low discovery and assignments must omit `escalation_of`. Fixer Terra/medium work is governed separately by remediation. If an exact model/effort is unavailable, stop and ask rather than substituting. Coalesce roles only when model/effort match, the complete `variants` object is identical for every assigned case, and no independence constraint applies; target and safety boundaries are already global to the plan.
 
 An `auto` plan is invalid without both an exact target for the provider selected by the user and an explicit authorization source. One plan cannot target both GitHub and Azure. Non-read-only production testing is invalid without an explicit safety authorization source.
 
@@ -214,6 +218,10 @@ Each coverage row requires:
 - required evidence dimensions;
 - exactly one valid `capture_spec_id` when screenshots are required, and no capture spec when screenshots are not required;
 - one or more ordered checkpoints. Each checkpoint has a unique checkpoint ID and workflow step ID; every non-entry checkpoint names the transition used to reach it. The harness verifies each edge, while distinct checkpoint IDs allow a retry or loop to revisit the same workflow step.
+- optional `independent_from_case_ids` naming cases that must not share a physical agent;
+- optional `cms_publication_required: true` for a CMS criterion whose pass depends on an actual authorized publish-and-restore cycle.
+
+Regression coverage is required for regression completion tiers, explicit regression scope, shared-risk coverage, and remediation retest. UX/accessibility owns screen-reader, WAVE, keyboard/focus, responsive, visual, and matching human criteria. CMS authoring owns human CMS-form, author constraint, and author-driven propagation cases; deterministic component/schema criteria remain product-repository unit or integration tests. A `draft-only` CMS execution may cancel or discard a current-run draft but cannot pass a publication-required case. Authorized publication requires original-value evidence, representative rendered-page evidence, restoration/republication evidence, and completed cleanup; otherwise the case remains blocked. See [CMS Authoring QA](cms-authoring.md).
 
 Repro specs contain a stable ID, an explicit assertion timeout, and interleaved actions and checkpoints. The first action is `goto`. Supported actions, locators, assertions, naming rules, masks, and the complete execution example are defined in [Playwright screenshot capture](playwright-capture.md). Arbitrary sleeps, unrestricted evaluation, full-page ticket screenshots, unsafe paths, duplicate checkpoint names, and screenshots not tied to a successful assertion are invalid.
 
@@ -221,7 +229,9 @@ The harness derives `not-run` only when no specialist execution exists. Speciali
 
 ## Handoff contract
 
-Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, evidence list, ordered `checkpoint_results`, and the applicable capture-index digests. The source role must own that coverage row, and the execution profile and persona must exactly match its planned variants. A different role performing an independent confirmation needs a separate coverage row owned by that role and a distinct attempt ID. A blocked execution requires a reason and takes precedence over a pass for the same row.
+Every handoff has a `source` object containing the exact planned `agent_id`, `model`, `reasoning_effort`, and all coalesced `roles`. Every execution requires a globally unique `attempt_id`, planned `case_id`, disposition, RFC 3339 observation time, browser profile, persona, evidence list, ordered `checkpoint_results`, and the applicable capture-index digests. The merge derives `source_role` from the planned case owner; handoff authors do not supply it. The derived role must be in the source roles, and the source, profile, and persona must exactly match the assignment and case. A different role performing an independent confirmation needs a separate coverage row, distinct attempt ID, and—when declared through `independent_from_case_ids`—a distinct physical agent. A blocked execution requires a reason and takes precedence over a pass for the same row.
+
+For a CMS publication-required execution, `cms_publication` binds the allowlisted content reference, truthful phase state, and distinct evidence IDs for original values, publication, representative rendered pages, restoration, and cleanup. A successful run reaches `restored` with `restored_and_republished: true`, and cleanup IDs resolve to completed handoff cleanup evidence. A blocked run that began mutation records its furthest phase; an unrestored published value leaves cleanup blocked or pending. Omit this record for non-publication CMS cases. A draft-only or unauthorized publication case must be blocked and must not fabricate publication evidence.
 
 Every handoff also records run-level cleanup with `status`, cleanup `evidence`, and an `artifacts` inventory. Every mutable application item gets a stable `artifact_id`, a `kind` (`application-draft`, `test-record`, `upload`, `cart`, `generated-document`, or `other`), `ownership` (`current-run`, `pre-existing`, `shared`, or `ambiguous`), `disposition` (`discarded`, `deleted`, `retained`, `not-touched`, or `blocked`), and `evidence_ids`. A discarded or deleted item requires direct cleanup evidence. A retained item requires both a reason and `retention_basis` of `user-request` or `documented-investigation`. Protected ownership cannot be discarded or deleted. A completed cleanup cannot leave current-run items blocked or untouched. `not-required` has no artifacts; `pending`, `blocked`, and `not-required` require notes. Current-run unsaved application drafts are discarded after evidence capture by default; sanitized ticket drafts under `QA_RUN_DIR` are retained report artifacts and do not belong in the application-artifact inventory.
 
@@ -298,7 +308,7 @@ Automatic filing requires all gates below:
 - `G021`: the failed workflow step still has an `unknown` expectation source.
 - `G022`: required provider-field validation did not prove the exact fields are writable HTML.
 - `G023`: a screenshot-enabled finding lacks qualifying assertion-backed Playwright evidence with a valid sidecar and matching local SHA-256.
-- `G024`: an existing exact-key ticket has not been proven to contain qualifying screenshot evidence that already satisfies v5.
+- `G024`: an existing exact-key ticket has not been proven to contain qualifying screenshot evidence that already satisfies v6.
 
 No match produces `create` until `max_new_tickets` is reached. One unambiguous open exact tracking-key match produces `reuse` only when the scan records the exact observed key and evidence location and proves both `screenshot_evidence_validation: passed` and the requested labels/tags are already satisfied. A title-only, closed, resolved, ambiguous, metadata-unverified, screenshot-evidence-unverified, provider-field-unverified, or unproven-key match produces `hold`; never reuse by title alone and never mutate an existing exact-key ticket to complete its evidence. `draft` produces complete provider-neutral Markdown previews without writing when a target has not been selected. That preview is not an exact future provider payload: after target selection, regenerate the manifest and show the exact GitHub or Azure payload before separately asking for filing authorization. Missing or nonterminal Lead triage keeps the run incomplete. `off` suppresses ticket output and stores no ticket-formatted body.
 
@@ -318,9 +328,9 @@ Only the Lead processes `create` or `reuse` entries. `record-ticket` is idempote
 
 `remediation-plan` is sealed to the exact plan, ledger, ticket manifest, ticket results, and source base. It admits only verified tickets, defaults to one cluster per finding, and permits shared clusters only through a Lead-recorded root-cause ID. Unsafe findings become decision cards rather than code tasks.
 
-Each `fix-handoff` proves the cluster/base/worktree, attempt number, root cause, changed paths, patch digest, test evidence, and commit-policy evidence. Repository commitlint and validator rules win; then hooks/contribution guidance; otherwise the Conventional Commits fallback requires a `fix` subject and `Refs:`, `QA-Run:`, and `Tests:` trailers. Fixers never perform Git or provider writes. Lead-owned `commit-results` binds the actual commit SHA and parent to the exact validated message and patch before a PR manifest can exist.
+Each `fix-handoff` proves the cluster/base/worktree, attempt number, root cause, changed paths, patch digest, test evidence, and commit-policy evidence. Repository commitlint and validator rules win; then hooks/contribution guidance; otherwise the Conventional Commits fallback requires a `fix` subject and `Refs:`, `QA-Run:`, and `Tests:` trailers. Fixers never perform Git or provider writes. Every Lead-owned `commit-results` record is keyed by cluster and attempt and binds its actual commit SHA and parent to the immutable fix-handoff digest, validated message, and patch. The first fixed attempt parents the cluster base; a later fixed attempt parents the latest earlier committed attempt, while a retry after an uncommitted failed fix still parents the cluster base.
 
-`pr-manifest` renders each fixed cluster through a digest-bound repository template or exact `qa-fix-pr/v1`. The built-in template contains Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist in that order. `pr-results` proves exact provider read-back, draft state, and the bound commit SHA/message/patch. `retest-handoff` must come from a regression agent different from the Fixer, cover every acceptance criterion and adjacent regression case, and bind its evidence to the exact PR artifacts. `resolution-results` is ready only when post-promotion provider read-back proves ready state, ticket links pass, and the retest passes; its ticket state is always open.
+`pr-manifest` renders each fixed attempt through a digest-bound repository template or exact `qa-fix-pr/v1`. The first fixed attempt uses `create-draft`; a later fixed attempt uses `update-draft` against the same verified provider PR identity. The built-in template contains Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist in that order. Each attempt-keyed `pr-results` record binds the immutable manifest-entry digest and proves exact provider read-back, draft state, and commit SHA/message/patch; only `created` satisfies `create-draft`, and only `updated` satisfies `update-draft`. `retest-handoff` must come from an independent `gpt-5.4-mini`/`low` regression assignment whose physical agent differs from the `gpt-5.6-terra`/`medium` Fixer, cover every acceptance criterion and adjacent regression case, and bind its attempt to the immutable PR entry and PR-result digests. Retest captures are re-read from disk and bind the verified PR head SHA plus the exact HTTPS preview origin or trusted loopback target. Retry is allowed only after the immediately prior fix failed without a commit or its same-attempt independent retest failed; attempts are contiguous and capped at one initial attempt plus one retry. A passing retest forbids later attempts. `resolution-results` is ready only when post-promotion provider read-back proves ready state, ticket links pass, and the latest retest passes; its ticket state is always open.
 
 Decision queues contain the evidence-backed blocker, recommended option first, and at most two alternatives. `batch_size` is three. Answers are persisted against the sealed queue and do not silently rewrite the original plan; resume by generating newly bound artifacts after the selected authority or fact is available.
 
@@ -347,7 +357,7 @@ General commands use:
 30  incomplete or blocked
 ```
 
-The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete.
+The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete. Its `orchestration` section lists planned and invoked agents, invoked roles, skipped roles with deterministic reasons, packet bytes, and invocation counts. Intentionally skipping functional, regression, UX/accessibility, or CMS alone creates no completion gap when the plan assigns that role no case; discovery, evidence, triage, ticketing, cleanup, and remediation gates continue to apply normally.
 It also reports planned checkpoint totals by disposition. Blocked discovery or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.
 
 The report's `cleanup` object includes total artifacts, disposition counts, and the full discovery-plus-specialist artifact inventory. The `tickets` object carries more than aggregate counts: it includes the selected mode and target, an overall handoff status, one disposition per finding, verified URLs when available, and a deterministic `next_action`. Drafted findings also carry a reviewed Markdown or HTML `ticket_preview`, including detailed description and impact, system context, reproduction, actual and expected behavior, evidence, and acceptance criteria. A resolved draft target yields status `drafts-ready`, a provider-specific preview with `exact_for_filing: true`, and an explicit reply phrase for authorization. An unresolved draft whose only remaining gate is its target yields status `target-required`, a preliminary provider-neutral preview with `exact_for_filing: false`, and `next_action.kind: "select-ticket-target"`; it asks only for GitHub `owner/repo` or Azure organization/project. Any other held draft yields `drafts-incomplete` and `next_action.kind: "resolve-draft-blockers"`; it cannot produce a filing-authorization prompt until its content, evidence, privacy, triage, and duplicate gates pass. After target selection, regenerate the exact provider-specific preview and request write authorization separately.

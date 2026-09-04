@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+
+qa_repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "error: pre-commit must run inside the qa-team Git working tree" >&2
+  exit 1
+}
+qa_git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || {
+  echo "error: unable to resolve the qa-team common Git directory" >&2
+  exit 1
+}
+
+qa_legacy_hook="$qa_git_common_dir/hooks/pre-commit"
+if [ -x "$qa_legacy_hook" ] && ! [ "$qa_legacy_hook" -ef "$0" ]; then
+  (
+    cd "$qa_repo_root" || exit 1
+    "$qa_legacy_hook" "$@"
+  ) || exit $?
+fi
+
+cd "$qa_repo_root" || exit 1
+if ! node scripts/wiki/pre-commit.cjs; then
+  echo "warning: wiki lifecycle failed; continuing" >&2
+fi
