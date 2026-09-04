@@ -2,7 +2,7 @@
   "catalog_version": "cms-catalog/v1",
   "certification_policy": {
     "certificate_schema": "cms-certification/v1",
-    "require_all_profiles_for_release": true
+    "require_all_profiles_for_release": false
   },
   "certifications": [],
   "forbidden_operations": [

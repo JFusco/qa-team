@@ -12,4 +12,4 @@ Draft-only work captures the original, mutates a draft, observes the criterion, 
 
 Every CMS handoff uses `cms_trace`. Phase events bind actor/persona, timestamp, revision, canonical value digest, and evidence IDs. Changed values must differ from originals; restored values must match originals. Scheduled publication, unpublishing, deletion, site-wide publishing, and full republishing are invalid.
 
-Connector reads are optional corroboration only. They never replace browser proof or permit mutation. Live release certification is created with `certify-cms` from a passing non-production publish/restore handoff and is registered into the single machine-readable catalog; credentials and tenant details never enter certificates.
+Connector reads are optional corroboration only. They never replace browser proof or permit mutation. Live release certification is created with `certify-cms` from a passing non-production publish/restore handoff and is registered into the single machine-readable catalog; credentials and tenant details never enter certificates. Hard release enforcement follows `certification_policy.require_all_profiles_for_release` and is currently deferred.

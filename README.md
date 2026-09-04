@@ -205,7 +205,7 @@ pnpm validate
 | `pnpm run check:setup` | Run focused installer syntax and behavior tests. |
 | `pnpm run capture:doctor` | Verify the exact pinned Playwright package and hermetic Chromium runtime. |
 | `pnpm run cms:catalog` | Validate the executable CMS catalog, profiles, provenance, and registered certificate integrity. |
-| `pnpm run cms:certifications` | Enforce the release-only gate requiring a live certificate for every CMS adapter. |
+| `pnpm run cms:certifications` | Run the release certification check. Hard-fails only when `require_all_profiles_for_release` is true in the CMS catalog; currently deferred until live adapter certificates exist. |
 | `pnpm test` / `pnpm run test:unit` | Run the Python unit suite. |
 | `pnpm run test:fast` | Run the fast unit-test lane. |
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |

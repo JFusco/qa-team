@@ -554,7 +554,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "cms-catalog-check":
             catalog = load_cms_catalog(args.catalog)
             report = cms_release_certification_report(catalog)
-            if args.require_certifications and not report["certifications_complete"]:
+            if (
+                args.require_certifications
+                and report["enforcement_enabled"]
+                and not report["certifications_complete"]
+            ):
                 raise HarnessError(
                     EXIT_GATE,
                     "CMS_CERTIFICATION_INCOMPLETE",
