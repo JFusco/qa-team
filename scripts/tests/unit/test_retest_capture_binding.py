@@ -19,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 import qa_harness_lib.cli as cli_module
-from scripts.tests.unit.test_qa_harness import capture_index_fixture, remediation_plan_fixture
+from scripts.tests.unit.harness_plan_fixtures import remediation_plan_fixture
+from scripts.tests.unit.harness_result_fixtures import capture_index_fixture
 
 
 PR_HEAD_SHA = "c" * 40

@@ -967,9 +967,10 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         browser_profile_ids=profile_ids,
         persona_ids=persona_ids,
         safety=safety,
-        discovery_status=discovery_status,
+        discovery=discovery,
         ticketing=ticketing,
         scope_ids=scope_ids,
+        workflow_ids=set(workflow_by_id),
         coverage=coverage,
         path=f"{path}.contract.intake",
     )

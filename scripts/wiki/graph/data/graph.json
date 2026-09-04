@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 30,
-    "edges": 79,
+    "nodes": 36,
+    "edges": 97,
     "byType": {
       "index": 3,
-      "journal": 12,
-      "plan": 14,
+      "journal": 15,
+      "plan": 17,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.913545,
-      "y": 0.406737,
+      "x": 0.939693,
+      "y": 0.34202,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.809017,
-      "y": 0.587785,
+      "x": 0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.669131,
-      "y": 0.743145,
+      "x": 0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.642788,
+      "y": 0.766044,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.309017,
-      "y": 0.951057,
+      "x": 0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -113,8 +113,20 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.104528,
-      "y": 0.994522,
+      "x": 0.34202,
+      "y": 0.939693,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
+      "label": "Adversarial review of Lead QA v8 and the Python module split",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 4326,
+      "degree": 4,
+      "x": 0.173648,
+      "y": 0.984808,
       "size": 8
     },
     {
@@ -132,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": -0.104528,
-      "y": 0.994522,
+      "x": 0,
+      "y": 1,
       "size": 8
     },
     {
@@ -144,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": -0.309017,
-      "y": 0.951057,
+      "x": -0.173648,
+      "y": 0.984808,
       "size": 8
     },
     {
@@ -156,8 +168,39 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
+      "x": -0.34202,
+      "y": 0.939693,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-lead-qa-adaptive-intake-v8.md",
+      "label": "Add Lead QA adaptive intake and the v8 deployment gate",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 18,
+          "url": "https://github.com/jfusco/qa-team/issues/18"
+        }
+      ],
+      "bytes": 3061,
+      "degree": 4,
       "x": -0.5,
       "y": 0.866025,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-python-module-readability-cleanup.md",
+      "label": "Keep Python modules bounded and role-oriented",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1799,
+      "degree": 4,
+      "x": -0.642788,
+      "y": 0.766044,
       "size": 8
     },
     {
@@ -168,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.669131,
-      "y": 0.743145,
+      "x": -0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -187,8 +230,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.809017,
-      "y": 0.587785,
+      "x": -0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -206,8 +249,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.913545,
-      "y": 0.406737,
+      "x": -0.939693,
+      "y": 0.34202,
       "size": 8
     },
     {
@@ -218,8 +261,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.978148,
-      "y": 0.207912,
+      "x": 0.984808,
+      "y": 0.173648,
       "size": 12
     },
     {
@@ -230,8 +273,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.978148,
-      "y": 0.207912,
+      "x": -0.984808,
+      "y": 0.173648,
       "size": 8
     },
     {
@@ -274,8 +317,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.978148,
-      "y": -0.207912,
+      "x": -0.984808,
+      "y": -0.173648,
       "size": 8
     },
     {
@@ -286,8 +329,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.913545,
-      "y": -0.406737,
+      "x": -0.939693,
+      "y": -0.34202,
       "size": 8
     },
     {
@@ -298,8 +341,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.809017,
-      "y": -0.587785,
+      "x": -0.866025,
+      "y": -0.5,
       "size": 8
     },
     {
@@ -310,8 +353,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.669131,
-      "y": -0.743145,
+      "x": -0.766044,
+      "y": -0.642788,
       "size": 8
     },
     {
@@ -329,8 +372,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.642788,
+      "y": -0.766044,
       "size": 8
     },
     {
@@ -348,8 +391,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.309017,
-      "y": -0.951057,
+      "x": -0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -360,8 +403,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.104528,
-      "y": -0.994522,
+      "x": -0.34202,
+      "y": -0.939693,
       "size": 8
     },
     {
@@ -372,8 +415,20 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": 0.104528,
-      "y": -0.994522,
+      "x": -0.173648,
+      "y": -0.984808,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
+      "label": "Adversarial Review and Hardening of Lead QA v8",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1539,
+      "degree": 4,
+      "x": 0,
+      "y": -1,
       "size": 8
     },
     {
@@ -384,8 +439,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": 0.309017,
-      "y": -0.951057,
+      "x": 0.173648,
+      "y": -0.984808,
       "size": 8
     },
     {
@@ -396,8 +451,32 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
+      "x": 0.34202,
+      "y": -0.939693,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
+      "label": "Lead QA Adaptive Intake and Deployment Gate",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 3200,
+      "degree": 4,
       "x": 0.5,
       "y": -0.866025,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
+      "label": "Python Module Readability Cleanup",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1616,
+      "degree": 4,
+      "x": 0.642788,
+      "y": -0.766044,
       "size": 8
     },
     {
@@ -408,8 +487,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.669131,
-      "y": -0.743145,
+      "x": 0.766044,
+      "y": -0.642788,
       "size": 8
     },
     {
@@ -420,8 +499,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.809017,
-      "y": -0.587785,
+      "x": 0.866025,
+      "y": -0.5,
       "size": 8
     },
     {
@@ -455,10 +534,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 5887,
-      "degree": 16,
-      "x": 0.913545,
-      "y": -0.406737,
+      "bytes": 7087,
+      "degree": 19,
+      "x": 0.939693,
+      "y": -0.34202,
       "size": 12
     },
     {
@@ -467,10 +546,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 26311,
-      "degree": 38,
-      "x": 0.978148,
-      "y": -0.207912,
+      "bytes": 29786,
+      "degree": 47,
+      "x": 0.984808,
+      "y": -0.173648,
       "size": 8
     }
   ],
@@ -509,6 +588,13 @@
       "target": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "1d954a4d3356a83b",
+      "source": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "21fe92941e1cc6c9",
@@ -567,6 +653,13 @@
       "relation": "plan"
     },
     {
+      "id": "32dc4b292cbf4f1c",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "355b085344694472",
       "source": "wiki/INDEX.md",
       "target": "wiki/MECHANICS.md",
@@ -616,8 +709,22 @@
       "relation": "plan"
     },
     {
+      "id": "4917b1722d7df7d2",
+      "source": "wiki/journal/2026-09-04-python-module-readability-cleanup.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "4cb8f16267241bcf",
       "source": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "5029dc059dc3ea15",
+      "source": "wiki/journal/2026-09-04-python-module-readability-cleanup.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -633,6 +740,13 @@
       "id": "5902bde2e615164b",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-enforce-single-provider-ticket-routing-9314cd3e9f.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "5c20840b8d4d53ec",
+      "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
+      "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
     },
@@ -689,6 +803,13 @@
       "id": "7111ae01a5e6e575",
       "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
       "target": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "7118917d47e168d1",
+      "source": "wiki/journal/2026-09-04-lead-qa-adaptive-intake-v8.md",
+      "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
     },
@@ -798,6 +919,13 @@
       "relation": "topic"
     },
     {
+      "id": "8abe61f347a8912f",
+      "source": "wiki/journal/2026-09-04-lead-qa-adaptive-intake-v8.md",
+      "target": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "8d590682d3e9ce5a",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -824,6 +952,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "94b74f479cf42e52",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "9aa3bceaaa277486",
@@ -861,6 +996,13 @@
       "relation": "topic"
     },
     {
+      "id": "ac5b265a99e1d307",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "ad2c6d8bfdafe366",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-mirror-ai-orchestration-s-unit-test-layout-586e462c88.md",
@@ -868,11 +1010,25 @@
       "relation": "link"
     },
     {
+      "id": "b54e061fc3447d47",
+      "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
+      "target": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "b55d64a5ca4fdd41",
       "source": "wiki/journal/2026-09-03-single-provider-ticket-routing.md",
       "target": "wiki/plans/2026-09-03-enforce-single-provider-ticket-routing-9314cd3e9f.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "b7483ed78206be61",
+      "source": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "ba9131ee27797ef2",
@@ -892,6 +1048,13 @@
       "id": "bbf9049f62b3fced",
       "source": "wiki/journal/2026-09-03-test-layout-and-ticket-handoff.md",
       "target": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "bd81f41f43341b67",
+      "source": "wiki/journal/2026-09-04-lead-qa-adaptive-intake-v8.md",
+      "target": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
       "type": "link",
       "relation": "link"
     },
@@ -938,6 +1101,20 @@
       "relation": "plan"
     },
     {
+      "id": "ceddc4447d97b52c",
+      "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "cf97fd34b0c8ea2e",
+      "source": "wiki/journal/2026-09-04-python-module-readability-cleanup.md",
+      "target": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "d1f7bc0d0655b35b",
       "source": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -952,6 +1129,13 @@
       "relation": "link"
     },
     {
+      "id": "d56d92cbd3e602a0",
+      "source": "wiki/journal/2026-09-04-lead-qa-adaptive-intake-v8.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "d780d0e0406e85b1",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
       "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
@@ -962,6 +1146,13 @@
       "id": "d959ad6ad562711e",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-04-deterministic-cms-aware-qa-subsystem-browser-qa-v7-09da3a5347.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "dab563f4a4298129",
+      "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
+      "target": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
       "type": "link",
       "relation": "link"
     },
@@ -1008,6 +1199,13 @@
       "relation": "link"
     },
     {
+      "id": "e6592d82c4fea23b",
+      "source": "wiki/journal/2026-09-04-python-module-readability-cleanup.md",
+      "target": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "e78eb38ff1cf3846",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
@@ -1020,6 +1218,13 @@
       "target": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "f11dcb95b5af652d",
+      "source": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "f58efb2cfbb027d9",

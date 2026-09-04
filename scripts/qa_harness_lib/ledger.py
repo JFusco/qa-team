@@ -6,7 +6,8 @@ from typing import Any, Callable, Iterable
 
 from .core import CHECKPOINT_STATUS_VALUES, CONFIDENCE_RANK, EXIT_MERGE_CONFLICT, EXIT_VALIDATION, FINAL_COVERAGE_VALUES, HarnessError, REPRODUCTION_RANK, SCHEMA_VERSION, SENSITIVITY_RANK, SEVERITY_RANK, STATUS_VALUES, canonical_json, canonical_text, derive_disposition, digest, document_digest, evidence_dimension, expect_bool, expect_digest, expect_enum, expect_id_list, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_string_list, fail, finding_key, has_secret, read_json, seal_artifact, summarize_checkpoints, unique_sorted, validate_cleanup, verify_artifact_seal
 from .capture import validate_finding_identity
-from .handoff import validate_handoff, validate_triage
+from .handoff import validate_handoff
+from .tracking import validate_triage
 
 __all__ = [
     "load_handoffs",
@@ -348,7 +349,12 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             "sources",
         },
     )
-    if ledger["schema_version"] != SCHEMA_VERSION or ledger["kind"] != "ledger":
+    if ledger["schema_version"] != SCHEMA_VERSION:
+        fail(
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"{path}.schema_version",
+        )
+    if ledger["kind"] != "ledger":
         fail("expected a sealed ledger artifact", path)
     if ledger["run_id"] != plan["run_id"]:
         fail("ledger run_id does not match plan", f"{path}.run_id")

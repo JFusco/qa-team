@@ -5,10 +5,54 @@ from typing import Any, Callable, Iterable
 
 from .core import ROLES, SCHEMA_VERSION, canonical_json, digest
 from .cms import project_cms_contract
+from .intake import blocking_intake_questions
 
 __all__ = [
+    "assignment_intake_projection",
     "build_agent_packets",
 ]
+
+
+def assignment_intake_projection(
+    plan: dict[str, Any], assignment: dict[str, Any]
+) -> dict[str, Any]:
+    """Return executable and blocked cases for one physical assignment."""
+
+    coverage_by_id = {case["case_id"]: case for case in plan["coverage"]}
+    blocking = blocking_intake_questions(plan["contract"]["intake"])
+    blocked: list[dict[str, Any]] = []
+    executable_case_ids: list[str] = []
+    for case_id in sorted(assignment["case_ids"]):
+        role = coverage_by_id[case_id]["owner"]
+        question_ids = sorted(
+            set(blocking["cases"].get(case_id, []))
+            | set(blocking["roles"].get(role, []))
+            | set(blocking["scopes"].get(coverage_by_id[case_id]["scope_id"], []))
+        )
+        if question_ids:
+            blocked.append(
+                {"case_id": case_id, "role": role, "question_ids": question_ids}
+            )
+        else:
+            executable_case_ids.append(case_id)
+    if blocked and "escalation_of" in assignment:
+        all_question_ids = sorted(
+            {question_id for item in blocked for question_id in item["question_ids"]}
+        )
+        blocked = [
+            {
+                "case_id": case_id,
+                "role": coverage_by_id[case_id]["owner"],
+                "question_ids": all_question_ids,
+            }
+            for case_id in sorted(assignment["case_ids"])
+        ]
+        executable_case_ids = []
+    return {
+        "case_ids": executable_case_ids,
+        "roles": sorted({coverage_by_id[case_id]["owner"] for case_id in executable_case_ids}),
+        "blocked_cases": blocked,
+    }
 
 def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
     """Project a validated plan into the smallest deterministic physical-agent contexts."""
@@ -25,9 +69,20 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
         block["block_id"]: block for block in plan.get("model_capability_blocks", [])
     }
     packets: list[dict[str, Any]] = []
+    blocked_assignments: list[dict[str, Any]] = []
 
     for assignment in sorted(plan["agent_assignments"], key=lambda item: item["agent_id"]):
-        cases = [coverage_by_id[case_id] for case_id in assignment["case_ids"]]
+        projection = assignment_intake_projection(plan, assignment)
+        if projection["blocked_cases"]:
+            blocked_assignments.append(
+                {
+                    "agent_id": assignment["agent_id"],
+                    "blocked_cases": projection["blocked_cases"],
+                }
+            )
+        if not projection["case_ids"]:
+            continue
+        cases = [coverage_by_id[case_id] for case_id in projection["case_ids"]]
         cases.sort(key=lambda item: item["case_id"])
         workflow_cases: dict[str, list[dict[str, Any]]] = {}
         for case in cases:
@@ -126,11 +181,11 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
             "agent_id": assignment["agent_id"],
             "model": assignment["model"],
             "reasoning_effort": assignment["reasoning_effort"],
-            "roles": sorted(assignment["roles"]),
+            "roles": projection["roles"],
             "role_guidance": {
-                role: ROLES[role] for role in sorted(assignment["roles"])
+                role: ROLES[role] for role in projection["roles"]
             },
-            "case_ids": sorted(assignment["case_ids"]),
+            "case_ids": projection["case_ids"],
             "fork_turns": "none",
             "contract": projected_contract,
             "workflows": projected_workflows,
@@ -156,8 +211,14 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
         "cost_proxy": {
             "metric": "serialized-context-bytes",
             "exact_token_count_available": False,
+            "planned_agent_count": len(plan["agent_assignments"]),
             "agent_invocations": len(packets),
+            "blocked_case_count": sum(
+                len(item["blocked_cases"]) for item in blocked_assignments
+            ),
             "total_context_bytes": sum(packet["context_bytes"] for packet in packets),
         },
         "packets": packets,
+        "blocked_assignments": blocked_assignments,
+        "blocked_work": plan["contract"]["intake"]["blocked_work"],
     }

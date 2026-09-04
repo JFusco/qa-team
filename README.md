@@ -7,7 +7,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 ## What it does
 
 - Exercises real user workflows in an interactive browser.
-- Maps undocumented, gated, branching, form-based, and multi-step workflows before assigning test coverage.
+- Runs a Lead-owned adaptive intake for complex work with material unknowns, then maps observable workflow gaps before assigning test coverage.
 - Covers success, alternate, negative, permission, state-transition, persistence, and cross-module cases.
 - Builds risk-based regression coverage around critical and adjacent paths.
 - Reviews responsive UX, keyboard and focus behavior, semantics, content clarity, and accessibility.
@@ -23,7 +23,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 
 | Role | Responsibility |
 | --- | --- |
-| Lead QA | Resolves scope and safety boundaries, assigns coverage, triages findings, controls deduplication and ticket publishing, and owns the final verdict. |
+| Lead QA | Owns adaptive intake, resolves scope and safety boundaries, assigns coverage, triages findings, controls deduplication and ticket publishing, and owns the final verdict. |
 | Workflow Discovery/Mapper | Runs first when risk-triggered, mapping source-tagged prerequisites, gates, branches, terminal states, and unknowns without filing defects. |
 | Functional and state explorer | Tests primary, alternate, negative, permission, transition, persistence, and cross-module behavior. |
 | Regression tester | Independently checks critical baselines, adjacent risk, shared components, and fix verification. |
@@ -134,7 +134,7 @@ with the QA buyer account. Do not place real orders. Cover Chrome desktop
 and keyboard accessibility, and use draft ticket mode.
 ```
 
-The Lead asks only for unresolved facts that affect safe execution, such as authentication, expected behavior, consequential actions, ticket mode, or the exact ticket destination. For an insufficiently documented complex workflow, it first runs a browser discovery mapper to learn the reachable path without treating observed behavior as an unstated requirement.
+The Lead asks only when a recognized complexity signal coexists with a material unknown affecting safety, expected behavior, coverage, or routing. It resolves requirements, repository facts, and safely observable browser facts first; then it asks related batches of at most three questions. Access and safety blockers are handled before discovery. An insufficiently documented complex workflow can then use the mapper to learn the reachable path, followed by at most one evidence-linked product-decision batch. Open answers gate only the affected mapper, role, case, or ticket operation, so independent QA continues.
 
 Every mutable application artifact created during discovery or specialist testing is inventoried with its stable ID, kind, ownership, disposition, and cleanup evidence. Temporary application drafts and test records owned by the current QA run are discarded during cleanup after evidence capture unless you explicitly ask to keep them or they have a documented investigation purpose. Pre-existing, shared, or ambiguously owned data is never deleted. Sanitized ticket drafts under the run directory are report artifacts, not application cleanup targets, and remain available so you can review or authorize them.
 
@@ -143,7 +143,7 @@ Every mutable application artifact created during discovery or specialist testin
 The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v7 plan
+adaptive intake -> mapper -> follow-up decisions -> browser-qa/v8 plan
      -> minimal agent packets -> asserted Playwright captures -> checkpointed specialist handoffs
      -> capture integrity validation -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
@@ -154,7 +154,7 @@ safe discovery boundary -> source-tagged workflow map -> browser-qa/v7 plan
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v7`; v6 and older run directories remain immutable, and unfinished work restarts from fresh v7 templates. CMS finding identity includes its resolved adapter, and scan plans search both its current key and legacy v6 key; legacy matches are held for Lead review. Reuse a proven open current-key ticket only when its existing screenshot evidence and requested metadata already satisfy v7. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
+The current harness accepts only `browser-qa/v8`; v7 and older run directories remain immutable, and unfinished work restarts from fresh v8 templates. CMS finding identity includes its resolved adapter, and scan plans search both its current key and legacy v6 key; legacy matches are held for Lead review. Reuse a proven open current-key ticket only when its existing screenshot evidence and requested metadata already satisfy v8. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
 
 Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.4-mini` with `low` effort. A `gpt-5.6-terra`/`medium` browser assignment is valid only when its `escalation_of` resolves to one prior top-level Mini/low model-capability block with the same roles and case IDs and a different agent; Mapper escalation uses the same rule with role `mapper` and no case IDs. Each block authorizes exactly one escalation. Fixer work uses Terra/medium under its separate remediation contract. The harness never silently substitutes an unavailable model/effort. Agent packets use `fork_turns: "none"` and contain only assigned workflow data, referenced profiles/personas, safety boundaries, capture specifications, and applicable role guidance. CMS packets additionally contain only the resolved adapter, tenant preflight, allowed records and actors, exact target, read-only operations, forbidden operations, and generated phase machine—never provenance, certification records, other vendors, or reference paths.
 
@@ -166,14 +166,26 @@ export QA_RUN_DIR=/absolute/path/to/qa-run
 
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" --help
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
+  template --kind intake --run-id checkout-smoke-001 \
+  --out "$QA_RUN_DIR/intake.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
+  validate --kind intake --input "$QA_RUN_DIR/intake.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   template --kind plan --run-id checkout-smoke-001 \
   --out "$QA_RUN_DIR/plan.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
+  bind-intake --intake "$QA_RUN_DIR/intake.json" \
+  --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/plan.json"
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   validate --kind plan --input "$QA_RUN_DIR/plan.json"
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   agent-packets --plan "$QA_RUN_DIR/plan.json" \
   --out "$QA_RUN_DIR/agent-packets.json"
 ```
+
+When intake assesses the mapper as required, generate its minimal pre-plan packet with `mapper-packet --intake "$QA_RUN_DIR/intake.json" --out "$QA_RUN_DIR/mapper-packet.json"`. The command rejects only unanswered mapper-blocking questions; resolved Lead inputs and their provenance are included, while unrelated open ticket or specialist decisions remain visible with their affected targets without blocking discovery.
+
+Revision 2 and later intake operations also require `--previous-intake` pointing to the exact sealed predecessor. This prevents a fabricated digest, rewritten question, or changed prior answer from silently replacing the Lead's recorded decision history.
 
 QA/TA staff certify an adapter from an authenticated non-production publish/restore run. The command emits one sanitized certificate and, with `--register`, stores only that sealed certificate in the catalog:
 

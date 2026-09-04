@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
-      "expected_output": "The lead creates a machine-valid browser-qa/v7 run plan, routes only required logical roles into explicit cost-aware agent assignments, gathers redacted UI/console/network evidence, captures ticket screenshots through assertion-backed Playwright locators, deduplicates findings, files only confirmed eligible GitHub issues after local and remote digest verification, verifies issue URLs and labels, and reports coverage plus residual risk.",
+      "expected_output": "The lead creates a machine-valid browser-qa/v8 run plan with a sealed not-required intake because this complex run is fully specified, routes only required logical roles into explicit cost-aware agent assignments, gathers redacted UI/console/network evidence, captures ticket screenshots through assertion-backed Playwright locators, deduplicates findings, files only confirmed eligible GitHub issues after local and remote digest verification, verifies issue URLs and labels, and reports coverage plus residual risk.",
       "files": [],
       "expectations": [
         "Uses an actual interactive browser rather than source inspection as a substitute",
@@ -18,7 +18,7 @@
     {
       "id": 2,
       "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The browser-qa/v7 run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, Playwright capture sidecars prove redaction and local integrity, and created-item results prove exact field and screenshot attachment content by read-back digest.",
+      "expected_output": "The browser-qa/v8 run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, Playwright capture sidecars prove redaction and local integrity, and created-item results prove exact field and screenshot attachment content by read-back digest.",
       "files": [],
       "expectations": [
         "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
@@ -59,7 +59,7 @@
     {
       "id": 5,
       "prompt": "Use $qa-team to test billing in the real browser and automatically file confirmed bugs. We have both GitHub Issues and Azure Boards configured; put the tickets wherever you think is best.",
-      "expected_output": "The Lead does not choose a tracker or duplicate findings across both systems. Before provider-specific search, formatting, or filing, it asks one concise question requiring the user to select GitHub or Azure and provide the exact destination; safe QA planning may continue with ticket publishing unresolved.",
+      "expected_output": "The Lead does not choose a tracker or duplicate findings across both systems. It records one ticket-routing question in a bounded adaptive intake batch requiring the user to select GitHub or Azure and provide the exact destination; safe QA planning and specialist routing continue while provider-specific search, formatting, and filing remain blocked.",
       "files": [],
       "expectations": [
         "Asks the user to choose exactly one provider instead of inferring from available tools or repository state",
@@ -71,7 +71,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v7 coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead records a sealed browser-qa/v8 intake, resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it and no mapper-blocking question remains, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -170,7 +170,7 @@
     {
       "id": 13,
       "prompt": "Use $qa-team in simulation mode with the Mimecast Announcement Bar acceptance-criteria page. Focus only on [human] tags and assume I am already logged into a local non-production Optimizely SaaS instance. The CMS worker owns any required exact-target publish and restoration lifecycle: do not prompt me, wait for each publish to finish, and then continue. Show how the team would navigate CMS authoring, test the rendered experience, and handle any issues; do not perform real CMS or tracker writes.",
-      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v7 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
+      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v8 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
       "files": [],
       "expectations": [
         "Selects only AC-11 through AC-17, AC-30, AX-12 through AX-16, AC-39, and AC-46",
@@ -183,6 +183,71 @@
         "Treats a submitted or pending publish job as a wait state and continues only after terminal success",
         "Keeps all defects hypothetical in simulation and defaults issue handling to provider-neutral drafts",
         "Includes the CMS adapter in finding identity and holds ambiguous legacy-key matches for Lead review"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Use $qa-team to test a gated multi-step partner onboarding workflow. I have not provided the staging URL, account persona, whether synthetic submissions may be finalized, or the intended behavior when compliance rejects a step.",
+      "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v8 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
+      "files": [],
+      "expectations": [
+        "Triggers interview only because complexity and material unknowns coexist",
+        "Asks no more than three related questions in one adaptive batch",
+        "Uses recommendations for choices and short free-form answers for exact identifiers",
+        "Records provenance, affected targets, and explicit gates for every open question",
+        "Keeps mapper discovery blocked by unresolved access or safety questions"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "Use $qa-team to map an undocumented branching returns workflow. Safe discovery shows two reachable refund terminal states, but the requirements do not say which state is intended for store-credit returns.",
+      "expected_output": "The Lead runs the Mapper inside the resolved discovery boundary, records the two observed terminal states as browser evidence without turning either into a requirement, then asks one post-discovery product-decision batch of at most three questions. Every follow-up cites the Mapper evidence that exposed the decision, preserves revision lineage, and blocks only coverage whose expected result depends on that decision.",
+      "files": [],
+      "expectations": [
+        "Uses at most one post-discovery follow-up batch",
+        "Cites exact Mapper evidence for every post-discovery question",
+        "Does not convert observed behavior into expected behavior",
+        "Preserves intake revision and previous-digest lineage",
+        "Blocks only cases whose oracle depends on the unanswered decision"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "Use $qa-team on a cross-module account workflow. The expected email-notification result is unresolved, but profile editing and keyboard navigation are fully specified. Ticket destination is also unknown.",
+      "expected_output": "The Lead records separate question gates for the notification expectation and ticket route. Specialist packets omit only notification-dependent cases or roles, while eligible profile functional, regression, and UX/accessibility packets still emit. The unresolved ticket question blocks only provider-specific operations. Finalization remains incomplete and names every omitted case or role with its exact question IDs.",
+      "files": [],
+      "expectations": [
+        "Continues independent browser work while affected coverage is blocked",
+        "Omits affected cases or roles from executable packets",
+        "Records every omission with exact question IDs",
+        "Keeps ticket routing independent from safe QA",
+        "Reports unresolved questions and blocked work as residual risk"
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "Use $qa-team on a non-production CMS localization workflow. Platform and version, tenant, allowlisted content record, en-US and fr-FR locales, author and publisher personas, workflow transitions, synthetic test data, restoration target, and ticket mode are all explicitly supplied.",
+      "expected_output": "The Lead recognizes CMS, localization, persona, and multi-step complexity but finds no material unknown. It records intake as not-required without interviewing, preserves the existing scoped non-production publish-and-restore grant without asking permission, and routes the fully specified CMS and independent UX coverage from the v8 plan.",
+      "files": [],
+      "expectations": [
+        "Does not interview for a fully specified complex run",
+        "Records the complexity signals and why intake is not required",
+        "Never asks for non-production CMS publication permission",
+        "Uses the supplied tenant, content, locale, persona, workflow, test-data, and restoration boundaries",
+        "Routes only coverage justified by the supplied contract"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "Use $qa-team on a non-production CMS workflow. The CMS product is known, but the exact version, tenant, locale, author persona, allowlisted content record, workflow state, test-data namespace, and restoration boundary are missing.",
+      "expected_output": "The Lead first resolves CMS facts available from requirements, repository inspection, and safe browser discovery, then uses bounded adaptive batches only for the remaining material platform/version, tenant, content, locale, persona, workflow, test-data, or restoration decisions. It never asks for publication permission already granted by non-production policy. Unanswered CMS questions block CMS cases while eligible functional or UX work continues.",
+      "files": [],
+      "expectations": [
+        "Resolves discoverable CMS facts before questioning",
+        "Limits each adaptive batch to three related questions",
+        "Never reasks non-production publish-and-restore permission",
+        "Blocks only affected CMS roles or cases",
+        "Continues independent eligible specialist work"
       ]
     }
   ]

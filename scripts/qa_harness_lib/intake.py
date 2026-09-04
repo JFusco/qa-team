@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -12,6 +13,7 @@ from .core import (
     SCHEMA_VERSION,
     SPECIALIST_ROLE_VALUES,
     canonical_json,
+    canonical_text,
     digest,
     expect_bool,
     expect_digest,
@@ -26,10 +28,12 @@ from .core import (
     expect_string_list,
     expect_url,
     fail,
+    has_secret,
     seal_artifact,
     validate_top,
     verify_artifact_seal,
 )
+from .intake_lineage import validate_intake_lineage
 
 __all__ = [
     "bind_intake",
@@ -84,6 +88,26 @@ INTAKE_IMPACT_VALUES = {
 }
 ROLE_ASSESSMENT_VALUES = {"required", "candidate", "not-needed", "blocked"}
 INTAKE_ROLES = {"mapper", *SPECIALIST_ROLE_VALUES}
+INTAKE_TARGET_KEYS = {
+    "scope_ids",
+    "workflow_ids",
+    "expectation_ids",
+    "safety_fields",
+    "variant_ids",
+    "cms_fields",
+    "ticket_fields",
+    "role_ids",
+    "case_ids",
+}
+
+_CMS_PUBLISH_AUTHORIZATION_REQUESTS = (
+    re.compile(r"\b(?:may|can|should)\s+(?:i|we|the\s+(?:lead|mapper|agent|worker|cms\s+worker)|(?:this|our)\s+(?:agent|worker))\b.{0,80}\b(?:publish|publication)\b"),
+    re.compile(r"\bdo\s+(?:i|we)\s+have\s+(?:permission|approval|authorization)\b.{0,80}\b(?:publish|publication)\b"),
+    re.compile(r"\b(?:do|would|could|will)\s+you\b.{0,80}\b(?:approve|authorize|allow|grant)\b.{0,80}\b(?:publish|publication)\b"),
+    re.compile(r"\b(?:is|are)\b.{0,40}\b(?:publish|publication)\b.{0,40}\b(?:approved|authorized|allowed|permitted)\b"),
+    re.compile(r"\bis\s+it\s+(?:ok|okay|allowed|permitted)\s+to\s+publish\b"),
+    re.compile(r"\bcan\s+publication\s+(?:proceed|start|continue)\b"),
+)
 
 
 def _source(value: Any, path: str) -> dict[str, str]:
@@ -98,6 +122,11 @@ def _source(value: Any, path: str) -> dict[str, str]:
 def _origin(url: str) -> str:
     parsed = urlsplit(url)
     return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+
+def _requests_cms_publish_authorization(prompt: str) -> bool:
+    normalized = canonical_text(prompt).casefold()
+    return any(pattern.search(normalized) for pattern in _CMS_PUBLISH_AUTHORIZATION_REQUESTS)
 
 
 def build_intake_template(
@@ -194,7 +223,7 @@ def build_intake_template(
     )
 
 
-def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
+def _validate_intake_snapshot(value: Any, path: str = "$") -> dict[str, Any]:
     intake = validate_top(
         value,
         "intake",
@@ -341,6 +370,7 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
     questions = expect_list(intake["questions"], f"{path}.questions")
     question_by_id: dict[str, dict[str, Any]] = {}
     open_question_ids: set[str] = set()
+    normalized_prompts: set[str] = set()
     for index, raw_question in enumerate(questions):
         question_path = f"{path}.questions[{index}]"
         question = expect_object(raw_question, question_path)
@@ -356,6 +386,7 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
                 "response_kind",
                 "status",
                 "impacts",
+                "targets",
                 "gates",
             },
             optional={"options", "recommended_option_id", "answer", "answer_source"},
@@ -365,8 +396,22 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
             fail("duplicate question_id", f"{question_path}.question_id")
         question_by_id[question_id] = question
         stage = expect_enum(question["stage"], f"{question_path}.stage", QUESTION_STAGE_VALUES)
-        expect_enum(question["topic"], f"{question_path}.topic", QUESTION_TOPIC_VALUES)
-        expect_string(question["prompt"], f"{question_path}.prompt")
+        topic = expect_enum(question["topic"], f"{question_path}.topic", QUESTION_TOPIC_VALUES)
+        prompt = expect_string(question["prompt"], f"{question_path}.prompt")
+        normalized_prompt = canonical_text(prompt).casefold()
+        if normalized_prompt in normalized_prompts:
+            fail("intake questions must not repeat a prompt", f"{question_path}.prompt")
+        normalized_prompts.add(normalized_prompt)
+        if (
+            "cms" in signals
+            and target["environment_class"] != "production"
+            and topic == "cms-boundary"
+            and _requests_cms_publish_authorization(prompt)
+        ):
+            fail(
+                "non-production CMS intake must not request publication permission already granted by policy",
+                f"{question_path}.prompt",
+            )
         question_source = _source(question["source"], f"{question_path}.source")
         if stage == "post-discovery" and question_source["kind"] != "browser-observation":
             fail(
@@ -376,11 +421,11 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
         response_kind = expect_enum(
             question["response_kind"], f"{question_path}.response_kind", RESPONSE_KIND_VALUES
         )
+        option_ids: set[str] = set()
         if response_kind == "choice":
             options = expect_list(question.get("options"), f"{question_path}.options", nonempty=True)
             if len(options) not in {2, 3}:
                 fail("choice questions require two or three options", f"{question_path}.options")
-            option_ids: set[str] = set()
             for option_index, raw_option in enumerate(options):
                 option_path = f"{question_path}.options[{option_index}]"
                 option = expect_object(raw_option, option_path)
@@ -413,11 +458,32 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
             if "answer" in question or "answer_source" in question:
                 fail("open questions must not contain an answer", question_path)
         else:
-            expect_string(question.get("answer"), f"{question_path}.answer")
+            answer = expect_string(question.get("answer"), f"{question_path}.answer")
             _source(question.get("answer_source"), f"{question_path}.answer_source")
+            if response_kind == "choice" and answer not in option_ids:
+                fail(
+                    "choice answers must reference one listed option_id",
+                    f"{question_path}.answer",
+                    details={"allowed": sorted(option_ids), "received": answer},
+                )
         impacts = expect_string_list(question["impacts"], f"{question_path}.impacts", nonempty=True)
         for impact_index, impact in enumerate(impacts):
             expect_enum(impact, f"{question_path}.impacts[{impact_index}]", INTAKE_IMPACT_VALUES)
+        targets = expect_object(question["targets"], f"{question_path}.targets")
+        expect_keys(targets, f"{question_path}.targets", required=INTAKE_TARGET_KEYS)
+        for target_key in sorted(INTAKE_TARGET_KEYS):
+            target_ids = expect_id_list(
+                targets[target_key], f"{question_path}.targets.{target_key}"
+            )
+            if target_key == "role_ids":
+                for target_index, role in enumerate(target_ids):
+                    expect_enum(
+                        role,
+                        f"{question_path}.targets.role_ids[{target_index}]",
+                        INTAKE_ROLES,
+                    )
+        if not any(targets[target_key] for target_key in INTAKE_TARGET_KEYS):
+            fail("a material question must identify at least one affected target", f"{question_path}.targets")
         gates = expect_object(question["gates"], f"{question_path}.gates")
         expect_keys(gates, f"{question_path}.gates", required={"mapper", "roles", "case_ids", "ticketing"})
         expect_bool(gates["mapper"], f"{question_path}.gates.mapper")
@@ -426,18 +492,32 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
             expect_enum(role, f"{question_path}.gates.roles[{role_index}]", SPECIALIST_ROLE_VALUES)
         expect_id_list(gates["case_ids"], f"{question_path}.gates.case_ids")
         expect_bool(gates["ticketing"], f"{question_path}.gates.ticketing")
+        if gates["mapper"] and "mapper" not in targets["role_ids"]:
+            fail("a mapper gate must target the mapper role", f"{question_path}.targets.role_ids")
+        if not set(gates["roles"]).issubset(set(targets["role_ids"])):
+            fail("gated roles must be listed as affected role targets", f"{question_path}.targets.role_ids")
+        if not set(gates["case_ids"]).issubset(set(targets["case_ids"])):
+            fail("gated cases must be listed as affected case targets", f"{question_path}.targets.case_ids")
+        if gates["ticketing"] and not targets["ticket_fields"]:
+            fail("a ticketing gate must identify affected ticket fields", f"{question_path}.targets.ticket_fields")
 
     batches = expect_list(intake["batches"], f"{path}.batches")
     batched_question_ids: set[str] = set()
+    batch_ids: set[str] = set()
     seen_post_discovery = False
+    post_discovery_batch_count = 0
     for index, raw_batch in enumerate(batches):
         batch_path = f"{path}.batches[{index}]"
         batch = expect_object(raw_batch, batch_path)
         expect_keys(batch, batch_path, required={"batch_id", "stage", "question_ids"})
-        expect_stable_id(batch["batch_id"], f"{batch_path}.batch_id")
+        batch_id = expect_stable_id(batch["batch_id"], f"{batch_path}.batch_id")
+        if batch_id in batch_ids:
+            fail("duplicate batch_id", f"{batch_path}.batch_id")
+        batch_ids.add(batch_id)
         stage = expect_enum(batch["stage"], f"{batch_path}.stage", QUESTION_STAGE_VALUES)
         if stage == "post-discovery":
             seen_post_discovery = True
+            post_discovery_batch_count += 1
         elif seen_post_discovery:
             fail("pre-discovery batches must precede post-discovery batches", f"{batch_path}.stage")
         question_ids = expect_id_list(batch["question_ids"], f"{batch_path}.question_ids", nonempty=True)
@@ -451,6 +531,8 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
             if question_by_id[question_id]["stage"] != stage:
                 fail("batch and question stages must match", f"{batch_path}.question_ids")
             batched_question_ids.add(question_id)
+    if post_discovery_batch_count > 1:
+        fail("adaptive intake permits only one post-discovery follow-up batch", f"{path}.batches")
     if batched_question_ids != set(question_by_id):
         fail(
             "every intake question must appear in exactly one batch",
@@ -519,6 +601,12 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
                 f"{block_path}.question_ids",
                 details=unknown_questions,
             )
+        if set(question_ids) - open_question_ids:
+            fail(
+                "blocked work may reference only open questions",
+                f"{block_path}.question_ids",
+                details=sorted(set(question_ids) - open_question_ids),
+            )
         blocked_question_ids.update(question_ids)
         scope_ids = expect_id_list(block["scope_ids"], f"{block_path}.scope_ids")
         role_ids = expect_string_list(block["role_ids"], f"{block_path}.role_ids")
@@ -572,6 +660,57 @@ def validate_intake(value: Any, path: str = "$") -> dict[str, Any]:
                     f"{path}.role_assessments",
                     details={"role": role, "question_id": question_id},
                 )
+    expected_role_questions: dict[str, set[str]] = {role: set() for role in INTAKE_ROLES}
+    for question_id in open_question_ids:
+        gates = question_by_id[question_id]["gates"]
+        if gates["mapper"]:
+            expected_role_questions["mapper"].add(question_id)
+        for role in gates["roles"]:
+            expected_role_questions[role].add(question_id)
+    for block in blocked_work:
+        for role in block["role_ids"]:
+            expected_role_questions[role].update(block["question_ids"])
+    for role, assessment in assessment_by_role.items():
+        if set(assessment["question_ids"]) != expected_role_questions[role]:
+            fail(
+                "role assessment question lineage must match its open gates",
+                f"{path}.role_assessments",
+                details={"role": role, "expected": sorted(expected_role_questions[role])},
+            )
+        if expected_role_questions[role] and assessment["status"] not in {"candidate", "blocked"}:
+            fail(
+                "a role with open question lineage must be candidate or blocked",
+                f"{path}.role_assessments",
+                details={"role": role},
+            )
+    if has_secret(intake):
+        fail(
+            "intake contains a secret-like value; retain only sanitized references and provenance",
+            path,
+        )
+    return intake
+
+
+def validate_intake(
+    value: Any,
+    path: str = "$",
+    *,
+    previous_intake: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Validate one intake and, after revision 1, its exact predecessor edge."""
+
+    intake = _validate_intake_snapshot(value, path)
+    if intake["revision"] == 1:
+        if previous_intake is not None:
+            fail("revision 1 must not supply a previous intake artifact", f"{path}.revision")
+        return intake
+    if previous_intake is None:
+        fail(
+            "later intake revisions require the exact previous intake artifact",
+            f"{path}.previous_intake_digest",
+        )
+    previous = _validate_intake_snapshot(previous_intake, "previous-intake:$")
+    validate_intake_lineage(intake, previous, path)
     return intake
 
 
@@ -581,6 +720,7 @@ def blocking_intake_questions(intake: dict[str, Any]) -> dict[str, Any]:
     open_questions = [question for question in intake["questions"] if question["status"] == "open"]
     role_questions: dict[str, set[str]] = {}
     case_questions: dict[str, set[str]] = {}
+    scope_questions: dict[str, set[str]] = {}
     mapper_questions: set[str] = set()
     ticket_questions: set[str] = set()
     for question in open_questions:
@@ -594,18 +734,34 @@ def blocking_intake_questions(intake: dict[str, Any]) -> dict[str, Any]:
             role_questions.setdefault(role, set()).add(question_id)
         for case_id in gates["case_ids"]:
             case_questions.setdefault(case_id, set()).add(question_id)
+    for block in intake["blocked_work"]:
+        question_ids = set(block["question_ids"]) & {
+            question["question_id"] for question in open_questions
+        }
+        for role in block["role_ids"]:
+            role_questions.setdefault(role, set()).update(question_ids)
+        for case_id in block["case_ids"]:
+            case_questions.setdefault(case_id, set()).update(question_ids)
+        if not block["role_ids"] and not block["case_ids"]:
+            for scope_id in block["scope_ids"]:
+                scope_questions.setdefault(scope_id, set()).update(question_ids)
     return {
         "mapper": sorted(mapper_questions),
         "ticketing": sorted(ticket_questions),
         "roles": {role: sorted(values) for role, values in sorted(role_questions.items())},
         "cases": {case_id: sorted(values) for case_id, values in sorted(case_questions.items())},
+        "scopes": {scope_id: sorted(values) for scope_id, values in sorted(scope_questions.items())},
     }
 
 
-def build_mapper_packet(intake: dict[str, Any]) -> dict[str, Any]:
+def build_mapper_packet(
+    intake: dict[str, Any],
+    *,
+    previous_intake: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Build a minimal mapper packet only after its intake gates are resolved."""
 
-    validate_intake(intake, "intake:$")
+    validate_intake(intake, "intake:$", previous_intake=previous_intake)
     assessments = {item["role"]: item for item in intake["role_assessments"]}
     mapper_status = assessments["mapper"]["status"]
     mapper_questions = blocking_intake_questions(intake)["mapper"]
@@ -626,6 +782,7 @@ def build_mapper_packet(intake: dict[str, Any]) -> dict[str, Any]:
         "kind": "mapper-packet",
         "run_id": intake["run_id"],
         "intake_digest": intake["content_digest"],
+        "intake_revision": intake["revision"],
         "agent_id": "workflow-mapper",
         "model": ROUTINE_MODEL,
         "reasoning_effort": ROUTINE_REASONING_EFFORT,
@@ -637,11 +794,31 @@ def build_mapper_packet(intake: dict[str, Any]) -> dict[str, Any]:
             "Return source-tagged discovery evidence to the Lead and stop before specialist coverage.",
         ],
         "discovery_boundary": copy.deepcopy(intake["discovery_boundary"]),
+        "resolved_inputs": [
+            {
+                "question_id": question["question_id"],
+                "stage": question["stage"],
+                "topic": question["topic"],
+                "prompt": question["prompt"],
+                "status": question["status"],
+                "answer": question["answer"],
+                "answer_source": question["answer_source"],
+                "impacts": question["impacts"],
+                "targets": question["targets"],
+            }
+            for question in intake["questions"]
+            if question["status"] != "open"
+        ],
         "known_open_questions": [
             {
                 "question_id": question["question_id"],
+                "stage": question["stage"],
+                "topic": question["topic"],
                 "prompt": question["prompt"],
+                "source": question["source"],
                 "impacts": question["impacts"],
+                "targets": question["targets"],
+                "gates": question["gates"],
             }
             for question in intake["questions"]
             if question["status"] == "open"
@@ -652,11 +829,23 @@ def build_mapper_packet(intake: dict[str, Any]) -> dict[str, Any]:
     return seal_artifact(packet)
 
 
-def bind_intake(plan: dict[str, Any], intake: dict[str, Any]) -> dict[str, Any]:
+def bind_intake(
+    plan: dict[str, Any],
+    intake: dict[str, Any],
+    *,
+    previous_intake: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Bind a validated sealed intake snapshot into an author-edited plan."""
 
-    validate_intake(intake, "intake:$")
+    validate_intake(intake, "intake:$", previous_intake=previous_intake)
     plan_object = expect_object(plan, "plan:$")
+    if plan_object.get("schema_version") != SCHEMA_VERSION:
+        fail(
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            "plan:$.schema_version",
+        )
+    if plan_object.get("kind") != "plan":
+        fail(f"expected an unsealed {SCHEMA_VERSION} plan", "plan:$")
     if plan_object.get("run_id") != intake["run_id"]:
         fail(
             "plan and intake run_id values must match",
@@ -679,15 +868,16 @@ def validate_plan_intake(
     browser_profile_ids: set[str],
     persona_ids: set[str],
     safety: dict[str, Any],
-    discovery_status: str,
+    discovery: dict[str, Any],
     ticketing: dict[str, Any],
     scope_ids: set[str],
+    workflow_ids: set[str],
     coverage: list[dict[str, Any]],
     path: str,
 ) -> dict[str, Any]:
     """Cross-check an embedded intake against its final plan."""
 
-    intake = validate_intake(intake_value, path)
+    intake = _validate_intake_snapshot(intake_value, path)
     if intake["run_id"] != run_id:
         fail("embedded intake run_id must match the plan", f"{path}.run_id")
     boundary = intake["discovery_boundary"]
@@ -714,13 +904,35 @@ def validate_plan_intake(
     case_ids = set(case_by_id)
     assessments = {item["role"]: item for item in intake["role_assessments"]}
     blocking = blocking_intake_questions(intake)
+    discovery_status = discovery["status"]
+    discovery_evidence_ids = {
+        evidence["evidence_id"] for evidence in discovery.get("evidence", [])
+    }
     for question in intake["questions"]:
+        targets = question["targets"]
+        unknown_scopes = sorted(set(targets["scope_ids"]) - scope_ids)
+        unknown_workflows = sorted(set(targets["workflow_ids"]) - workflow_ids)
         unknown_cases = sorted(set(question["gates"]["case_ids"]) - case_ids)
-        if unknown_cases:
+        unknown_target_cases = sorted(set(targets["case_ids"]) - case_ids)
+        if unknown_scopes or unknown_workflows or unknown_cases or unknown_target_cases:
             fail(
-                "intake question gates reference unknown plan cases",
+                "intake question targets or gates reference unknown plan entities",
                 f"{path}.questions",
-                details={"question_id": question["question_id"], "case_ids": unknown_cases},
+                details={
+                    "question_id": question["question_id"],
+                    "scope_ids": unknown_scopes,
+                    "workflow_ids": unknown_workflows,
+                    "case_ids": sorted(set(unknown_cases) | set(unknown_target_cases)),
+                },
+            )
+        if (
+            question["stage"] == "post-discovery"
+            and question["source"]["reference"] not in discovery_evidence_ids
+        ):
+            fail(
+                "post-discovery question must reference mapper discovery evidence",
+                f"{path}.questions",
+                details={"question_id": question["question_id"]},
             )
     for block in intake["blocked_work"]:
         unknown_scopes = sorted(set(block["scope_ids"]) - scope_ids)
