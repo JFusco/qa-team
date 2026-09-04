@@ -118,7 +118,7 @@ __all__ = [
     "verify_artifact_seal",
 ]
 
-SCHEMA_VERSION = "browser-qa/v7"
+SCHEMA_VERSION = "browser-qa/v8"
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"
@@ -258,7 +258,7 @@ STANDARD_VARIANT_KEYS = {
 TICKET_MODES = {"auto", "draft", "off"}
 
 
-DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked"}
+DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked", "intake-blocked"}
 
 
 EXPECTATION_SOURCE_VALUES = {"user-instruction", "requirement", "browser-observation", "unknown"}

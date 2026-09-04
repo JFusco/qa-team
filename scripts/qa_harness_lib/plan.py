@@ -7,6 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 from .core import CHROMIUM_VERSION, DISCOVERY_STATUS_VALUES, ESCALATION_MODEL, ESCALATION_REASONING_EFFORT, GIT_SHA_RE, MODEL_REASONING_EFFORTS, REQUIRED_EVIDENCE_VALUES, RFC3339_RE, RISK_VALUES, ROUTINE_MODEL, ROUTINE_REASONING_EFFORT, SPECIALIST_ROLE_VALUES, STANDARD_VARIANT_KEYS, TICKET_MODES, expect_bool, expect_enum, expect_id_list, expect_int, expect_keys, expect_list, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, expect_url, fail, has_secret, validate_cleanup, validate_evidence, validate_expectation_source, validate_top
 from .cms import validate_cms_case, validate_cms_contract
+from .intake import validate_plan_intake
 from .targets import validate_remediation_contract, validate_ticket_target
 from .capture import validate_capture_contract
 
@@ -152,6 +153,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         f"{path}.contract",
         required={
             "objective",
+            "intake",
             "completion_tier",
             "scope",
             "target",
@@ -390,15 +392,15 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             )
         if not discovery_evidence:
             fail("performed discovery requires evidence", f"{path}.contract.discovery.evidence")
-    elif discovery_status == "not-required":
+    elif discovery_status in {"not-required", "intake-blocked"}:
         if present_context or discovery_evidence:
             fail(
-                "not-required discovery must not claim an agent context or evidence",
+                f"{discovery_status} discovery must not claim an agent context or evidence",
                 f"{path}.contract.discovery",
             )
         if discovery["cleanup"]["status"] != "not-required":
             fail(
-                "not-required discovery requires not-required cleanup",
+                f"{discovery_status} discovery requires not-required cleanup",
                 f"{path}.contract.discovery.cleanup.status",
             )
     else:
@@ -438,7 +440,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     if "persona" in discovery:
         if expect_stable_id(discovery["persona"], f"{path}.contract.discovery.persona") not in persona_ids:
             fail("unknown persona", f"{path}.contract.discovery.persona")
-    if discovery_status != "not-required":
+    if discovery_status not in {"not-required", "intake-blocked"}:
         discovery_block_id = _validate_escalation_provenance(
             model=discovery["model"],
             reasoning_effort=discovery["reasoning_effort"],
@@ -957,6 +959,20 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             f"{path}.coverage",
             details=sorted(missing_critical_scopes),
         )
+    validate_plan_intake(
+        contract["intake"],
+        run_id=plan["run_id"],
+        objective=contract["objective"],
+        target=target,
+        browser_profile_ids=profile_ids,
+        persona_ids=persona_ids,
+        safety=safety,
+        discovery_status=discovery_status,
+        ticketing=ticketing,
+        scope_ids=scope_ids,
+        coverage=coverage,
+        path=f"{path}.contract.intake",
+    )
     if has_secret(plan):
         fail("plan contains a secret-like value; redact it before validation", path)
     return plan
