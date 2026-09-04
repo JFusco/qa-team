@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import contextlib
+import hashlib
 import io
 import json
 import sys
@@ -276,6 +277,29 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 ],
             },
         ],
+        "agent_assignments": [
+            {
+                "agent_id": "functional-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["functional"],
+                "case_ids": ["checkout.rapid-submit.desktop"],
+            },
+            {
+                "agent_id": "regression-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["regression"],
+                "case_ids": ["checkout.regression.desktop"],
+            },
+            {
+                "agent_id": "ux-accessibility-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["ux-accessibility"],
+                "case_ids": ["checkout.ux.desktop"],
+            },
+        ],
     }
 
 
@@ -324,6 +348,46 @@ def remediation_plan_fixture() -> dict:
             "local_fallback": "trusted-project-command",
         },
     }
+    return plan
+
+
+def cms_plan_fixture(*, publish_boundary: str = "draft-only") -> dict:
+    plan = plan_fixture(mode="draft")
+    plan["contract"]["completion_tier"] = "focused"
+    plan["coverage"] = [plan["coverage"][0]]
+    case = plan["coverage"][0]
+    case.update(
+        {
+            "owner": "cms-authoring",
+            "scenario_id": "published-setting-propagates",
+            "title": "Published settings propagate and can be restored",
+            "cms_publication_required": True,
+        }
+    )
+    plan["agent_assignments"] = [
+        {
+            "agent_id": "cms-author-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
+            "roles": ["cms-authoring"],
+            "case_ids": [case["case_id"]],
+        }
+    ]
+    plan["contract"]["cms_authoring"] = {
+        "cms_base_url": "https://staging.example.test/episerver/cms",
+        "author_persona_id": "buyer",
+        "allowed_content_refs": ["site-settings/announcement-bar"],
+        "publish_boundary": publish_boundary,
+        "restore_required": True,
+    }
+    if publish_boundary == "authorized-publish":
+        plan["contract"]["safety"].update(
+            {
+                "mutation_policy": "authorized-consequential",
+                "authorization_source": "explicit-user-authorization",
+                "cleanup": "required",
+            }
+        )
     return plan
 
 
@@ -380,8 +444,72 @@ def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") 
     return index
 
 
+def materialize_capture_index_files(
+    capture_index: dict,
+    plan: dict,
+    artifacts_root: Path,
+    output_directory: str,
+) -> None:
+    """Create the PNG/sidecar pair and reseal a synthetic capture index."""
+
+    output_root = artifacts_root / output_directory
+    output_root.mkdir(parents=True, exist_ok=True)
+    capture = capture_index["captures"][0]
+    image_bytes = b"\x89PNG\r\n\x1a\nqa-harness-retest-image"
+    (output_root / capture["image_path"]).write_bytes(image_bytes)
+    image_digest = f"sha256:{hashlib.sha256(image_bytes).hexdigest()}"
+    capture["sha256"] = image_digest
+    repro_spec = next(
+        item
+        for item in plan["contract"]["capture"]["repro_specs"]
+        if item["spec_id"] == capture_index["repro_spec_id"]
+    )
+    checkpoint = next(
+        item
+        for item in repro_spec["steps"]
+        if item["kind"] == "checkpoint"
+        and item["checkpoint_id"] == capture["checkpoint_id"]
+    )
+    sidecar = {
+        "schema_version": qh.CAPTURE_SCHEMA_VERSION,
+        "kind": "capture-metadata",
+        "run_id": capture_index["run_id"],
+        "phase": capture_index["phase"],
+        "case_id": capture_index["case_id"],
+        "browser_profile_id": capture_index["browser_profile_id"],
+        "repro_spec_id": capture_index["repro_spec_id"],
+        "checkpoint_id": capture["checkpoint_id"],
+        "filename": capture["filename"],
+        "url": capture["url"],
+        "adapter": capture_index["adapter"],
+        "playwright_version": capture_index["playwright_version"],
+        "browser_engine": capture_index["browser_engine"],
+        "browser_version": capture_index["browser_version"],
+        "os": capture_index["os"],
+        "viewport": capture_index["viewport"],
+        "device_scale_factor": capture_index["device_scale_factor"],
+        "locale": capture_index["locale"],
+        "timezone_id": capture_index["timezone_id"],
+        "color_scheme": capture_index["color_scheme"],
+        "persona_id": capture_index["persona_id"],
+        "captured_at": "2026-09-04T16:00:00Z",
+        "git_sha": capture_index["git_sha"],
+        "assertion": checkpoint["assertion"],
+        "animations_disabled": True,
+        "mask_count": len(checkpoint["masks"]),
+        "sha256": image_digest,
+        "local_integrity_verified": True,
+    }
+    sidecar_bytes = (json.dumps(sidecar, sort_keys=True) + "\n").encode("utf-8")
+    (output_root / capture["sidecar_path"]).write_bytes(sidecar_bytes)
+    capture["sidecar_digest"] = f"sha256:{hashlib.sha256(sidecar_bytes).hexdigest()}"
+    capture_index["content_digest"] = qh.document_digest(
+        {key: value for key, value in capture_index.items() if key != "content_digest"}
+    )
+
+
 def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffix: str = "a") -> dict:
-    attempt_id = f"{agent}:rapid-submit:01"
+    attempt_id = f"{agent}:rapid-submit:{suffix}"
     evidence_ids = [f"ev-{suffix}-ui", f"ev-{suffix}-console", f"ev-{suffix}-network"]
     capture_index = capture_index_fixture("checkout.rapid-submit.desktop", suffix)
     return {
@@ -389,7 +517,12 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
         "kind": "handoff",
         "run_id": "checkout-run-001",
         "capture_indexes": [capture_index],
-        "source": {"agent_id": agent, "role": role},
+        "source": {
+            "agent_id": agent,
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
+            "roles": [role],
+        },
         "executions": [
             {
                 "attempt_id": attempt_id,
@@ -545,7 +678,12 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
         "kind": "handoff",
         "run_id": "checkout-run-001",
         "capture_indexes": [capture_index],
-        "source": {"agent_id": f"{role}-a", "role": role},
+        "source": {
+            "agent_id": f"{role}-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
+            "roles": [role],
+        },
         "executions": [
             {
                 "attempt_id": f"{role}-a:{suffix}:01",
@@ -730,10 +868,9 @@ class HarnessTests(unittest.TestCase):
         template = qh.build_template("plan", "qa-run-001")
         with self.assertRaises(qh.HarnessError):
             qh.validate_plan(template)
-        self.assertEqual(
-            {"lead", "functional", "regression", "ux-accessibility"},
-            {packet["role"] for packet in qh.build_role_packets(template)["packets"]},
-        )
+        packets = qh.build_agent_packets(template)
+        self.assertEqual("agent-packets", packets["kind"])
+        self.assertEqual(["qa-example"], [packet["agent_id"] for packet in packets["packets"]])
 
     def test_unknown_plan_field_fails_closed(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -934,6 +1071,8 @@ class HarnessTests(unittest.TestCase):
             "status": "performed",
             "reasons": ["The gated checkout behavior was not documented."],
             "agent_id": "workflow-mapper-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
             "persona": "buyer",
@@ -1044,10 +1183,228 @@ class HarnessTests(unittest.TestCase):
             qh.validate_handoff(invalid, self.plan)
         self.assertIn("failed or product-decision workflow checkpoint", caught.exception.message)
 
-    def test_role_packets_include_relevant_workflow_graphs(self) -> None:
-        packets = qh.build_role_packets(self.plan)["packets"]
-        functional = next(packet for packet in packets if packet["role"] == "functional")
+    def test_agent_packets_include_relevant_workflow_graphs(self) -> None:
+        packets = qh.build_agent_packets(self.plan)["packets"]
+        functional = next(packet for packet in packets if packet["agent_id"] == "functional-a")
         self.assertEqual(["place-order"], [workflow["workflow_id"] for workflow in functional["workflows"]])
+
+    def test_matching_roles_can_coalesce_into_one_physical_agent(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["agent_assignments"] = [
+            {
+                "agent_id": "qa-coalesced-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["functional", "regression", "ux-accessibility"],
+                "case_ids": [case["case_id"] for case in plan["coverage"]],
+            }
+        ]
+        qh.validate_plan(plan)
+        packets = qh.build_agent_packets(plan)
+        self.assertEqual(1, packets["cost_proxy"]["agent_invocations"])
+        self.assertEqual("none", packets["packets"][0]["fork_turns"])
+
+    def test_independent_cases_cannot_coalesce(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["coverage"][0]["independent_from_case_ids"] = [
+            "checkout.regression.desktop"
+        ]
+        plan["agent_assignments"] = [
+            {
+                "agent_id": "qa-coalesced-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["functional", "regression", "ux-accessibility"],
+                "case_ids": [case["case_id"] for case in plan["coverage"]],
+            }
+        ]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(plan)
+        self.assertIn("cannot share an agent", caught.exception.message)
+
+    def test_model_metadata_is_exact_and_never_silently_substituted(self) -> None:
+        wrong_source = copy.deepcopy(self.handoff)
+        wrong_source["source"]["model"] = "gpt-5.6-terra"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(wrong_source, self.plan)
+        self.assertIn("must match the planned assignment", caught.exception.message)
+
+        unavailable = copy.deepcopy(self.plan)
+        unavailable["agent_assignments"][0]["model"] = "gpt-9-unavailable"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(unavailable)
+        self.assertIn("unexpected value", caught.exception.message)
+        self.assertEqual("gpt-9-unavailable", unavailable["agent_assignments"][0]["model"])
+
+        ledger = self.merge()
+        execution = ledger["coverage"][0]["executions"][0]
+        self.assertEqual("gpt-5.4-mini", execution["source_model"])
+        self.assertEqual("low", execution["source_reasoning_effort"])
+
+    def test_escalation_model_requires_recorded_provenance(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["agent_assignments"][0].update(
+            {"model": "gpt-5.6-terra", "reasoning_effort": "medium"}
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(plan)
+        self.assertIn("requires escalation_of", caught.exception.message)
+        plan["model_capability_blocks"] = [
+            {
+                "block_id": "functional-mini-capability-block",
+                "agent_id": "functional-mini-attempt",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["functional"],
+                "case_ids": ["checkout.rapid-submit.desktop"],
+                "observed_at": "2026-09-04T12:00:00Z",
+                "reason": "The Mini assignment recorded a model-capability block.",
+            }
+        ]
+        plan["agent_assignments"][0]["escalation_of"] = "functional-mini-capability-block"
+        qh.validate_plan(plan)
+
+    def test_agent_packets_exclude_unused_context_and_report_byte_proxy(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["browser_profiles"].append(
+            {
+                "profile_id": "unused-mobile",
+                "browser": "chromium",
+                "version": qh.CHROMIUM_VERSION,
+                "os": {"platform": "darwin", "arch": "arm64"},
+                "viewport": {"width": 390, "height": 844},
+                "device_scale_factor": 2,
+                "locale": "en-US",
+                "timezone_id": "America/New_York",
+                "color_scheme": "light",
+            }
+        )
+        plan["contract"]["personas"].append(
+            {
+                "persona_id": "unused-author",
+                "test_account_ref": "qa-unused",
+                "storage_state_path": "/tmp/qa-unused-storage-state.json",
+            }
+        )
+        unused_spec = copy.deepcopy(plan["contract"]["capture"]["repro_specs"][0])
+        unused_spec["spec_id"] = "unused-repro"
+        plan["contract"]["capture"]["repro_specs"].append(unused_spec)
+        qh.validate_plan(plan)
+        result = qh.build_agent_packets(plan)
+        packet = next(item for item in result["packets"] if item["agent_id"] == "functional-a")
+        self.assertEqual(["chrome-desktop"], [item["profile_id"] for item in packet["contract"]["browser_profiles"]])
+        self.assertEqual(["buyer"], [item["persona_id"] for item in packet["contract"]["personas"]])
+        self.assertEqual(["checkout-repro"], [item["spec_id"] for item in packet["contract"]["capture"]["repro_specs"]])
+        self.assertNotIn("ticketing", packet["contract"])
+        self.assertNotIn("remediation", packet["contract"])
+        self.assertGreater(packet["context_bytes"], 0)
+        self.assertFalse(result["cost_proxy"]["exact_token_count_available"])
+
+    def test_multi_role_handoff_derives_logical_role_per_case(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["agent_assignments"] = [
+            {
+                "agent_id": "qa-coalesced-a",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["functional", "regression", "ux-accessibility"],
+                "case_ids": [case["case_id"] for case in plan["coverage"]],
+            }
+        ]
+        qh.validate_plan(plan)
+        handoff = copy.deepcopy(self.handoff)
+        handoff["source"].update(
+            {
+                "agent_id": "qa-coalesced-a",
+                "roles": ["functional", "regression", "ux-accessibility"],
+            }
+        )
+        qh.validate_handoff(handoff, plan)
+        ledger = qh.merge_run(plan, [("coalesced.json", handoff)], self.triage)
+        self.assertEqual("functional", ledger["coverage"][0]["executions"][0]["source_role"])
+
+    def test_regression_tier_and_accessibility_criteria_activate_their_roles(self) -> None:
+        no_regression = copy.deepcopy(self.plan)
+        no_regression["coverage"] = [no_regression["coverage"][0]]
+        no_regression["agent_assignments"] = [no_regression["agent_assignments"][0]]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(no_regression)
+        self.assertIn("requires regression coverage", caught.exception.message)
+
+        wrong_accessibility_owner = copy.deepcopy(self.plan)
+        wrong_accessibility_owner["coverage"][0]["required_evidence"].append("accessibility")
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(wrong_accessibility_owner)
+        self.assertIn("must be owned by ux-accessibility", caught.exception.message)
+
+    def test_cms_publication_is_blocked_or_restored_under_explicit_boundaries(self) -> None:
+        draft_plan = cms_plan_fixture()
+        qh.validate_plan(draft_plan)
+        unsafe = copy.deepcopy(self.handoff)
+        unsafe["source"].update({"agent_id": "cms-author-a", "roles": ["cms-authoring"]})
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(unsafe, draft_plan)
+        self.assertIn("must be blocked", caught.exception.message)
+
+        blocked = copy.deepcopy(unsafe)
+        blocked["executions"][0]["status"] = "blocked"
+        blocked["executions"][0]["blocked_reason"] = "Publication was not authorized."
+        blocked["executions"][0]["checkpoint_results"][2].update(
+            {"status": "blocked", "reason": "Publication was not authorized."}
+        )
+        blocked["findings"] = []
+        qh.validate_handoff(blocked, draft_plan)
+
+        publish_plan = cms_plan_fixture(publish_boundary="authorized-publish")
+        qh.validate_plan(publish_plan)
+        published = copy.deepcopy(unsafe)
+        published["executions"][0]["evidence"].append(
+            {
+                "evidence_id": "ev-a-restoration",
+                "kind": "ui",
+                "summary": "Original announcement settings were restored and republished.",
+                "redaction_status": "reviewed-safe",
+            }
+        )
+        published["executions"][0]["cms_publication"] = {
+            "content_ref": "site-settings/announcement-bar",
+            "state": "restored",
+            "original_values_evidence_ids": ["ev-a-console"],
+            "publication_evidence_ids": ["ev-a-network"],
+            "rendered_page_evidence_ids": ["ev-a-ui"],
+            "restoration_evidence_ids": ["ev-a-restoration"],
+            "cleanup_evidence_ids": ["ev-a-cleanup"],
+            "restored_and_republished": True,
+        }
+        qh.validate_handoff(published, publish_plan)
+        reused_evidence = copy.deepcopy(published)
+        reused_evidence["executions"][0]["cms_publication"][
+            "restoration_evidence_ids"
+        ] = ["ev-a-ui"]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(reused_evidence, publish_plan)
+        self.assertIn("distinct evidence", caught.exception.message)
+        published["executions"][0]["cms_publication"]["restored_and_republished"] = False
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(published, publish_plan)
+        self.assertIn("must match", caught.exception.message)
+
+    def test_finalization_reports_intentionally_skipped_roles_without_gaps(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        qh.validate_plan(plan)
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        report, _ = qh.finalize_run(plan, ledger, manifest, None, scan)
+        skipped = {item["role"] for item in report["orchestration"]["skipped_roles"]}
+        self.assertTrue({"regression", "ux-accessibility", "cms-authoring"}.issubset(skipped))
+        self.assertFalse(any(reason.startswith("role ") for reason in report["incomplete_reasons"]))
+        agent = report["orchestration"]["agents"][0]
+        self.assertGreater(agent["context_bytes"], 0)
+        self.assertTrue(agent["context_digest"].startswith("qap-v1-"))
 
     def test_final_report_summarizes_planned_checkpoint_dispositions(self) -> None:
         ledger = self.merge()
@@ -1167,6 +1524,8 @@ class HarnessTests(unittest.TestCase):
             "status": "blocked",
             "reasons": ["The discovery account could not enter the gated payment step."],
             "agent_id": "workflow-mapper-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
             "persona": "buyer",
@@ -1254,12 +1613,14 @@ class HarnessTests(unittest.TestCase):
             qh.validate_plan(plan)
         self.assertIn("canonical whitespace", caught.exception.message)
 
-    def test_core_roles_require_owned_rows_without_waivers(self) -> None:
+    def test_unneeded_roles_are_not_required_or_packetized(self) -> None:
         value = copy.deepcopy(self.plan)
+        value["contract"]["completion_tier"] = "focused"
         value["coverage"] = [value["coverage"][0]]
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_plan(value)
-        self.assertIn("core specialist role", caught.exception.message)
+        value["agent_assignments"] = [value["agent_assignments"][0]]
+        qh.validate_plan(value)
+        packets = qh.build_agent_packets(value)["packets"]
+        self.assertEqual(["functional-a"], [packet["agent_id"] for packet in packets])
 
     def test_critical_scopes_and_risk_flags_are_consistent(self) -> None:
         inconsistent = copy.deepcopy(self.plan)
@@ -1287,10 +1648,10 @@ class HarnessTests(unittest.TestCase):
 
     def test_source_role_cannot_complete_another_roles_case(self) -> None:
         value = copy.deepcopy(self.handoff)
-        value["source"]["role"] = "regression"
+        value["source"]["roles"] = ["regression"]
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(value, self.plan)
-        self.assertIn("planned case owner", caught.exception.message)
+        self.assertIn("planned assignment", caught.exception.message)
 
     def test_execution_must_match_the_cases_exact_variants(self) -> None:
         alternate = copy.deepcopy(self.plan)
@@ -1340,7 +1701,7 @@ class HarnessTests(unittest.TestCase):
         self.assertNotEqual(finding, qh.finding_key(changed))
 
     def test_merge_is_order_independent_and_aggregates_observations(self) -> None:
-        regression = handoff_fixture("functional-b", "functional", "b")
+        regression = handoff_fixture("functional-a", "functional", "b")
         qh.validate_handoff(regression, self.plan)
         first = qh.merge_run(
             self.plan,
@@ -1357,7 +1718,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual("2/2", first["findings"][0]["occurrence"]["rate"])
 
     def test_merge_uses_conservative_confidence_and_reproduction(self) -> None:
-        uncertain = handoff_fixture("functional-b", "functional", "b")
+        uncertain = handoff_fixture("functional-a", "functional", "b")
         uncertain["findings"][0]["confidence"] = "low"
         uncertain["findings"][0]["reproduction_mode"] = "unconfirmed"
         qh.validate_handoff(uncertain, self.plan)
@@ -1447,7 +1808,7 @@ class HarnessTests(unittest.TestCase):
             self.assertFalse(paths["manifest"].exists())
 
     def test_merge_rejects_attempt_id_conflict(self) -> None:
-        conflicting = handoff_fixture("functional-b", "functional", "b")
+        conflicting = handoff_fixture("functional-a", "functional", "b")
         conflicting["executions"][0]["attempt_id"] = self.handoff["executions"][0]["attempt_id"]
         conflicting["findings"][0]["attempt_ids"] = [self.handoff["executions"][0]["attempt_id"]]
         conflicting["findings"][0]["observed_attempt_ids"] = [self.handoff["executions"][0]["attempt_id"]]
@@ -1479,7 +1840,7 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("require a candidate finding", caught.exception.message)
 
     def test_conflicting_acceptance_criterion_ids_fail_merge(self) -> None:
-        regression = handoff_fixture("functional-b", "functional", "b")
+        regression = handoff_fixture("functional-a", "functional", "b")
         regression["findings"][0]["acceptance_criteria"][0]["outcome"] = "A different outcome."
         qh.validate_handoff(regression, self.plan)
         with self.assertRaises(qh.HarnessError) as caught:
@@ -2346,6 +2707,8 @@ class HarnessTests(unittest.TestCase):
             "status": "performed",
             "reasons": ["The authoring workflow was stateful and gated."],
             "agent_id": "workflow-mapper-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
             "persona": "buyer",
@@ -2418,6 +2781,8 @@ class HarnessTests(unittest.TestCase):
             "status": "performed",
             "reasons": ["The authoring workflow was stateful and gated."],
             "agent_id": "workflow-mapper-a",
+            "model": "gpt-5.4-mini",
+            "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
             "persona": "buyer",
@@ -2710,7 +3075,12 @@ class HarnessTests(unittest.TestCase):
             "run_id": plan["run_id"],
             "remediation_plan_digest": qh.document_digest(remediation),
             "cluster_id": cluster["cluster_id"],
-            "source": {"agent_id": "fixer-checkout", "role": "fixer"},
+            "source": {
+                "agent_id": "fixer-checkout",
+                "model": "gpt-5.6-terra",
+                "reasoning_effort": "medium",
+                "roles": ["fixer"],
+            },
             "attempt": 1,
             "status": "fixed",
             "base_sha": "a" * 40,
@@ -2751,6 +3121,8 @@ class HarnessTests(unittest.TestCase):
             "results": [
                 {
                     "cluster_id": cluster["cluster_id"],
+                    "attempt": 1,
+                    "fix_handoff_digest": qh.document_digest(fix_handoff),
                     "commit_sha": "c" * 40,
                     "parent_sha": "a" * 40,
                     "message_digest": qh.document_digest(fix_handoff["commit"]["message"]),
@@ -2775,10 +3147,12 @@ class HarnessTests(unittest.TestCase):
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "pr-results",
             "run_id": plan["run_id"],
-            "manifest_digest": qh.document_digest(pr_manifest),
+            "remediation_plan_digest": qh.document_digest(remediation),
             "results": [
                 {
                     "cluster_id": cluster["cluster_id"],
+                    "attempt": 1,
+                    "pr_entry_digest": qh.document_digest(pr_entry),
                     "status": "created",
                     "verified": True,
                     "provider": "github",
@@ -2797,22 +3171,43 @@ class HarnessTests(unittest.TestCase):
             ],
         }
         qh.validate_pr_results(pr_results, plan, pr_manifest)
+        temporary = tempfile.TemporaryDirectory(prefix="qa-full-loop-retest-")
+        self.addCleanup(temporary.cleanup)
+        retest_artifacts_root = Path(temporary.name)
+        retest_capture = capture_index_fixture(
+            "checkout.regression.desktop", "retest", phase="retest"
+        )
+        retest_capture["git_sha"] = "c" * 40
+        retest_capture["captures"][0]["url"] = (
+            "https://preview.example.test/checkout"
+        )
+        materialize_capture_index_files(
+            retest_capture,
+            plan,
+            retest_artifacts_root,
+            "artifacts/retest",
+        )
         criterion_ref = cluster["acceptance_criteria"][0]["criterion_ref"]
         retest = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "retest-handoff",
             "run_id": plan["run_id"],
             "remediation_plan_digest": qh.document_digest(remediation),
-            "pr_manifest_digest": qh.document_digest(pr_manifest),
-            "pr_results_digest": qh.document_digest(pr_results),
+            "pr_entry_digest": qh.document_digest(pr_entry),
+            "pr_result_digest": qh.document_digest(pr_results["results"][0]),
             "cluster_id": cluster["cluster_id"],
-            "source": {"agent_id": "regression-retest", "role": "regression"},
+            "source": {
+                "agent_id": "regression-retest",
+                "model": "gpt-5.4-mini",
+                "reasoning_effort": "low",
+                "roles": ["independent-retest"],
+            },
             "attempt": 1,
             "attempt_id": "checkout-submit-retest-01",
             "observed_at": "2026-09-03T20:00:00Z",
             "status": "pass",
             "target": {"kind": "preview", "url": "https://preview.example.test"},
-            "capture_indexes": [capture_index_fixture("checkout.regression.desktop", "retest", phase="retest")],
+            "capture_indexes": [retest_capture],
             "evidence": [
                 {
                     "evidence_id": "retest-ui",
@@ -2820,13 +3215,9 @@ class HarnessTests(unittest.TestCase):
                     "path": "artifacts/retest/02-observed-bug.png",
                     "redaction_status": "reviewed-safe",
                     "capture": {
-                        "capture_index_digest": capture_index_fixture(
-                            "checkout.regression.desktop", "retest", phase="retest"
-                        )["content_digest"],
+                        "capture_index_digest": retest_capture["content_digest"],
                         "checkpoint_id": "observed-bug",
-                        "sha256": capture_index_fixture(
-                            "checkout.regression.desktop", "retest", phase="retest"
-                        )["captures"][0]["sha256"],
+                        "sha256": retest_capture["captures"][0]["sha256"],
                         "sidecar_path": "artifacts/retest/02-observed-bug.png.json",
                     },
                 }
@@ -2849,12 +3240,24 @@ class HarnessTests(unittest.TestCase):
             ],
             "blockers": [],
         }
-        qh.validate_retest_handoff(retest, plan, remediation, pr_manifest, pr_results)
+        qh.validate_retest_handoff(
+            retest,
+            plan,
+            remediation,
+            pr_manifest,
+            pr_results,
+            artifacts_root=retest_artifacts_root,
+        )
         self_retest = copy.deepcopy(retest)
         self_retest["source"]["agent_id"] = "fixer-checkout"
         with self.assertRaises(qh.HarnessError):
             qh.validate_retest_handoff(
-                self_retest, plan, remediation, pr_manifest, pr_results
+                self_retest,
+                plan,
+                remediation,
+                pr_manifest,
+                pr_results,
+                artifacts_root=retest_artifacts_root,
             )
         resolution = {
             "schema_version": qh.SCHEMA_VERSION,
@@ -2886,7 +3289,10 @@ class HarnessTests(unittest.TestCase):
             remediation_plan=remediation,
             pr_manifest=pr_manifest,
             pr_results=pr_results,
+            fix_handoffs=fix_handoffs,
+            commit_results=commit_results,
             retest_handoffs=[retest],
+            retest_artifacts_root=retest_artifacts_root,
             resolution_results=resolution,
         )
         self.assertEqual(qh.FINAL_FAIL, exit_code)
@@ -2894,6 +3300,162 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual("continue-remediation", report["tickets"]["next_action"]["kind"])
         self.assertEqual("ready-for-review", report["remediation"]["clusters"][0]["status"])
         self.assertEqual("c" * 40, report["remediation"]["clusters"][0]["commit_sha"])
+
+        failed_retest = copy.deepcopy(retest)
+        failed_retest["status"] = "fail"
+        failed_retest["acceptance_criteria"][0]["status"] = "fail"
+        failed_retest["adjacent_regression"][0]["status"] = "fail"
+        qh.validate_retest_handoff(
+            failed_retest,
+            plan,
+            remediation,
+            pr_manifest,
+            pr_results,
+            artifacts_root=retest_artifacts_root,
+        )
+        fix_two = copy.deepcopy(fix_handoff)
+        fix_two.update(
+            {
+                "attempt": 2,
+                "worktree": "/tmp/qa-fix-checkout-submit-idempotency-02",
+                "patch_digest": "sha256:" + "d" * 64,
+            }
+        )
+        fix_two["commit"]["message"] = (
+            "fix(checkout): harden duplicate order prevention\n\n"
+            "Cover the independent retest failure.\n\n"
+            "Refs: #23\n"
+            f"QA-Run: {plan['run_id']}\n"
+            "Tests: pnpm test passed"
+        )
+        fix_handoffs_two = [*fix_handoffs, ("checkout-submit-idempotency-02.json", fix_two)]
+        commit_results_two = copy.deepcopy(commit_results)
+        commit_results_two["fix_handoffs_digest"] = qh.document_digest(
+            [item for _, item in sorted(fix_handoffs_two)]
+        )
+        commit_results_two["results"].append(
+            {
+                "cluster_id": cluster["cluster_id"],
+                "attempt": 2,
+                "fix_handoff_digest": qh.document_digest(fix_two),
+                "commit_sha": "e" * 40,
+                "parent_sha": "c" * 40,
+                "message_digest": qh.document_digest(fix_two["commit"]["message"]),
+                "patch_digest": fix_two["patch_digest"],
+                "verification_evidence": "Lead read the retry commit and parent from Git.",
+            }
+        )
+        pr_manifest_two = qh.build_pr_manifest(
+            plan,
+            remediation,
+            fix_handoffs_two,
+            commit_results_two,
+            retest_handoffs=[failed_retest],
+            pr_results=pr_results,
+            artifacts_root=retest_artifacts_root,
+        )
+        pr_entry_two = next(
+            item for item in pr_manifest_two["entries"] if item["attempt"] == 2
+        )
+        pr_result_two = {
+            "cluster_id": cluster["cluster_id"],
+            "attempt": 2,
+            "pr_entry_digest": qh.document_digest(pr_entry_two),
+            "status": "updated",
+            "verified": True,
+            "provider": "github",
+            "url": "https://github.com/example/web-app/pull/24",
+            "external_id": "24",
+            "base_sha": "a" * 40,
+            "head_branch": cluster["branch"],
+            "commit_sha": "e" * 40,
+            "draft": True,
+            "title_digest": qh.document_digest(pr_entry_two["title"]),
+            "body_digest": qh.document_digest(pr_entry_two["body"]),
+            "commit_message_digest": pr_entry_two["commit_message_digest"],
+            "patch_digest": pr_entry_two["patch_digest"],
+            "commit_verification_evidence": "GitHub returned the retry head commit.",
+        }
+        pr_results_two, _ = qh.record_pr_result(
+            pr_manifest_two, pr_results, pr_result_two, plan
+        )
+        retest_capture_two = capture_index_fixture(
+            "checkout.regression.desktop", "retest-02", phase="retest"
+        )
+        retest_capture_two["git_sha"] = "e" * 40
+        retest_capture_two["captures"][0]["url"] = (
+            "https://preview.example.test/checkout"
+        )
+        materialize_capture_index_files(
+            retest_capture_two,
+            plan,
+            retest_artifacts_root,
+            "artifacts/retest-02",
+        )
+        retest_two = copy.deepcopy(retest)
+        retest_two.update(
+            {
+                "pr_entry_digest": qh.document_digest(pr_entry_two),
+                "pr_result_digest": qh.document_digest(pr_results_two["results"][1]),
+                "attempt": 2,
+                "attempt_id": "checkout-submit-retest-02",
+                "observed_at": "2026-09-03T20:01:00Z",
+                "capture_indexes": [retest_capture_two],
+            }
+        )
+        retest_two["evidence"][0]["path"] = "artifacts/retest-02/02-observed-bug.png"
+        retest_two["evidence"][0]["capture"] = {
+            "capture_index_digest": retest_capture_two["content_digest"],
+            "checkpoint_id": "observed-bug",
+            "sha256": retest_capture_two["captures"][0]["sha256"],
+            "sidecar_path": "artifacts/retest-02/02-observed-bug.png.json",
+        }
+        resolution_two = copy.deepcopy(resolution)
+        resolution_two["pr_results_digest"] = qh.document_digest(pr_results_two)
+        retry_report, retry_exit = qh.finalize_run(
+            plan,
+            ledger,
+            ticket_manifest,
+            ticket_results,
+            scan,
+            remediation_plan=remediation,
+            pr_manifest=pr_manifest_two,
+            pr_results=pr_results_two,
+            fix_handoffs=fix_handoffs_two,
+            commit_results=commit_results_two,
+            retest_handoffs=[failed_retest, retest_two],
+            retest_artifacts_root=retest_artifacts_root,
+            resolution_results=resolution_two,
+        )
+        self.assertEqual(qh.FINAL_FAIL, retry_exit)
+        self.assertEqual("e" * 40, retry_report["remediation"]["clusters"][0]["commit_sha"])
+        self.assertEqual(
+            "https://github.com/example/web-app/pull/24",
+            retry_report["remediation"]["clusters"][0]["pr_url"],
+        )
+        self.assertEqual("pass", retry_report["remediation"]["clusters"][0]["retest"])
+
+        incomplete_report, incomplete_exit = qh.finalize_run(
+            plan,
+            ledger,
+            ticket_manifest,
+            ticket_results,
+            scan,
+            remediation_plan=remediation,
+            pr_manifest=pr_manifest,
+            pr_results=pr_results,
+            retest_handoffs=[retest],
+            retest_artifacts_root=retest_artifacts_root,
+            resolution_results=resolution,
+        )
+        self.assertEqual(qh.FINAL_INCOMPLETE, incomplete_exit)
+        self.assertEqual("incomplete", incomplete_report["completion_status"])
+        self.assertTrue(
+            any("Fixer handoffs are missing" in reason for reason in incomplete_report["incomplete_reasons"])
+        )
+        self.assertTrue(
+            any("commit results are missing" in reason for reason in incomplete_report["incomplete_reasons"])
+        )
 
     def test_screenshot_attachment_failure_records_partial_and_blocks_created(self) -> None:
         ledger = self.merge()

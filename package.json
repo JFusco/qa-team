@@ -9,7 +9,7 @@
     "node": ">=24.14.0"
   },
   "scripts": {
-    "prepare": "node scripts/install-git-hooks.cjs",
+    "prepare": "husky",
     "capture:doctor": "node scripts/playwright_capture.mjs doctor --json",
     "check:setup": "bash -n setup.sh && python3 -B scripts/tests/unit/test_setup.py",
     "test": "pnpm run test:unit",
@@ -20,9 +20,28 @@
     "wiki:check": "node scripts/wiki/check.cjs",
     "validate": "bash -n setup.sh && pnpm run capture:doctor && pnpm run test:unit && pnpm run validate:skill && pnpm run wiki:check",
     "verify:push": "pnpm run test:fast && pnpm run validate:skill",
-    "verify:ci": "pnpm run validate"
+    "verify:ci": "pnpm run validate",
+    "commit": "ai-commit run",
+    "pr:create": "ai-pr",
+    "lint:commit": "commitlint --config commitlint.config.cjs --verbose",
+    "lint:commits:last": "pnpm run lint:commit --last",
+    "release:dry": "semantic-release --dry-run --no-ci",
+    "release:preflight": "node scripts/check-release-commit.cjs",
+    "release:preflight:selftest": "node scripts/check-release-commit.selftest.cjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1"
+    "@commitlint/cli": "^20.5.3",
+    "@playwright/test": "1.62.1",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/commit-analyzer": "^13.0.1",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^12.0.9",
+    "@semantic-release/npm": "^13.1.5",
+    "@semantic-release/release-notes-generator": "^14.1.1",
+    "@verndale/ai-commit": "2.7.0",
+    "@verndale/ai-pr": "^1.3.5",
+    "dotenv": "^17.4.2",
+    "husky": "^9.1.7",
+    "semantic-release": "^25.0.9"
   }
 }

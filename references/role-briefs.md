@@ -1,6 +1,6 @@
 # Specialist Role Briefs
 
-The Lead runs a Workflow Discovery/Mapper first when the risk-triggered policy requires it, then creates one immutable assignment packet per test role with the harness. Send the packet path, unique handoff path, browser target, and only the references the role needs. Workers must not invoke tracker tools; restricting their credential or tool access is useful defense-in-depth when the runtime supports it, but the Lead remains responsible for enforcing the publishing boundary.
+The Lead runs a Workflow Discovery/Mapper first when the risk-triggered policy requires it, then creates one immutable packet per assigned physical agent with the harness. Send the packet path, unique handoff path, browser target, and only the references needed by that agent's logical roles. Use `gpt-5.4-mini`/`low` for routine browser roles and independent retest. Use `gpt-5.6-terra`/`medium` for a browser role only when `escalation_of` resolves to the packet's embedded prior Mini/low capability block with exactly matching roles/cases and a different agent; Mapper blocks use role `mapper` and no cases. Fixer Terra/medium work follows the separate remediation contract. Always use `fork_turns: "none"`. Workers must not invoke tracker tools; restricting their credential or tool access is useful defense-in-depth when the runtime supports it, but the Lead remains responsible for enforcing the publishing boundary.
 
 ## Workflow Discovery/Mapper
 
@@ -37,6 +37,10 @@ In a full-loop run, this role owns the independent `retest-handoff`. Use a PR pr
 ## UX and accessibility tester
 
 Read `references/browser-execution.md` and `references/ux-accessibility.md`. Cover keyboard/focus, accessible names and states, responsive boundaries, content resilience, feedback, error prevention/recovery, consistency, and perceived performance. Anchor each candidate in a requirement, accessibility criterion, product convention, or observable user harm so preferences do not become defects.
+
+## CMS authoring tester
+
+Read `references/browser-execution.md` and `references/cms-authoring.md`. Use only the assigned author persona and allowlisted content references. Draft-only checks may create then discard a current-run draft but must not publish. A publication criterion may proceed only with the plan's explicit consequential authorization on a non-production target; capture original values, publish, verify representative rendered pages, restore and republish the originals, and return cleanup evidence. Otherwise record the publication criterion as blocked.
 
 ## Fixer
 

@@ -1,6 +1,6 @@
 # QA Team
 
-`qa-team` is a reusable Codex skill for evidence-backed browser QA. It coordinates a Lead QA and specialist agents across functional behavior, regression risk, UX, accessibility, console output, and network activity.
+`qa-team` is a reusable Codex skill for evidence-backed browser QA. It coordinates a Lead QA and only the specialists required by the routed coverage, including functional, regression, UX/accessibility, CMS authoring, and authorized remediation work.
 
 It is designed for hands-on testing of web applications. Ticket-only runs do not modify product code. An explicit full-loop contract can continue verified findings through isolated fixes, draft pull requests, and independent browser retesting.
 
@@ -14,6 +14,8 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Correlates visible behavior with redacted console and network evidence.
 - Captures ticket screenshots through pinned Playwright, using explicit assertions, locator-only framing, animation suppression, redaction masks, integrity sidecars, and sealed capture indexes.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
+- Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
+- Routes human CMS authoring criteria through an on-demand specialist with fail-closed publication and restoration controls.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
 - Optionally carries verified tickets through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
 
@@ -26,9 +28,10 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 | Functional and state explorer | Tests primary, alternate, negative, permission, transition, persistence, and cross-module behavior. |
 | Regression tester | Independently checks critical baselines, adjacent risk, shared components, and fix verification. |
 | UX and accessibility tester | Reviews usability, responsive behavior, keyboard and focus flow, semantics, content, and interaction consistency. |
+| CMS authoring tester | Runs only for human CMS-form, authoring-constraint, or authorized publish-propagation criteria. |
 | Fixer (full-loop only) | Implements one authorized root-cause cluster in an isolated worktree and returns evidence to the Lead. |
 
-The mapper finishes before the three test specialists begin, so it does not consume a concurrent specialist slot. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
+The mapper runs only when its risk triggers apply. Functional, regression, UX/accessibility, and CMS roles are likewise invoked only when routed cases need them. Compatible logical roles may share one physical agent only when their model and effort match, their complete coverage `variants` objects are identical, and no independence rule applies; target and safety boundaries are already shared by the whole plan. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
 
 ## Ticket modes
 
@@ -140,8 +143,8 @@ Every mutable application artifact created during discovery or specialist testin
 The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v5 plan
-     -> role packets -> asserted Playwright captures -> checkpointed specialist handoffs
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v6 plan
+     -> minimal agent packets -> asserted Playwright captures -> checkpointed specialist handoffs
      -> capture integrity validation -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
      -> verified ticket results (auto only)
@@ -151,7 +154,9 @@ safe discovery boundary -> source-tagged workflow map -> browser-qa/v5 plan
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v5`; prior run directories remain immutable and restart from v5 templates. Before any create, search by the deterministic exact tracking key. Reuse a proven open exact-key ticket only when its existing screenshot evidence and requested metadata already satisfy v5; never backfill or recreate it during the restart.
+The current harness accepts only `browser-qa/v6`; prior v5 and older run directories remain immutable, and unfinished work restarts from fresh v6 templates. Before any create, search by the deterministic exact tracking key. Reuse a proven open exact-key ticket only when its existing screenshot evidence and requested metadata already satisfy v6; never backfill or recreate it during the restart.
+
+Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.4-mini` with `low` effort. A `gpt-5.6-terra`/`medium` browser assignment is valid only when its `escalation_of` resolves to one prior top-level Mini/low model-capability block with the same roles and case IDs and a different agent; Mapper escalation uses the same rule with role `mapper` and no case IDs. Each block authorizes exactly one escalation. Fixer work uses Terra/medium under its separate remediation contract. The harness never silently substitutes an unavailable model/effort. Agent packets use `fork_turns: "none"` and contain only the assigned workflow subgraph, referenced profiles/personas, safety boundaries, capture specifications, applicable role guidance, and any exact capability block that authorized escalation. Packet bytes and invocation counts are deterministic cost proxies; they are not presented as exact token totals.
 
 Start a run with absolute paths:
 
@@ -166,8 +171,8 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   validate --kind plan --input "$QA_RUN_DIR/plan.json"
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  role-packets --plan "$QA_RUN_DIR/plan.json" \
-  --out "$QA_RUN_DIR/role-packets.json"
+  agent-packets --plan "$QA_RUN_DIR/plan.json" \
+  --out "$QA_RUN_DIR/agent-packets.json"
 ```
 
 See [the harness contract](references/harness-contract.md) for artifact schemas, phase commands, ticket gates, stable identity rules, and exit codes.
@@ -183,7 +188,7 @@ pnpm install --frozen-lockfile
 pnpm validate
 ```
 
-`pnpm install --frozen-lockfile` runs a safe prepare step that activates `.githooks` only when no effective `core.hooksPath` is configured. A custom repository, global, or system hook path is preserved with a warning. The pre-commit hook performs advisory wiki maintenance; pre-push first honors an executable legacy hook and then runs `pnpm run verify:push`.
+`pnpm install --frozen-lockfile` runs Husky's safe prepare step. The pre-commit hook first honors an executable legacy hook and then performs advisory wiki maintenance; pre-push honors its legacy hook and blocks on `pnpm run verify:push`. The exact ai-commit hooks optionally prepare a message and always lint it. `.env` and `.env.local` stay local; only `.env.example` is committed.
 
 | Command | Purpose |
 | --- | --- |
@@ -194,8 +199,14 @@ pnpm validate
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |
 | `pnpm validate` | Run the full local repository validation. |
 | `pnpm run verify:ci` | Run the stable CI alias for full validation. |
+| `pnpm run commit` | Optionally generate a Conventional Commit message with ai-commit. |
+| `pnpm run pr:create` | Create or update a draft PR through ai-pr. |
+| `pnpm run lint:commit` / `pnpm run lint:commits:last` | Validate one message or the latest commit with the shared policy. |
+| `pnpm run release:preflight` | Reject aggregated breaking-change bodies before release analysis. |
+| `pnpm run release:preflight:selftest` | Verify feature, fix, revert, breaking, and non-release policy cases. |
+| `pnpm run release:dry` | Run semantic-release without publishing. |
 
-GitHub Actions runs `pnpm run verify:ci` as `Quality / quality` for pull requests targeting `main`, pushes to `main`, and manual dispatches. This check is not enforced as required branch protection on the repository's current private plan; confirm it succeeds before merging. Separate workflows maintain and synchronize the context wiki.
+GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint` for PR delivery. Non-main, non-wiki branch pushes also run `Create or update PR / pr`, which creates a deterministic draft PR with `PR_BOT_TOKEN`; optional PR AI remains disabled unless explicitly configured. Main pushes run frozen install, release preflight, full `verify:ci`, then private `semantic-release`: changelog, version files, release commit/tag, and GitHub Release only (`npmPublish: false`, with no npm token or OIDC). Branch protection remains repository-managed and is not changed by this project.
 
 ## Repository layout
 
@@ -203,14 +214,15 @@ GitHub Actions runs `pnpm run verify:ci` as `Quality / quality` for pull request
 SKILL.md                    Skill entrypoint and orchestration rules
 agents/openai.yaml          Codex-facing skill metadata
 references/                 Role, browser, regression, UX, and ticket guidance
-scripts/qa_harness.py       Deterministic run and publishing-gate harness
+scripts/qa_harness.py       Thin direct/package-compatible public entry point for the harness
+scripts/qa_harness_lib/     Domain modules for planning, routing, handoffs, tickets, remediation, and finalization
 scripts/playwright_capture.mjs  Assertion-backed locator screenshot adapter
 scripts/tests/unit/         Harness, installer, and Git-hook unit tests
 scripts/validate_skill.py   Skill structure validation
 setup.sh                    Codex/Claude global-skill installer
 evals/                      Workflow and trigger evaluations
 wiki/                       Durable project decisions and delivery history
-.githooks/                  Advisory pre-commit and validating pre-push hooks
+.husky/                     AI commit, advisory wiki, legacy-chain, and validating push hooks
 .github/workflows/          Repository quality checks and wiki automation
 ```
 

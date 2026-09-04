@@ -1,5 +1,8 @@
 .DS_Store
+.env
+.env.local
 __pycache__/
 *.py[cod]
 .qa-runs/
 node_modules/
+.pnpm-store/
