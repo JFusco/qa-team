@@ -1,3 +1,13 @@
+## [1.1.0](https://github.com/JFusco/qa-team/compare/v1.0.0...v1.1.0) (2026-09-04)
+
+### Features
+
+* **qa:** add deterministic CMS v7 subsystem ([2515f1d](https://github.com/JFusco/qa-team/commit/2515f1de6ebe5a01bf1cf46eb649e02ff3e76185))
+
+### Bug Fixes
+
+* **qa-team:** Update CMS certification enforcement behavior ([d172ff0](https://github.com/JFusco/qa-team/commit/d172ff0c1d467d1a766be7e711acd1033b3a3656)), closes [#18](https://github.com/JFusco/qa-team/issues/18)
+
 ## 1.0.0 (2026-09-04)
 
 ### Features
