@@ -206,7 +206,7 @@ pnpm validate
 | `pnpm run release:preflight:selftest` | Verify feature, fix, revert, breaking, and non-release policy cases. |
 | `pnpm run release:dry` | Run semantic-release without publishing. |
 
-GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint` for PR delivery. Non-main, non-wiki branch pushes also run `Create or update PR / pr`, which creates a deterministic draft PR with `PR_BOT_TOKEN`; optional PR AI remains disabled unless explicitly configured. Main pushes run frozen install, release preflight, full `verify:ci`, then private `semantic-release`: changelog, version files, release commit/tag, and GitHub Release only (`npmPublish: false`, with no npm token or OIDC). Branch protection remains repository-managed and is not changed by this project.
+GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint` for PR delivery. Non-main, non-wiki branch pushes also run `Create or update PR / pr`, which creates a deterministic draft PR with `PR_BOT_TOKEN`; optional PR AI remains disabled unless explicitly configured. Main pushes run frozen install, pinned Chromium install, release preflight, full `verify:ci`, then private `semantic-release`: changelog, version files, release commit/tag, and GitHub Release only (`npmPublish: false`, with no npm token or OIDC). Branch protection remains repository-managed and is not changed by this project.
 
 ## Repository layout
 

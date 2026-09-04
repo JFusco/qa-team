@@ -74,11 +74,13 @@ class DeliveryGateTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         ordered = [
             "pnpm install --frozen-lockfile",
+            "pnpm exec playwright install --with-deps chromium",
             "pnpm run release:preflight",
             "pnpm run release:preflight:selftest",
             "pnpm run verify:ci",
             "pnpm exec semantic-release",
         ]
+        self.assertIn('PLAYWRIGHT_BROWSERS_PATH: "0"', workflow)
         offsets = [workflow.index(item) for item in ordered]
         self.assertEqual(sorted(offsets), offsets)
         self.assertIn("contents: write", workflow)
