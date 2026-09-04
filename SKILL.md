@@ -46,6 +46,7 @@ Read only the resources needed for the current stage; every reference is linked 
 - [Role briefs](references/role-briefs.md) before spawning the workflow mapper or specialists.
 - [Harness contract](references/harness-contract.md) before creating run artifacts; execute the harness through its resolved absolute skill path rather than reading its source.
 - [Browser execution](references/browser-execution.md) before any browser action.
+- [Playwright screenshot capture](references/playwright-capture.md) before any screenshot-enabled run or retest.
 - [UX and accessibility](references/ux-accessibility.md) for every visible interface.
 - [Regression strategy](references/regression-strategy.md) whenever testing a module, change, release, or workflow.
 - [Findings and ticketing](references/findings-and-ticketing.md) when a candidate finding exists or ticket mode is not `off`.
@@ -57,7 +58,7 @@ Read only the resources needed for the current stage; every reference is linked 
 
 After loading this file, set `QA_SKILL_DIR` to its absolute containing directory and `QA_RUN_DIR` to an absolute writable run-artifact directory. Run every harness command as `python3 "$QA_SKILL_DIR/scripts/qa_harness.py"`; never assume the tested repository is the skill directory. Generate plan, handoff, triage, and tracker-scan starting shapes with the harness `template` command, then replace every example or placeholder before accepting the artifact.
 
-Author only `browser-qa/v4` artifacts. Older runs remain immutable and restart from v4 templates rather than being upgraded in place. Preserve stable finding and tracking-key inputs, search the tracker by those exact keys before publishing, and reuse a proven open exact-key ticket rather than recreating it.
+Author only `browser-qa/v5` artifacts. Older runs remain immutable and restart from v5 templates rather than being upgraded in place. Preserve stable finding and tracking-key inputs, search the tracker by those exact keys before publishing, and reuse a proven open exact-key ticket only when its evidence and requested metadata already satisfy v5.
 
 Load and follow the available `control-in-app-browser` or explicitly requested browser skill before controlling a browser. Use its documented console and network facilities; do not substitute static source inspection for requested hands-on testing. Before publishing, load and follow `github-issue-creator` or `azure-work-item-creator` for the resolved destination.
 
@@ -87,11 +88,12 @@ Track this sequence; it prevents browser work from outrunning safety, evidence, 
 - [ ] Run risk-triggered workflow discovery when required, encode its source-tagged graph, evidence, unknowns, and cleanup, then complete and validate the plan and coverage matrix.
 - [ ] Generate role packets, spawn specialists, and keep mutable browser/test data isolated.
 - [ ] Establish console/network baselines, then exercise every assigned checkpoint with real clicks, typing, scrolling, keyboard input, and touch where supported.
+- [ ] For every screenshot-enabled case, run the pinned Playwright adapter against its declarative repro spec. Accept only successful assertion-backed locator captures whose sidecars and capture index pass the harness integrity check; exploration-browser screenshots are not ticket evidence.
 - [ ] Validate each immutable handoff before accepting it.
 - [ ] Reproduce candidates when needed, merge all handoffs deterministically, and record Lead triage separately from specialist claims.
 - [ ] In `auto`, generate `scan-plan.json`, scan its exact tracker keys and provider-final titles, and validate `tracker-scan.json`; skip tracker search for unresolved `draft` and all `off` runs. For Azure, populate the top-level `provider_field_validation` with every required reference name, the observed `data_type: "html"`, `read_only: false`, and direct evidence. Per-search `metadata_validation` covers labels and tags only. Then generate the gated manifest from the original handoffs and Lead triage.
 - [ ] In `auto`, publish eligible entries sequentially through the provider skill and record each external result immediately. A created Azure item must include exact read-back content digests for all manifest fields plus field-verification evidence. `draft` and `off` never enter the publishing step.
-- [ ] For each manifest screenshot or video candidate, attempt a provider attachment when supported and record `attached`, `unavailable`, or `failed` with verification or a reason. Never let an upload failure erase the evidence reference; a `required` attachment policy holds completion, while `best-effort` preserves an explicit nonfatal outcome.
+- [ ] Upload every qualifying Playwright screenshot selected for a new finding, download at least one provider attachment, match its SHA-256 digest to the local PNG, and record the verified provider URL or identifier. A failed or partial upload leaves the finding blocked and unfiled; present only retry or remain-blocked choices.
 - [ ] When remediation is authorized, require a verified created or reused ticket, build one cluster per finding unless evidence proves a shared root cause, and run each Fixer in an isolated worktree from the exact base commit.
 - [ ] The Lead validates commit policy, commits atomically, records the exact SHA/parent/message/patch in a content-bound commit result, pushes the fix branch, creates a draft PR from the sealed manifest, and reads provider title/body/base/head/draft/link metadata back. Prefer repository commitlint; then hooks/contribution rules; otherwise use the documented Conventional Commits fallback.
 - [ ] Run trusted repository checks and assign the independent regression role to a preview deployment or, when unavailable, a trusted repository-defined local startup command. Retry one failed fix/retest cycle automatically; a second failure becomes a selectable decision and the PR stays draft.
@@ -114,6 +116,7 @@ Each specialist must return coverage results plus, for every candidate finding:
 - actual behavior, expected behavior, attempt count, occurrence rate, and confidence;
 - user/business impact and proposed severity;
 - timestamped visual evidence plus redacted console and network evidence;
+- capture-index and sidecar bindings for every screenshot, including checkpoint ID and the PNG SHA-256 digest;
 - applicable requirement, UX heuristic, or accessibility criterion;
 - suspected component or cause only when clearly labeled as a hypothesis;
 - related findings/tickets, cleanup performed, and retest status.
@@ -131,6 +134,7 @@ Declare the run `complete` only when every scoped row and finding has a terminal
 - every failure is reproduced, explicitly intermittent, blocked with a reason, or held for a product decision;
 - every validated finding is filed, reused, drafted, or intentionally suppressed with a recorded rationale;
 - ticket creation and requested metadata are verified, sensitive data is absent, and test data is cleaned up where required;
+- every new ticket for a screenshot-enabled run has at least one locally integrity-verified Playwright PNG and at least one provider attachment whose downloaded bytes match that PNG's digest;
 - in a full-loop run, every eligible cluster has a verified ticket, conforming commit, provider-verified PR, independent browser retest, and explicit resolution; any missing or unsafe step keeps the PR draft and the run incomplete;
 - residual risk names all blockers, `not-run` cases, and unsupported variants.
 

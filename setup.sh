@@ -194,9 +194,13 @@ required_files=(
   "references/findings-and-ticketing.md"
   "references/github-issues.md"
   "references/harness-contract.md"
+  "references/playwright-capture.md"
   "references/regression-strategy.md"
   "references/role-briefs.md"
   "references/ux-accessibility.md"
+  "package.json"
+  "pnpm-lock.yaml"
+  "scripts/playwright_capture.mjs"
   "scripts/qa_harness.py"
 )
 
@@ -217,6 +221,12 @@ fi
 if ! python3 -B "$script_dir/scripts/qa_harness.py" --help >/dev/null; then
   fail "qa-team harness preflight failed; restore the checkout or fix the reported Python error, then retry"
 fi
+command -v node >/dev/null 2>&1 || fail "Node.js 24.14.0 or newer is required for Playwright evidence capture; install node and retry"
+if ! node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 24 || (major === 24 && minor >= 14) ? 0 : 1)'; then
+  node_version="$(node --version 2>&1 || true)"
+  fail "Node.js 24.14.0 or newer is required for Playwright evidence capture (found: ${node_version:-unknown version})"
+fi
+command -v pnpm >/dev/null 2>&1 || fail "pnpm 10.33.0 is required to install the pinned Playwright adapter; enable Corepack and retry"
 
 destinations=()
 labels=()
@@ -286,6 +296,13 @@ preflight_destination() {
 for index in "${!destinations[@]}"; do
   preflight_destination "${destinations[$index]}" "${labels[$index]}" || exit 1
 done
+
+printf 'Installing pinned Playwright dependencies and hermetic Chromium...\n'
+pnpm --dir "$script_dir" install --frozen-lockfile || fail "pnpm install failed; fix dependency access and retry"
+PLAYWRIGHT_BROWSERS_PATH=0 pnpm --dir "$script_dir" exec playwright install chromium \
+  || fail "Playwright Chromium installation failed; fix browser download access and retry"
+node "$script_dir/scripts/playwright_capture.mjs" doctor --json >/dev/null \
+  || fail "Playwright capture preflight failed; reinstall the pinned Chromium build and retry"
 
 created_links=()
 rollback_created_links() {

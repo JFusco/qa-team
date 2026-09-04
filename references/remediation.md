@@ -4,7 +4,7 @@ Read this reference only for an explicitly authorized full-loop run. Ticket-only
 
 ## Authority boundary
 
-The `browser-qa/v4` plan must set `contract.remediation.mode` to `auto`, identify the authorization source, and bind one exact GitHub or Azure Repos repository path, provider identity, base branch, and full base commit. Ticketing must independently be authorized `auto` for one exact GitHub Issues or Azure Boards target. Full-loop authority covers isolated source edits, conforming commits, pushes of `codex/qa-fix-*` branches, draft PR creation, provider read-back, ticket linkage, and browser retesting.
+The `browser-qa/v5` plan must set `contract.remediation.mode` to `auto`, identify the authorization source, and bind one exact GitHub or Azure Repos repository path, provider identity, base branch, and full base commit. Ticketing must independently be authorized `auto` for one exact GitHub Issues or Azure Boards target. Full-loop authority covers isolated source edits, conforming commits, pushes of `codex/qa-fix-*` branches, draft PR creation, provider read-back, ticket linkage, and browser retesting.
 
 It does not cover merge, deployment, release, destructive migrations, force-pushing published branches, assignment, or pre-merge ticket closure. Convert any such need into a decision rather than expanding authority.
 

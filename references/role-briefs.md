@@ -32,7 +32,7 @@ Read `references/browser-execution.md` and `references/ux-accessibility.md`. Cov
 
 Read `references/browser-execution.md`, `references/regression-strategy.md`, and `references/ux-accessibility.md`. Produce an independent signal across critical baselines, adjacent risk, shared components, and previously affected paths. Reproduce candidate defects in a clean session when assigned. Do not assume a fix works because the original screen looks correct; verify acceptance criteria, console/network behavior, and neighboring paths.
 
-In a full-loop run, this role owns the independent `retest-handoff`. Use a PR preview when available or the Lead-approved trusted local command. Cover every cluster acceptance criterion and every planned adjacent regression case with fresh evidence. Do not accept Fixer screenshots or repository test output as a substitute for browser verification.
+In a full-loop run, this role owns the independent `retest-handoff`. Use a PR preview when available or the Lead-approved trusted local command. Cover every cluster acceptance criterion and every planned adjacent regression case with fresh evidence and a `retest-capture-index.json` from the pinned Playwright adapter when screenshots are required. Do not accept Fixer screenshots, interactive-browser captures, or repository test output as a substitute for assertion-backed retest evidence.
 
 ## UX and accessibility tester
 

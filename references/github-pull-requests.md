@@ -8,4 +8,4 @@ Read this reference only when `contract.remediation.source_repository.provider` 
 - Include every affected finding and verified ticket. The implementation PR for a tracked repository change uses `Closes #ISSUE`; QA fix PR ticket semantics follow the bound tracker lifecycle.
 - Read the created PR back through GitHub and record its numeric ID, canonical URL, base/head, commit SHA, draft state, exact title digest, and exact body digest.
 - Missing sections, an invalid commit, a provider mismatch, or a read-back mismatch keeps the PR draft.
-- Attach ticket evidence through supported GitHub upload/API surfaces when available. If the authenticated path cannot upload a screenshot, retain its sanitized run-artifact reference and record an explicit attachment failure reason rather than fabricating a link.
+- Upload every manifest-selected Playwright screenshot through a supported GitHub upload/API surface, read it back, and verify a downloaded attachment digest against the local PNG. If the authenticated path cannot upload and download the evidence, keep the finding blocked and preserve the explicit failure result rather than fabricating a link.

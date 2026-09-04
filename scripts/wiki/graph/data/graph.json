@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 22,
-    "edges": 57,
+    "nodes": 24,
+    "edges": 63,
     "byType": {
       "index": 3,
-      "journal": 7,
-      "plan": 11,
+      "journal": 8,
+      "plan": 12,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.841254,
-      "y": 0.540641,
+      "x": 0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.654861,
-      "y": 0.75575,
+      "x": 0.707107,
+      "y": 0.707107,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.415415,
-      "y": 0.909632,
+      "x": 0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.142315,
-      "y": 0.989821,
+      "x": 0.258819,
+      "y": 0.965926,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": -0.142315,
-      "y": 0.989821,
+      "x": 0,
+      "y": 1,
       "size": 8
     },
     {
@@ -113,8 +113,27 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": -0.415415,
-      "y": 0.909632,
+      "x": -0.258819,
+      "y": 0.965926,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "label": "Required Playwright screenshot evidence",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 10,
+          "url": "https://github.com/jfusco/qa-team/issues/10"
+        }
+      ],
+      "bytes": 4090,
+      "degree": 4,
+      "x": -0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -132,8 +151,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.654861,
-      "y": 0.75575,
+      "x": -0.707107,
+      "y": 0.707107,
       "size": 8
     },
     {
@@ -144,8 +163,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.959493,
-      "y": 0.281733,
+      "x": 0.965926,
+      "y": 0.258819,
       "size": 12
     },
     {
@@ -156,8 +175,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.841254,
-      "y": 0.540641,
+      "x": -0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -181,8 +200,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.959493,
-      "y": 0.281733,
+      "x": -0.965926,
+      "y": 0.258819,
       "size": 8
     },
     {
@@ -212,8 +231,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.959493,
-      "y": -0.281733,
+      "x": -0.965926,
+      "y": -0.258819,
       "size": 8
     },
     {
@@ -224,8 +243,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.841254,
-      "y": -0.540641,
+      "x": -0.866025,
+      "y": -0.5,
       "size": 8
     },
     {
@@ -236,8 +255,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.654861,
-      "y": -0.75575,
+      "x": -0.707107,
+      "y": -0.707107,
       "size": 8
     },
     {
@@ -255,8 +274,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.415415,
-      "y": -0.909632,
+      "x": -0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -274,8 +293,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.142315,
-      "y": -0.989821,
+      "x": -0.258819,
+      "y": -0.965926,
       "size": 8
     },
     {
@@ -286,8 +305,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": 0.142315,
-      "y": -0.989821,
+      "x": 0,
+      "y": -1,
       "size": 8
     },
     {
@@ -298,8 +317,20 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": 0.415415,
-      "y": -0.909632,
+      "x": 0.258819,
+      "y": -0.965926,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "label": "Required Playwright Screenshot Evidence Contract",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 6239,
+      "degree": 4,
+      "x": 0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -310,8 +341,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.654861,
-      "y": -0.75575,
+      "x": 0.707107,
+      "y": -0.707107,
       "size": 8
     },
     {
@@ -345,10 +376,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 4605,
-      "degree": 13,
-      "x": 0.841254,
-      "y": -0.540641,
+      "bytes": 5046,
+      "degree": 14,
+      "x": 0.866025,
+      "y": -0.5,
       "size": 12
     },
     {
@@ -357,10 +388,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 17399,
-      "degree": 25,
-      "x": 0.959493,
-      "y": -0.281733,
+      "bytes": 19782,
+      "degree": 28,
+      "x": 0.965926,
+      "y": -0.258819,
       "size": 8
     }
   ],
@@ -385,6 +416,13 @@
       "target": "wiki/plans/2026-09-03-enforce-single-provider-ticket-routing-9314cd3e9f.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "0eeefe58fd192cea",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "24b81d93403992ac",
@@ -492,6 +530,13 @@
       "relation": "topic"
     },
     {
+      "id": "66fe067e8936f2d9",
+      "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "6742e3c7a4227a3c",
       "source": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -520,11 +565,25 @@
       "relation": "link"
     },
     {
+      "id": "7111ae01a5e6e575",
+      "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "target": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "74910e82d230cf93",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "763fa79285cfebcb",
+      "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "target": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "7648266de1a0e738",
@@ -553,6 +612,13 @@
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "7a2a6a4ca9763c18",
+      "source": "wiki/journal/2026-09-04-required-playwright-screenshot-evidence.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "853ec4274db0c503",
@@ -602,6 +668,13 @@
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-ae23f6d377.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "91018f93d0c5909e",
+      "source": "wiki/plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "9c53b0850654315a",
