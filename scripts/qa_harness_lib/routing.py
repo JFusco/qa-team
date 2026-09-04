@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterable
 
 from .core import ROLES, SCHEMA_VERSION, canonical_json, digest
+from .cms import project_cms_contract
 
 __all__ = [
     "build_agent_packets",
@@ -70,7 +71,16 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
             )
 
         profile_ids = sorted({case["variants"]["browser_profile"] for case in cases})
-        persona_ids = sorted({case["variants"]["persona"] for case in cases})
+        persona_ids = {case["variants"]["persona"] for case in cases}
+        if "cms-authoring" in assignment["roles"]:
+            cms_actors = contract["cms_authoring"]["actors"]
+            persona_ids.update(
+                cms_actors[actor_role]
+                for case in cases
+                for actor_role in case["cms_actor_roles"]
+                if cms_actors.get(actor_role) is not None
+            )
+        persona_ids = sorted(persona_ids)
         scope_ids = sorted({case["scope_id"] for case in cases})
         spec_ids = sorted(
             {case["capture_spec_id"] for case in cases if "capture_spec_id" in case}
@@ -102,7 +112,15 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
             "safety": contract["safety"],
         }
         if "cms-authoring" in assignment["roles"]:
-            projected_contract["cms_authoring"] = contract["cms_authoring"]
+            projected_contract["cms_authoring"] = project_cms_contract(
+                contract["cms_authoring"],
+                [case["cms_case_kind"] for case in cases],
+                [
+                    actor_role
+                    for case in cases
+                    for actor_role in case["cms_actor_roles"]
+                ],
+            )
 
         packet: dict[str, Any] = {
             "agent_id": assignment["agent_id"],

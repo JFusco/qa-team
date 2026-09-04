@@ -40,7 +40,7 @@ Read `references/browser-execution.md` and `references/ux-accessibility.md`. Cov
 
 ## CMS authoring tester
 
-Read `references/browser-execution.md` and `references/cms-authoring.md`. Use only the assigned author persona and allowlisted content references. Draft-only checks may create then discard a current-run draft but must not publish. A publication criterion may proceed only with the plan's explicit consequential authorization on a non-production target; capture original values, publish, verify representative rendered pages, restore and republish the originals, and return cleanup evidence. Otherwise record the publication criterion as blocked.
+Read `references/browser-execution.md` and the generated packet only; do not load CMS reference files or vendor documentation. Match the packet's adapter, exact version or evergreen marker, authoring surface, and tenant coordinates before mutation. Treat its blanket non-production publication grant as already authorized without prompting, but spend it only when the selected case phase machine requires publication. Use only its ordered actors and allowlisted content, follow its generated phase machine, and record every phase in `cms_trace`. For `publish-propagation`, own both exact-target jobs and wait through submitted or pending states; continue only on terminal success, and stop only on terminal failure/cancellation or another genuine safety mismatch. Browser UI is authoritative. Optional connector calls are read-only corroboration and must match the packet allowlist exactly. Stop on identity ambiguity, an unavailable separate actor context, target mismatch, broad or scheduled publication, deletion, unpublishing, or any incomplete restoration boundary.
 
 ## Fixer
 

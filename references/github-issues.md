@@ -21,7 +21,7 @@ Before a create operation:
 - record the scan result in the harness input;
 - hold closed or ambiguous matches for Lead review.
 
-A single open exact-key match may be reused without mutation only when the scan proves its requested labels and qualifying screenshot evidence already satisfy the v6 contract. A title-only, closed, ambiguous, metadata-incomplete, or screenshot-evidence-incomplete match is held. Automatic filing does not authorize label edits or evidence backfills.
+A single open exact-key match may be reused without mutation only when the scan proves its requested labels and qualifying screenshot evidence already satisfy the v7 contract. A title-only, closed, ambiguous, metadata-incomplete, or screenshot-evidence-incomplete match is held. Automatic filing does not authorize label edits or evidence backfills.
 
 A missing ordinary label blocks a new issue until the user chooses an existing replacement or explicitly authorizes proceeding without it. After creation or reuse, verify the URL and labels, then record the result through the harness before publishing the next entry.
 

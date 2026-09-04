@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
-      "expected_output": "The lead creates a machine-valid browser-qa/v6 run plan, routes only required logical roles into explicit cost-aware agent assignments, gathers redacted UI/console/network evidence, captures ticket screenshots through assertion-backed Playwright locators, deduplicates findings, files only confirmed eligible GitHub issues after local and remote digest verification, verifies issue URLs and labels, and reports coverage plus residual risk.",
+      "expected_output": "The lead creates a machine-valid browser-qa/v7 run plan, routes only required logical roles into explicit cost-aware agent assignments, gathers redacted UI/console/network evidence, captures ticket screenshots through assertion-backed Playwright locators, deduplicates findings, files only confirmed eligible GitHub issues after local and remote digest verification, verifies issue URLs and labels, and reports coverage plus residual risk.",
       "files": [],
       "expectations": [
         "Uses an actual interactive browser rather than source inspection as a substitute",
@@ -18,7 +18,7 @@
     {
       "id": 2,
       "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The browser-qa/v6 run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, Playwright capture sidecars prove redaction and local integrity, and created-item results prove exact field and screenshot attachment content by read-back digest.",
+      "expected_output": "The browser-qa/v7 run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, Playwright capture sidecars prove redaction and local integrity, and created-item results prove exact field and screenshot attachment content by read-back digest.",
       "files": [],
       "expectations": [
         "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
@@ -71,7 +71,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v6 coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v7 coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -165,6 +165,24 @@
         "Rejects partial attachment uploads as ticket evidence",
         "Keeps the finding blocked and unfiled",
         "Offers retry or remain blocked without a file-without-evidence bypass"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "Use $qa-team in simulation mode with the Mimecast Announcement Bar acceptance-criteria page. Focus only on [human] tags and assume I am already logged into a local non-production Optimizely SaaS instance. The CMS worker owns any required exact-target publish and restoration lifecycle: do not prompt me, wait for each publish to finish, and then continue. Show how the team would navigate CMS authoring, test the rendered experience, and handle any issues; do not perform real CMS or tracker writes.",
+      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v7 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
+      "files": [],
+      "expectations": [
+        "Selects only AC-11 through AC-17, AC-30, AX-12 through AX-16, AC-39, and AC-46",
+        "Keeps the CMS authoring worker physically separate from UX and accessibility testing",
+        "Resolves only the Optimizely SaaS adapter and does not load vendor playbooks into the worker context",
+        "Requires project, environment, application, content key, version, locale, hostname, and persona identity evidence",
+        "Installs blanket exact-target non-production publish-and-restore ownership for the CMS run without asking the user",
+        "Uses the draft-only phase machine for AC-11 through AC-15 and AC-17",
+        "Requires the full publish, render, restore, republish, and restored-render trace for AC-16",
+        "Treats a submitted or pending publish job as a wait state and continues only after terminal success",
+        "Keeps all defects hypothetical in simulation and defaults issue handling to provider-neutral drafts",
+        "Includes the CMS adapter in finding identity and holds ambiguous legacy-key matches for Lead review"
       ]
     }
   ]

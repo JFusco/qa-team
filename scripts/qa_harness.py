@@ -2,7 +2,7 @@
 """Thin public entry point for the modular browser-QA harness."""
 
 if __package__:
-    from .qa_harness_lib import *  # noqa: F401,F403 - public v6 Python API
+    from .qa_harness_lib import *  # noqa: F401,F403 - public v7 Python API
 else:
     from qa_harness_lib import *  # noqa: F401,F403 - direct script execution
 

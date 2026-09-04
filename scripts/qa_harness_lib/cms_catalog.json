@@ -1,0 +1,542 @@
+{
+  "catalog_version": "cms-catalog/v1",
+  "certification_policy": {
+    "certificate_schema": "cms-certification/v1",
+    "require_all_profiles_for_release": true
+  },
+  "certifications": [],
+  "forbidden_operations": [
+    "delete-content",
+    "full-republish",
+    "scheduled-publish",
+    "site-wide-publish",
+    "unpublish"
+  ],
+  "phase_machines": {
+    "authorized-publish": [
+      "identified",
+      "original-captured",
+      "draft-mutated",
+      "optional-review-complete",
+      "publish-submitted",
+      "publish-complete",
+      "changed-render-verified",
+      "original-restored",
+      "restore-publish-complete",
+      "restored-render-verified",
+      "cleanup-complete"
+    ],
+    "draft-only": [
+      "identified",
+      "original-captured",
+      "draft-mutated",
+      "criterion-observed",
+      "draft-discarded/original-restored",
+      "cleanup-complete"
+    ]
+  },
+  "publish_wait_policy": {
+    "mode": "terminal-state",
+    "pending_disposition": "wait",
+    "continue_status": "succeeded",
+    "failure_statuses": [
+      "cancelled",
+      "failed"
+    ],
+    "submission_phase": "publish-submitted",
+    "completion_phase": "publish-complete",
+    "restore_completion_phase": "restore-publish-complete"
+  },
+  "profiles": [
+    {
+      "adapter_id": "optimizely-saas-evergreen",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [
+        {
+          "allowed_read_operations": [
+            "cms-rest.get-content",
+            "cms-rest.get-content-version",
+            "cms-rest.get-locales",
+            "cms-rest.get-publish-status"
+          ],
+          "connector_id": "optimizely-cms-rest",
+          "scoping_mechanisms": [
+            "project-environment-application"
+          ],
+          "write_exclusion_modes": [
+            "http-method-allowlist",
+            "read-only-credential"
+          ]
+        },
+        {
+          "allowed_read_operations": [
+            "graph.get-content",
+            "graph.get-content-version"
+          ],
+          "connector_id": "optimizely-graph",
+          "scoping_mechanisms": [
+            "project-environment-application"
+          ],
+          "write_exclusion_modes": [
+            "read-only-endpoint"
+          ]
+        }
+      ],
+      "content_coordinates": {
+        "optional": [],
+        "required": [
+          "content_key",
+          "version",
+          "locale"
+        ]
+      },
+      "identity_coordinates": {
+        "application": null,
+        "environment": null,
+        "project": null
+      },
+      "product_ids": [
+        "optimizely-saas"
+      ],
+      "publish_target": {
+        "fixed": {},
+        "optional": [],
+        "required": [
+          "application_hostname",
+          "locale"
+        ]
+      },
+      "source_ids": [
+        "optimizely-cms-docs",
+        "optimizely-saas-api",
+        "optimizely-saas-publishing"
+      ],
+      "surfaces": [
+        "all-properties",
+        "content-manager",
+        "visual-builder"
+      ],
+      "version_family": "evergreen",
+      "version_pattern": "^evergreen$"
+    },
+    {
+      "adapter_id": "optimizely-paas-cms12",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [
+        {
+          "allowed_read_operations": [
+            "content-api.get-content",
+            "content-api.get-content-version",
+            "content-api.get-language",
+            "content-api.get-publish-status"
+          ],
+          "connector_id": "optimizely-content-api",
+          "scoping_mechanisms": [
+            "site-language"
+          ],
+          "write_exclusion_modes": [
+            "http-method-allowlist",
+            "read-only-credential"
+          ]
+        }
+      ],
+      "content_coordinates": {
+        "optional": [],
+        "required": [
+          "content_link",
+          "version",
+          "language"
+        ]
+      },
+      "identity_coordinates": {
+        "draft_context": [
+          "primary-draft",
+          "project"
+        ],
+        "site": null
+      },
+      "product_ids": [
+        "optimizely-paas"
+      ],
+      "publish_target": {
+        "fixed": {},
+        "optional": [],
+        "required": [
+          "site_hostname",
+          "language"
+        ]
+      },
+      "source_ids": [
+        "optimizely-cms-docs",
+        "optimizely-paas-content-editing",
+        "optimizely-paas-publishing"
+      ],
+      "surfaces": [
+        "all-properties",
+        "on-page-editing"
+      ],
+      "version_family": "12",
+      "version_pattern": "^12\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"
+    },
+    {
+      "adapter_id": "optimizely-paas-cms13",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [
+        {
+          "allowed_read_operations": [
+            "content-api.get-content",
+            "content-api.get-content-version",
+            "content-api.get-language",
+            "content-api.get-publish-status"
+          ],
+          "connector_id": "optimizely-content-api",
+          "scoping_mechanisms": [
+            "site-language"
+          ],
+          "write_exclusion_modes": [
+            "http-method-allowlist",
+            "read-only-credential"
+          ]
+        }
+      ],
+      "content_coordinates": {
+        "optional": [],
+        "required": [
+          "content_link",
+          "version",
+          "language"
+        ]
+      },
+      "identity_coordinates": {
+        "draft_context": [
+          "primary-draft",
+          "project"
+        ],
+        "site": null
+      },
+      "product_ids": [
+        "optimizely-paas"
+      ],
+      "publish_target": {
+        "fixed": {},
+        "optional": [],
+        "required": [
+          "site_hostname",
+          "language"
+        ]
+      },
+      "source_ids": [
+        "optimizely-cms-docs",
+        "optimizely-cms13",
+        "optimizely-paas-publishing"
+      ],
+      "surfaces": [
+        "all-properties",
+        "content-manager",
+        "visual-builder"
+      ],
+      "version_family": "13",
+      "version_pattern": "^13\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$"
+    },
+    {
+      "adapter_id": "contentstack-evergreen",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [
+        {
+          "allowed_read_operations": [
+            "cda.get-entry",
+            "cma.get-content-type",
+            "cma.get-entry",
+            "cma.get-environment",
+            "cma.get-locale",
+            "cma.get-publish-status",
+            "cma.get-workflow"
+          ],
+          "connector_id": "contentstack-profile-hub",
+          "scoping_mechanisms": [
+            "custom-profile-stack-binding"
+          ],
+          "write_exclusion_modes": [
+            "profile-tool-selection"
+          ]
+        }
+      ],
+      "content_coordinates": {
+        "optional": [
+          "variant"
+        ],
+        "required": [
+          "content_type_uid",
+          "entry_uid",
+          "version",
+          "locale"
+        ]
+      },
+      "identity_coordinates": {
+        "branch": null,
+        "organization": null,
+        "stack": null
+      },
+      "product_ids": [
+        "contentstack"
+      ],
+      "publish_target": {
+        "fixed": {},
+        "optional": [
+          "variant"
+        ],
+        "required": [
+          "environment_uid",
+          "branch",
+          "locale"
+        ]
+      },
+      "source_ids": [
+        "contentstack-agent-skills",
+        "contentstack-profile-hub",
+        "contentstack-publishing"
+      ],
+      "surfaces": [
+        "entry-editor",
+        "studio",
+        "visual-editor"
+      ],
+      "version_family": "evergreen",
+      "version_pattern": "^evergreen$"
+    },
+    {
+      "adapter_id": "sitecoreai-evergreen",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [
+        {
+          "allowed_read_operations": [
+            "get_all_languages",
+            "get_all_pages_by_site",
+            "get_components_on_page",
+            "get_content_item_by_id",
+            "get_content_item_by_path",
+            "get_page",
+            "get_page_path_by_live_url",
+            "get_site_information",
+            "list_sites",
+            "search_site"
+          ],
+          "connector_id": "sitecore-marketer-mcp",
+          "scoping_mechanisms": [
+            "organization-project-environment-site"
+          ],
+          "write_exclusion_modes": [
+            "per-tool-allowlist"
+          ]
+        }
+      ],
+      "content_coordinates": {
+        "optional": [],
+        "required": [
+          "item_id_or_path",
+          "version",
+          "language"
+        ]
+      },
+      "deprecated_surfaces": {
+        "explorer": {
+          "replacement": "page-builder-content",
+          "retirement_date": "2026-10-01"
+        }
+      },
+      "identity_coordinates": {
+        "environment": null,
+        "organization": null,
+        "project": null,
+        "site": null
+      },
+      "product_ids": [
+        "sitecoreai",
+        "xm-cloud"
+      ],
+      "publish_target": {
+        "fixed": {
+          "delivery_target": "experience-edge"
+        },
+        "optional": [],
+        "required": [
+          "site_hostname",
+          "delivery_target"
+        ]
+      },
+      "source_ids": [
+        "sitecoreai-docs",
+        "sitecoreai-publishing",
+        "sitecoreai-marketer-mcp",
+        "sitecoreai-explorer"
+      ],
+      "surfaces": [
+        "content-editor",
+        "page-builder-content",
+        "page-builder-editor",
+        "page-builder-templates"
+      ],
+      "version_family": "evergreen",
+      "version_pattern": "^evergreen$"
+    },
+    {
+      "adapter_id": "sitecore-onprem-10x",
+      "bundle_modes": [
+        "single-content",
+        "explicit-bundle"
+      ],
+      "connectors": [],
+      "content_coordinates": {
+        "optional": [],
+        "required": [
+          "item_id_or_path",
+          "version",
+          "language",
+          "workflow_state"
+        ]
+      },
+      "identity_coordinates": {
+        "database": [
+          "master"
+        ],
+        "instance": null,
+        "site_root": null
+      },
+      "product_ids": [
+        "sitecore-onprem"
+      ],
+      "publish_target": {
+        "fixed": {
+          "database": "master",
+          "publish_mode": "smart-publish"
+        },
+        "optional": [],
+        "required": [
+          "publishing_target",
+          "hostname",
+          "language",
+          "database",
+          "publish_mode"
+        ]
+      },
+      "source_ids": [
+        "sitecore-xp-editors",
+        "sitecore-xp-workflows",
+        "sitecore-xp-publishing",
+        "sitecore-xp-horizon"
+      ],
+      "surface_version_patterns": {
+        "horizon": "^10\\.[0-2]\\.[0-9]+(?:\\.[0-9]+)?$"
+      },
+      "surfaces": [
+        "content-editor",
+        "experience-editor",
+        "horizon"
+      ],
+      "version_family": "10.x",
+      "version_pattern": "^10\\.[0-5]\\.[0-9]+(?:\\.[0-9]+)?$"
+    }
+  ],
+  "source_provenance": [
+    {
+      "source_id": "optimizely-cms-docs",
+      "url": "https://docs.developers.optimizely.com/content-management-system",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "optimizely-saas-api",
+      "url": "https://docs.developers.optimizely.com/content-management-system/v1.0.0-CMS-SaaS/reference/introduction-to-the-cms-content-api",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "optimizely-saas-publishing",
+      "url": "https://docs.developers.optimizely.com/content-management-system/v1.0.0-CMS-SaaS/docs/publish-versions-of-content",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "optimizely-paas-content-editing",
+      "url": "https://docs.developers.optimizely.com/content-management-system/docs/creating-and-editing-content",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "optimizely-paas-publishing",
+      "url": "https://support.optimizely.com/hc/en-us/articles/4413192340365-Publish-versions-of-content",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "optimizely-cms13",
+      "url": "https://docs.developers.optimizely.com/content-management-system/v13.0.0-CMS/docs/cms-13-overview",
+      "vendor": "optimizely"
+    },
+    {
+      "source_id": "contentstack-agent-skills",
+      "url": "https://developers.contentstack.com/contentstack-agent-skills",
+      "vendor": "contentstack"
+    },
+    {
+      "source_id": "contentstack-profile-hub",
+      "url": "https://www.contentstack.com/docs/developers/mcp-profile-hub",
+      "vendor": "contentstack"
+    },
+    {
+      "source_id": "contentstack-publishing",
+      "url": "https://www.contentstack.com/docs/headless-cms/publish-an-entry",
+      "vendor": "contentstack"
+    },
+    {
+      "source_id": "sitecoreai-docs",
+      "url": "https://doc.sitecore.com/sai/en/developers/sitecoreai/sitecoreai/index.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecoreai-publishing",
+      "url": "https://doc.sitecore.com/sai/en/users/sitecoreai/publish-content-in-sitecoreai.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecoreai-marketer-mcp",
+      "url": "https://doc.sitecore.com/sai/en/users/sitecoreai/sitecore-marketer-mcp-server/marketer-mcp-tool-reference-and-other-information.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecoreai-explorer",
+      "url": "https://doc.sitecore.com/sai/en/users/sitecoreai/manage-content/explorer.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecore-xp-editors",
+      "url": "https://doc.sitecore.com/xp/en/users/latest/sitecore-experience-platform/the-editing-tools.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecore-xp-workflows",
+      "url": "https://doc.sitecore.com/xp/en/users/100/sitecore-experience-platform/workflows-and-the-workbox.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecore-xp-publishing",
+      "url": "https://doc.sitecore.com/xp/en/developers/104/platform-administration-and-architecture/publishing.html",
+      "vendor": "sitecore"
+    },
+    {
+      "source_id": "sitecore-xp-horizon",
+      "url": "https://doc.sitecore.com/xp/en/users/102/sitecore-experience-platform/edit-a-page-in-the-horizon-page-editor.html",
+      "vendor": "sitecore"
+    }
+  ]
+}
