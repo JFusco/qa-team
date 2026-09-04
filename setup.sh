@@ -210,7 +210,6 @@ required_files=(
   "scripts/qa_harness_lib/capture.py"
   "scripts/qa_harness_lib/cli.py"
   "scripts/qa_harness_lib/cms.py"
-  "scripts/qa_harness_lib/cms_catalog.json"
   "scripts/qa_harness_lib/core.py"
   "scripts/qa_harness_lib/finalization.py"
   "scripts/qa_harness_lib/handoff.py"

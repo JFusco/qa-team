@@ -359,18 +359,9 @@ def cms_plan_fixture(*, publish_boundary: str = "draft-only") -> dict:
     case.update(
         {
             "owner": "cms-authoring",
-            "scenario_id": "cms-setting-authoring",
-            "title": "CMS settings can be authored and restored",
-            "cms_case_kind": (
-                "publish-propagation"
-                if publish_boundary == "authorized-publish"
-                else "field-authoring"
-            ),
-            "cms_actor_roles": (
-                ["author", "publisher"]
-                if publish_boundary == "authorized-publish"
-                else ["author"]
-            ),
+            "scenario_id": "published-setting-propagates",
+            "title": "Published settings propagate and can be restored",
+            "cms_publication_required": True,
         }
     )
     plan["agent_assignments"] = [
@@ -383,143 +374,21 @@ def cms_plan_fixture(*, publish_boundary: str = "draft-only") -> dict:
         }
     ]
     plan["contract"]["cms_authoring"] = {
-        "platform": {
-            "product": "optimizely-paas",
-            "version": "12.22.3",
-            "release_marker": "cms-12.22.3",
-            "authoring_surface": "all-properties",
-            "identity_coordinates": {
-                "site": "staging-site",
-                "draft_context": "primary-draft",
-            },
-            "identity_evidence": [
-                {
-                    "field": field,
-                    "source": "user-instruction",
-                    "reference": f"cms-platform-{field}",
-                }
-                for field in (
-                    "product",
-                    "version",
-                    "release-marker",
-                    "authoring-surface",
-                )
-            ],
-        },
         "cms_base_url": "https://staging.example.test/episerver/cms",
-        "actors": {"author": "buyer", "publisher": "buyer"},
-        "workflow": {"mode": "none"},
-        "allowed_content_refs": [
-            {
-                "ref_id": "announcement-bar",
-                "coordinates": {
-                    "content_link": "42_123",
-                    "version": "7",
-                    "language": "en-US",
-                },
-            }
-        ],
-        "publication": {
-            "boundary": publish_boundary,
-            "mode": "single-content",
-            "affected_ref_ids": ["announcement-bar"],
-            "target": (
-                {"site_hostname": "staging.example.test", "language": "en-US"}
-                if publish_boundary == "authorized-publish"
-                else None
-            ),
-            "restore_required": True,
-        },
-        "corroboration": {"mode": "none"},
+        "author_persona_id": "buyer",
+        "allowed_content_refs": ["site-settings/announcement-bar"],
+        "publish_boundary": publish_boundary,
+        "restore_required": True,
     }
-    plan["contract"]["safety"]["forbidden_actions"] += [
-        "delete-content",
-        "full-republish",
-        "scheduled-publish",
-        "site-wide-publish",
-        "unpublish",
-    ]
     if publish_boundary == "authorized-publish":
         plan["contract"]["safety"].update(
             {
                 "mutation_policy": "authorized-consequential",
-                "authorization_source": "cms-nonproduction-blanket-publish-grant",
+                "authorization_source": "explicit-user-authorization",
                 "cleanup": "required",
             }
         )
     return plan
-
-
-def cms_publish_trace_fixture(plan: dict, *, cleanup_evidence_id: str = "ev-a-cleanup") -> tuple[dict, list[dict]]:
-    phases = [
-        "identified",
-        "original-captured",
-        "draft-mutated",
-        "publish-submitted",
-        "publish-complete",
-        "changed-render-verified",
-        "original-restored",
-        "restore-publish-complete",
-        "restored-render-verified",
-        "cleanup-complete",
-    ]
-    original_digest = "sha256:" + "1" * 64
-    changed_digest = "sha256:" + "2" * 64
-    evidence: list[dict] = []
-    events: list[dict] = []
-    target = plan["contract"]["cms_authoring"]["publication"]["target"]
-    for index, phase in enumerate(phases):
-        evidence_id = cleanup_evidence_id if phase == "cleanup-complete" else f"ev-cms-{index:02d}"
-        if phase != "cleanup-complete":
-            evidence.append(
-                {
-                    "evidence_id": evidence_id,
-                    "kind": "network" if phase in {"publish-submitted", "publish-complete", "restore-publish-complete"} else "ui",
-                    "summary": f"Observed CMS lifecycle phase {phase}.",
-                    "redaction_status": "reviewed-safe",
-                }
-            )
-        restored_phase = phase in {
-            "original-restored",
-            "restore-publish-complete",
-            "restored-render-verified",
-            "cleanup-complete",
-        }
-        event = {
-            "phase": phase,
-            "actor_role": (
-                "publisher"
-                if phase in {"publish-submitted", "publish-complete", "restore-publish-complete"}
-                else "author"
-            ),
-            "persona_id": "buyer",
-            "occurred_at": f"2026-09-04T16:{index:02d}:00Z",
-            "revision_id": f"revision-{index}",
-            "value_digest": original_digest if restored_phase or index < 2 else changed_digest,
-            "evidence_ids": [evidence_id],
-        }
-        if phase in {"publish-submitted", "publish-complete", "restore-publish-complete"}:
-            event["publish_job"] = {
-                "job_id": "publish-job" if phase != "restore-publish-complete" else "restore-job",
-                "status": "submitted" if phase == "publish-submitted" else "succeeded",
-                "target": copy.deepcopy(target),
-                "mode": "immediate",
-                "scope": "content",
-            }
-        events.append(event)
-    return (
-        {
-            "adapter_id": "optimizely-paas-cms12",
-            "refs": [
-                {
-                    "ref_id": "announcement-bar",
-                    "last_phase": "cleanup-complete",
-                    "events": events,
-                }
-            ],
-        },
-        evidence,
-    )
 
 
 IDENTITY = {
@@ -934,14 +803,10 @@ def scan_fixture(
         "searches": [
             {
                 "tracking_key": key,
-                "legacy_tracking_key": None,
                 "performed": True,
                 "exact_title": "[Bug] Rapid checkout submission creates duplicate orders",
                 "metadata_validation": "not-required",
-                "matches": [
-                    {"legacy_key_match": False, **match}
-                    for match in (matches or [])
-                ],
+                "matches": matches or [],
             }
         ],
     }
@@ -1015,12 +880,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
 
     def test_legacy_plans_are_rejected_with_clear_version_error(self) -> None:
-        for legacy_version in (
-            "browser-qa/v1",
-            "browser-qa/v2",
-            "browser-qa/v4",
-            "browser-qa/v6",
-        ):
+        for legacy_version in ("browser-qa/v1", "browser-qa/v2", "browser-qa/v4"):
             with self.subTest(legacy_version=legacy_version):
                 value = copy.deepcopy(self.plan)
                 value["schema_version"] = legacy_version
@@ -1478,49 +1338,56 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("must be owned by ux-accessibility", caught.exception.message)
 
     def test_cms_publication_is_blocked_or_restored_under_explicit_boundaries(self) -> None:
-        draft_plan = cms_plan_fixture(publish_boundary="authorized-publish")
-        draft_plan["coverage"][0]["cms_case_kind"] = "field-authoring"
-        draft_plan["coverage"][0]["cms_actor_roles"] = ["author"]
+        draft_plan = cms_plan_fixture()
         qh.validate_plan(draft_plan)
         unsafe = copy.deepcopy(self.handoff)
         unsafe["source"].update({"agent_id": "cms-author-a", "roles": ["cms-authoring"]})
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(unsafe, draft_plan)
-        self.assertIn("requires cms_trace", caught.exception.message)
+        self.assertIn("must be blocked", caught.exception.message)
 
         blocked = copy.deepcopy(unsafe)
         blocked["executions"][0]["status"] = "blocked"
         blocked["executions"][0]["blocked_reason"] = "Publication was not authorized."
-        blocked["executions"][0]["cms_blocker_kind"] = "publication-authorization-missing"
         blocked["executions"][0]["checkpoint_results"][2].update(
             {"status": "blocked", "reason": "Publication was not authorized."}
         )
         blocked["findings"] = []
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_handoff(blocked, draft_plan)
-        self.assertIn("already supplied by the non-production blanket grant", caught.exception.message)
+        qh.validate_handoff(blocked, draft_plan)
 
         publish_plan = cms_plan_fixture(publish_boundary="authorized-publish")
         qh.validate_plan(publish_plan)
         published = copy.deepcopy(unsafe)
-        published["findings"][0]["identity"]["cms_adapter_id"] = "optimizely-paas-cms12"
-        cms_trace, cms_evidence = cms_publish_trace_fixture(publish_plan)
-        published["executions"][0]["evidence"].extend(cms_evidence)
-        published["executions"][0]["cms_trace"] = cms_trace
+        published["executions"][0]["evidence"].append(
+            {
+                "evidence_id": "ev-a-restoration",
+                "kind": "ui",
+                "summary": "Original announcement settings were restored and republished.",
+                "redaction_status": "reviewed-safe",
+            }
+        )
+        published["executions"][0]["cms_publication"] = {
+            "content_ref": "site-settings/announcement-bar",
+            "state": "restored",
+            "original_values_evidence_ids": ["ev-a-console"],
+            "publication_evidence_ids": ["ev-a-network"],
+            "rendered_page_evidence_ids": ["ev-a-ui"],
+            "restoration_evidence_ids": ["ev-a-restoration"],
+            "cleanup_evidence_ids": ["ev-a-cleanup"],
+            "restored_and_republished": True,
+        }
         qh.validate_handoff(published, publish_plan)
         reused_evidence = copy.deepcopy(published)
-        reused_evidence["executions"][0]["cms_trace"]["refs"][0]["events"][6][
-            "evidence_ids"
-        ] = ["ev-cms-02"]
+        reused_evidence["executions"][0]["cms_publication"][
+            "restoration_evidence_ids"
+        ] = ["ev-a-ui"]
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(reused_evidence, publish_plan)
         self.assertIn("distinct evidence", caught.exception.message)
-        published["executions"][0]["cms_trace"]["refs"][0]["events"][6][
-            "value_digest"
-        ] = "sha256:" + "3" * 64
+        published["executions"][0]["cms_publication"]["restored_and_republished"] = False
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(published, publish_plan)
-        self.assertIn("must equal", caught.exception.message)
+        self.assertIn("must match", caught.exception.message)
 
     def test_finalization_reports_intentionally_skipped_roles_without_gaps(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -2143,7 +2010,6 @@ class HarnessTests(unittest.TestCase):
                     "state": "open",
                     "title": title,
                     "key_match": True,
-                    "legacy_key_match": False,
                     "title_match": True,
                     "observed_tracking_key": key,
                     "key_evidence": "Exact tracking-key line observed in the work item body.",
@@ -2158,7 +2024,6 @@ class HarnessTests(unittest.TestCase):
                     "searches": [
                         {
                             "tracking_key": key,
-                            "legacy_tracking_key": None,
                             "performed": True,
                             "exact_title": title,
                             "metadata_validation": "passed",
@@ -2451,7 +2316,6 @@ class HarnessTests(unittest.TestCase):
             "searches": [
                 {
                     "tracking_key": key,
-                    "legacy_tracking_key": None,
                     "performed": True,
                     "exact_title": "Rapid checkout submission creates duplicate orders",
                     "metadata_validation": "passed",

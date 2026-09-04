@@ -7,8 +7,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
-from .core import EXIT_TICKET_CONFLICT, HarnessError, RISK_VALUES, SCHEMA_VERSION, SEVERITY_RANK, TICKET_RESULT_VALUES, canonical_json, canonical_text, digest, document_digest, expect_bool, expect_digest, expect_enum, expect_int, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_string_list, fail, finding_key, has_secret, required_provider_fields, seal_artifact, tracking_key, verify_artifact_seal
-from .cms import cms_legacy_finding_identity
+from .core import EXIT_TICKET_CONFLICT, HarnessError, RISK_VALUES, SCHEMA_VERSION, SEVERITY_RANK, TICKET_RESULT_VALUES, canonical_json, canonical_text, digest, document_digest, expect_bool, expect_digest, expect_enum, expect_int, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_string_list, fail, has_secret, required_provider_fields, seal_artifact, tracking_key, verify_artifact_seal
 from .handoff import validate_ticket_results, validate_tracker_scan
 from .ledger import validate_ledger
 
@@ -421,21 +420,6 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             "qa", {"finding_key": finding["finding_key"], "ticket_target": "unresolved"}
         )
         search = scan_map.get(key)
-        if search is not None and target is not None:
-            legacy_finding_key = finding_key(
-                cms_legacy_finding_identity(finding["identity"])
-            )
-            expected_legacy_key = (
-                tracking_key(target, legacy_finding_key)
-                if legacy_finding_key != finding["finding_key"]
-                else None
-            )
-            if search.get("legacy_tracking_key") != expected_legacy_key:
-                fail(
-                    "tracker scan legacy key does not match the CMS finding identity",
-                    "tracker-scan:$.searches",
-                    details={"tracking_key": key},
-                )
         provider = target["provider"] if target else "unresolved"
         plain_title = canonical_text(finding["title"])
         provider_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
@@ -470,25 +454,18 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
         disposition = decision.get("disposition")
         mode = ticketing["mode"]
         all_matches = (search or {}).get("matches", [])
-        current_key_matches = [match for match in all_matches if match["key_match"]]
-        legacy_key_matches = [match for match in all_matches if match.get("legacy_key_match")]
-        key_matches = current_key_matches + legacy_key_matches
-        title_only_matches = [
-            match
-            for match in all_matches
-            if match["title_match"] and not match["key_match"] and not match.get("legacy_key_match")
-        ]
-        open_matches = [match for match in current_key_matches if match["state"] == "open"]
-        closed_matches = [match for match in current_key_matches if match["state"] in {"closed", "resolved"}]
+        key_matches = [match for match in all_matches if match["key_match"]]
+        title_only_matches = [match for match in all_matches if match["title_match"] and not match["key_match"]]
+        open_matches = [match for match in key_matches if match["state"] == "open"]
+        closed_matches = [match for match in key_matches if match["state"] in {"closed", "resolved"}]
         metadata_requested = bool(ticketing.get("requested_labels") or ticketing.get("requested_tags"))
-        if metadata_requested and len(open_matches) == 1 and len(current_key_matches) == 1 and not legacy_key_matches:
+        if metadata_requested and len(open_matches) == 1 and len(key_matches) == 1:
             if open_matches[0].get("requested_metadata_satisfied") is not True:
                 reasons.append("G020_REUSE_METADATA_NOT_VERIFIED")
         if (
             plan["contract"]["capture"]["screenshots"] == "required"
             and len(open_matches) == 1
-            and len(current_key_matches) == 1
-            and not legacy_key_matches
+            and len(key_matches) == 1
             and open_matches[0].get("screenshot_evidence_validation") != "passed"
         ):
             reasons.append("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED")
@@ -507,10 +484,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             draft_blockers = [reason for reason in reasons if reason != "G008_TARGET_UNRESOLVED"]
             operation = "hold" if draft_blockers else "draft"
         elif not reasons:
-            if legacy_key_matches:
-                operation = "hold"
-                reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-            elif len(open_matches) == 1 and len(current_key_matches) == 1:
+            if len(open_matches) == 1 and len(key_matches) == 1:
                 operation = "reuse"
                 matched_url = open_matches[0]["url"]
                 matched_external_id = open_matches[0]["external_id"]
@@ -519,7 +493,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             elif closed_matches:
                 operation = "hold"
                 reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
-            elif len(current_key_matches) > 1:
+            elif len(key_matches) > 1:
                 operation = "hold"
                 reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
             elif title_only_matches:
@@ -530,9 +504,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                 reasons.append("G019_TRACKER_STATE_UNRESOLVED")
             else:
                 operation = "create"
-        elif search and legacy_key_matches:
-            reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-        elif search and len(current_key_matches) > 1:
+        elif search and len(key_matches) > 1:
             reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
         elif search and closed_matches:
             reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")

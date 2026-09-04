@@ -118,7 +118,7 @@ __all__ = [
     "verify_artifact_seal",
 ]
 
-SCHEMA_VERSION = "browser-qa/v7"
+SCHEMA_VERSION = "browser-qa/v6"
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"
@@ -184,11 +184,8 @@ ROLES = {
         "Return candidates and evidence; do not publish tickets.",
     ],
     "cms-authoring": [
-        "Confirm the packet's exact CMS adapter, version, release marker, surface, and tenant coordinates before mutation.",
-        "Follow only the generated phase machine for allowlisted content; browser evidence remains authoritative.",
-        "Treat publication_grant as already authorized without a user prompt, but activate it only when the case phase machine requires publishing.",
-        "When publish_wait_policy is present, retain ownership while jobs are submitted or pending and continue only after terminal success.",
-        "Use optional connector reads only from the packet allowlist; never invoke connector writes or broad publication operations.",
+        "Exercise CMS authoring forms, content constraints, publication boundaries, rendered propagation, and restoration.",
+        "Use only allowlisted test content; never publish without explicit consequential authorization and cleanup evidence.",
         "Return candidates and evidence; do not publish tickets.",
     ],
 }

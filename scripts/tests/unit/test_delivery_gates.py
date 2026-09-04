@@ -35,8 +35,6 @@ class DeliveryGateTests(unittest.TestCase):
             "release:dry",
             "release:preflight",
             "release:preflight:selftest",
-            "cms:catalog",
-            "cms:certifications",
         ):
             self.assertIn(script, package["scripts"])
         dependencies = package["devDependencies"]
@@ -80,7 +78,6 @@ class DeliveryGateTests(unittest.TestCase):
             "pnpm run release:preflight",
             "pnpm run release:preflight:selftest",
             "pnpm run verify:ci",
-            "pnpm run cms:certifications",
             "pnpm exec semantic-release",
         ]
         self.assertIn('PLAYWRIGHT_BROWSERS_PATH: "0"', workflow)

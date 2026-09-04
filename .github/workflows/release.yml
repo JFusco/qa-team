@@ -62,9 +62,6 @@ jobs:
       - name: Verify repository
         run: pnpm run verify:ci
 
-      - name: Verify live CMS certifications
-        run: pnpm run cms:certifications
-
       - name: Create tag, changelog, version commit, and GitHub release
         env:
           GITHUB_TOKEN: ${{ github.token }}

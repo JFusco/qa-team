@@ -15,7 +15,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Captures ticket screenshots through pinned Playwright, using explicit assertions, locator-only framing, animation suppression, redaction masks, integrity sidecars, and sealed capture indexes.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
 - Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
-- Resolves human CMS authoring against one executable adapter catalog, then gives a dedicated worker only the selected profile, exact tenant boundary, generated lifecycle, and read-only corroboration allowlist.
+- Routes human CMS authoring criteria through an on-demand specialist with fail-closed publication and restoration controls.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
 - Optionally carries verified tickets through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
 
@@ -28,10 +28,10 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 | Functional and state explorer | Tests primary, alternate, negative, permission, transition, persistence, and cross-module behavior. |
 | Regression tester | Independently checks critical baselines, adjacent risk, shared components, and fix verification. |
 | UX and accessibility tester | Reviews usability, responsive behavior, keyboard and focus flow, semantics, content, and interaction consistency. |
-| CMS authoring tester | Runs alone for human form, constraint, placement, workflow, preview, localization/versioning, or authorized publish-propagation criteria. |
+| CMS authoring tester | Runs only for human CMS-form, authoring-constraint, or authorized publish-propagation criteria. |
 | Fixer (full-loop only) | Implements one authorized root-cause cluster in an isolated worktree and returns evidence to the Lead. |
 
-The mapper runs only when its risk triggers apply. Functional, regression, UX/accessibility, and CMS roles are likewise invoked only when routed cases need them. Compatible non-CMS logical roles may share one physical agent only when their model and effort match, their complete coverage `variants` objects are identical, and no independence rule applies; CMS coverage always receives a dedicated physical worker. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
+The mapper runs only when its risk triggers apply. Functional, regression, UX/accessibility, and CMS roles are likewise invoked only when routed cases need them. Compatible logical roles may share one physical agent only when their model and effort match, their complete coverage `variants` objects are identical, and no independence rule applies; target and safety boundaries are already shared by the whole plan. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
 
 ## Ticket modes
 
@@ -143,7 +143,7 @@ Every mutable application artifact created during discovery or specialist testin
 The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v7 plan
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v6 plan
      -> minimal agent packets -> asserted Playwright captures -> checkpointed specialist handoffs
      -> capture integrity validation -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
@@ -154,9 +154,9 @@ safe discovery boundary -> source-tagged workflow map -> browser-qa/v7 plan
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v7`; v6 and older run directories remain immutable, and unfinished work restarts from fresh v7 templates. CMS finding identity includes its resolved adapter, and scan plans search both its current key and legacy v6 key; legacy matches are held for Lead review. Reuse a proven open current-key ticket only when its existing screenshot evidence and requested metadata already satisfy v7. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
+The current harness accepts only `browser-qa/v6`; prior v5 and older run directories remain immutable, and unfinished work restarts from fresh v6 templates. Before any create, search by the deterministic exact tracking key. Reuse a proven open exact-key ticket only when its existing screenshot evidence and requested metadata already satisfy v6; never backfill or recreate it during the restart.
 
-Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.4-mini` with `low` effort. A `gpt-5.6-terra`/`medium` browser assignment is valid only when its `escalation_of` resolves to one prior top-level Mini/low model-capability block with the same roles and case IDs and a different agent; Mapper escalation uses the same rule with role `mapper` and no case IDs. Each block authorizes exactly one escalation. Fixer work uses Terra/medium under its separate remediation contract. The harness never silently substitutes an unavailable model/effort. Agent packets use `fork_turns: "none"` and contain only assigned workflow data, referenced profiles/personas, safety boundaries, capture specifications, and applicable role guidance. CMS packets additionally contain only the resolved adapter, tenant preflight, allowed records and actors, exact target, read-only operations, forbidden operations, and generated phase machine—never provenance, certification records, other vendors, or reference paths.
+Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.4-mini` with `low` effort. A `gpt-5.6-terra`/`medium` browser assignment is valid only when its `escalation_of` resolves to one prior top-level Mini/low model-capability block with the same roles and case IDs and a different agent; Mapper escalation uses the same rule with role `mapper` and no case IDs. Each block authorizes exactly one escalation. Fixer work uses Terra/medium under its separate remediation contract. The harness never silently substitutes an unavailable model/effort. Agent packets use `fork_turns: "none"` and contain only the assigned workflow subgraph, referenced profiles/personas, safety boundaries, capture specifications, applicable role guidance, and any exact capability block that authorized escalation. Packet bytes and invocation counts are deterministic cost proxies; they are not presented as exact token totals.
 
 Start a run with absolute paths:
 
@@ -173,16 +173,6 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   agent-packets --plan "$QA_RUN_DIR/plan.json" \
   --out "$QA_RUN_DIR/agent-packets.json"
-```
-
-QA/TA staff certify an adapter from an authenticated non-production publish/restore run. The command emits one sanitized certificate and, with `--register`, stores only that sealed certificate in the catalog:
-
-```bash
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" certify-cms \
-  --plan "$QA_RUN_DIR/plan.json" \
-  --handoff "$QA_RUN_DIR/handoffs/cms.json" \
-  --out "$QA_RUN_DIR/cms-certification.json" \
-  --register
 ```
 
 See [the harness contract](references/harness-contract.md) for artifact schemas, phase commands, ticket gates, stable identity rules, and exit codes.
@@ -204,8 +194,6 @@ pnpm validate
 | --- | --- |
 | `pnpm run check:setup` | Run focused installer syntax and behavior tests. |
 | `pnpm run capture:doctor` | Verify the exact pinned Playwright package and hermetic Chromium runtime. |
-| `pnpm run cms:catalog` | Validate the executable CMS catalog, profiles, provenance, and registered certificate integrity. |
-| `pnpm run cms:certifications` | Enforce the release-only gate requiring a live certificate for every CMS adapter. |
 | `pnpm test` / `pnpm run test:unit` | Run the Python unit suite. |
 | `pnpm run test:fast` | Run the fast unit-test lane. |
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |

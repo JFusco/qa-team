@@ -723,7 +723,7 @@ def validate_finding_identity(value: Any, path: str) -> dict[str, str]:
         "failure_code",
         "expected_invariant_id",
     }
-    expect_keys(identity, path, required=fields, optional={"cms_adapter_id"})
+    expect_keys(identity, path, required=fields)
     for field in fields - {"route_pattern"}:
         expect_stable_id(identity[field], f"{path}.{field}")
     route = expect_string(identity["route_pattern"], f"{path}.route_pattern")
@@ -731,8 +731,6 @@ def validate_finding_identity(value: Any, path: str) -> dict[str, str]:
         fail("route_pattern must be a canonical origin-free path", f"{path}.route_pattern")
     if "://" in route or "?" in route or "#" in route:
         fail("route_pattern must exclude origin, query, and fragment", f"{path}.route_pattern")
-    if "cms_adapter_id" in identity:
-        expect_stable_id(identity["cms_adapter_id"], f"{path}.cms_adapter_id")
     return identity
 
 

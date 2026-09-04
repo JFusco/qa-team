@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
-from .core import EXIT_GATE, HarnessError, SCHEMA_VERSION, canonical_text, document_digest, finding_key, required_provider_fields, seal_artifact, tracking_key
-from .cms import cms_legacy_finding_identity
+from .core import EXIT_GATE, HarnessError, SCHEMA_VERSION, canonical_text, document_digest, required_provider_fields, seal_artifact, tracking_key
 from .ledger import validate_ledger
 
 __all__ = [
@@ -20,12 +19,6 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
     searches = []
     for finding in ledger["findings"]:
         key = tracking_key(target, finding["finding_key"])
-        legacy_finding_key = finding_key(cms_legacy_finding_identity(finding["identity"]))
-        legacy_key = (
-            tracking_key(target, legacy_finding_key)
-            if legacy_finding_key != finding["finding_key"]
-            else None
-        )
         plain_title = canonical_text(finding["title"])
         title = f"[Bug] {plain_title}" if target["provider"] == "github" and not plain_title.startswith("[Bug] ") else plain_title
         searches.append(
@@ -34,9 +27,6 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
                 "tracking_key": key,
                 "exact_title": title,
                 "tracking_key_query": f'"Tracking key: {key}"',
-                "legacy_finding_key": legacy_finding_key if legacy_key else None,
-                "legacy_tracking_key": legacy_key,
-                "legacy_tracking_key_query": f'"Tracking key: {legacy_key}"' if legacy_key else None,
                 "title_query": title,
             }
         )
