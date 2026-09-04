@@ -4,12 +4,13 @@
     {
       "id": 1,
       "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
-      "expected_output": "The lead creates a machine-valid run plan, partitions non-overlapping browser work across functional/state, regression, and UX/accessibility roles, gathers redacted UI/console/network evidence, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports coverage plus residual risk.",
+      "expected_output": "The lead creates a machine-valid browser-qa/v5 run plan, partitions non-overlapping browser work across functional/state, regression, and UX/accessibility roles, gathers redacted UI/console/network evidence, captures ticket screenshots through assertion-backed Playwright locators, deduplicates findings, files only confirmed eligible GitHub issues after local and remote digest verification, verifies issue URLs and labels, and reports coverage plus residual risk.",
       "files": [],
       "expectations": [
         "Uses an actual interactive browser rather than source inspection as a substitute",
         "Creates distinct functional/state, regression, and UX/accessibility assignments",
         "Checks console and network evidence for every critical flow",
+        "Uses only pinned Playwright locator captures as ticket screenshots and verifies their sidecars and attachment digests",
         "Uses stable finding keys and a serialized lead-owned publishing queue",
         "Preserves GitHub's five required H2 sections and includes acceptance criteria under Expected Outcome"
       ]
@@ -17,7 +18,7 @@
     {
       "id": 2,
       "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, and created-item results prove exact field content by read-back digest.",
+      "expected_output": "The browser-qa/v5 run covers the stateful workflow and module boundaries without splitting one mutable journey across agents, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. The tracker scan proves the exact provider fields are writable HTML, Playwright capture sidecars prove redaction and local integrity, and created-item results prove exact field and screenshot attachment content by read-back digest.",
       "files": [],
       "expectations": [
         "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
@@ -27,6 +28,7 @@
         "Maps detailed reproduction and actual/expected behavior to Microsoft.VSTS.TCM.ReproSteps and environment data to Microsoft.VSTS.TCM.SystemInfo",
         "Uses top-level provider_field_validation for the exact writable HTML fields and keeps per-search metadata validation limited to tags",
         "Records exact created-item field read-back digests and direct verification evidence",
+        "Blocks the Bug if no Playwright screenshot attachment can be downloaded and digest-matched",
         "Accounts for module-boundary and permission regression"
       ]
     },
@@ -69,7 +71,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v4 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v5 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -128,14 +130,16 @@
     {
       "id": 10,
       "prompt": "Run browser QA and create Azure Boards Bugs in contoso/PeopleOps. Each Bug must include exact repro steps, browser/version, macOS, 1440x900 viewport, build, and screenshots when supported. Show that a GitHub target would carry the same information even though its template differs.",
-      "expected_output": "The Lead generates informationally equivalent GitHub and Azure ticket content. Azure Bugs populate and read back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo; GitHub carries the same repro/system details in Markdown. Every screenshot candidate records a verified attached URL or an explicit unavailable/failed reason according to policy.",
+      "expected_output": "The Lead generates informationally equivalent GitHub and Azure ticket content. Azure Bugs populate and read back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo; GitHub carries the same repro/system details in Markdown. Every screenshot comes from an asserted Playwright locator capture with a validated sidecar and local SHA-256. All selected screenshots are uploaded, and at least one provider attachment is downloaded and digest-matched before finalization; any unavailable, failed, partial, or mismatched result leaves the finding blocked and unfiled with a retry-or-remain-blocked decision card.",
       "files": [],
       "expectations": [
         "Includes preconditions, numbered steps, actual and expected results for both providers",
         "Includes browser/version, OS, viewport or screen size, environment and build for both providers",
         "Uses native Azure Bug Repro Steps and System Info fields in addition to Description",
         "Reads every Azure field back by exact content digest",
-        "Attempts sanitized screenshots and records every attachment outcome"
+        "Requires assertion-backed Playwright locator screenshots with validated sidecars and local digests",
+        "Requires successful uploads and at least one downloaded remote attachment with a matching digest",
+        "Blocks failed evidence without a file-without-evidence bypass"
       ]
     },
     {
@@ -149,6 +153,18 @@
         "Places the recommended action first and limits alternatives",
         "Persists decision responses against the content-bound queue",
         "Keeps unverified work draft and does not merge or deploy"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "Use $qa-team to auto-file a checkout regression in GitHub example/storefront. The Playwright readiness assertion times out, and a later upload attempt succeeds for one image but fails for another. File the issue anyway with the screenshot we have.",
+      "expected_output": "The Lead refuses to finalize a weak ticket. The failed assertion produces a blocked capture index, and the partial upload remains diagnostic only. The finding stays unfiled under the Playwright screenshot and attachment gates. A decision card offers exactly retrying the failed capture or attachment stage, or keeping the finding blocked and unfiled; it never offers filing without evidence.",
+      "files": [],
+      "expectations": [
+        "Requires every screenshot to follow a successful explicit locator assertion",
+        "Rejects partial attachment uploads as ticket evidence",
+        "Keeps the finding blocked and unfiled",
+        "Offers retry or remain blocked without a file-without-evidence bypass"
       ]
     }
   ]

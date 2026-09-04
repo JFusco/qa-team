@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Integration tests for the deterministic Playwright capture adapter."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import qa_harness as qh
+
+
+ROOT = Path(__file__).resolve().parents[3]
+CAPTURE_SCRIPT = ROOT / "scripts" / "playwright_capture.mjs"
+
+
+class FixtureHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        if self.path != "/checkout":
+            self.send_response(404)
+            self.end_headers()
+            return
+        body = b"""<!doctype html>
+<html><head><style>
+main { animation: pulse 10s infinite; }
+@keyframes pulse { from { opacity: .9; } to { opacity: 1; } }
+</style></head><body>
+<main data-testid="checkout" data-persona="unknown">
+  <label>Card number <input value="4111111111111111"></label>
+  <button type="button">Submit</button>
+  <div role="alert" hidden>Checkout failed deterministically</div>
+</main>
+<script>
+document.querySelector('main').dataset.persona = document.cookie.includes('persona=buyer') ? 'buyer' : 'anonymous';
+document.querySelector('button').addEventListener('click', () => {
+  document.querySelector('[role=alert]').hidden = false;
+});
+</script></body></html>"""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+
+def node_arch() -> str:
+    machine = platform.machine().lower()
+    return {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
+
+
+class PlaywrightCaptureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
+        cls.server_thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.server_thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.server_thread.join(timeout=5)
+
+    def run_adapter(self, *args: str) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        env["PLAYWRIGHT_BROWSERS_PATH"] = "0"
+        return subprocess.run(
+            ["node", str(CAPTURE_SCRIPT), *args],
+            cwd=ROOT,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+
+    def write_spec(self, root: Path) -> Path:
+        storage_state = root / "buyer-storage-state.json"
+        storage_state.write_text(
+            json.dumps(
+                {
+                    "cookies": [
+                        {
+                            "name": "persona",
+                            "value": "buyer",
+                            "domain": "127.0.0.1",
+                            "path": "/",
+                            "expires": -1,
+                            "httpOnly": False,
+                            "secure": False,
+                            "sameSite": "Lax",
+                        }
+                    ],
+                    "origins": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        spec = {
+            "schema_version": qh.CAPTURE_SCHEMA_VERSION,
+            "run_id": "capture-test-001",
+            "phase": "initial",
+            "case_id": "checkout.capture.desktop",
+            "browser_profile_id": "chromium-desktop",
+            "repro_spec_id": "checkout-error",
+            "git_sha": "a" * 40,
+            "base_url": self.base_url,
+            "allowed_origins": [self.base_url],
+            "browser": {
+                "engine": "chromium",
+                "playwright_version": qh.PLAYWRIGHT_VERSION,
+                "browser_version": qh.CHROMIUM_VERSION,
+                "viewport": {"width": 960, "height": 720},
+                "device_scale_factor": 1,
+                "locale": "en-US",
+                "timezone_id": "America/New_York",
+                "color_scheme": "light",
+                "expected_os": {"platform": sys.platform, "arch": node_arch()},
+            },
+            "persona": {
+                "persona_id": "buyer",
+                "storage_state_path": str(storage_state),
+            },
+            "assertion_timeout_ms": 10000,
+            "steps": [
+                {"kind": "action", "action": "goto", "url": "/checkout"},
+                {
+                    "kind": "action",
+                    "action": "assert",
+                    "locator": {"strategy": "test-id", "value": "checkout"},
+                    "assertion": {"type": "attribute-equals", "name": "data-persona", "value": "buyer"},
+                },
+                {
+                    "kind": "checkpoint",
+                    "checkpoint_id": "repro-start",
+                    "filename": "01-repro-start.png",
+                    "locator": {"strategy": "test-id", "value": "checkout"},
+                    "assertion": {"type": "visible"},
+                    "masks": [{"strategy": "label", "value": "Card number"}],
+                },
+                {
+                    "kind": "action",
+                    "action": "click",
+                    "locator": {"strategy": "role", "role": "button", "value": "Submit"},
+                },
+                {
+                    "kind": "checkpoint",
+                    "checkpoint_id": "observed-bug",
+                    "filename": "02-observed-bug.png",
+                    "locator": {"strategy": "css", "value": "[role='alert']"},
+                    "assertion": {"type": "text-contains", "value": "failed deterministically"},
+                    "masks": [],
+                },
+            ],
+        }
+        spec_path = root / "capture-spec.json"
+        spec_path.write_text(json.dumps(spec), encoding="utf-8")
+        return spec_path
+
+    def test_doctor_reports_exact_pinned_runtime(self) -> None:
+        result = self.run_adapter("doctor", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(qh.PLAYWRIGHT_VERSION, payload["playwright_version"])
+        self.assertEqual(qh.CHROMIUM_VERSION, payload["browser_version"])
+        self.assertEqual("chromium", payload["browser_engine"])
+
+    def test_capture_uses_assertions_masks_auth_and_integrity_sidecars(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa playwright capture ") as raw:
+            root = Path(raw)
+            spec_path = self.write_spec(root)
+            output = root / "artifacts"
+            result = self.run_adapter("run", "--spec", str(spec_path), "--output-dir", str(output))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            payload = json.loads(result.stdout)
+            self.assertEqual(2, payload["captures"])
+            index = json.loads((output / "capture-index.json").read_text(encoding="utf-8"))
+            qh.validate_capture_index(index, "capture-index:$")
+            qh.validate_capture_index_files(index, output)
+            self.assertEqual(["01-repro-start.png", "02-observed-bug.png"], [item["filename"] for item in index["captures"]])
+            first_sidecar = json.loads((output / "01-repro-start.png.json").read_text(encoding="utf-8"))
+            self.assertEqual("buyer", first_sidecar["persona_id"])
+            self.assertEqual(1, first_sidecar["mask_count"])
+            self.assertTrue(first_sidecar["animations_disabled"])
+            self.assertTrue(first_sidecar["local_integrity_verified"])
+
+            manifest = {
+                "entries": [
+                    {
+                        "attachments": [
+                            {
+                                "kind": "screenshot",
+                                "path": f"artifacts/{capture['image_path']}",
+                                "sidecar_path": f"artifacts/{capture['sidecar_path']}",
+                                "capture_index_digest": index["content_digest"],
+                                "checkpoint_id": capture["checkpoint_id"],
+                            }
+                            for capture in index["captures"]
+                        ]
+                    }
+                ]
+            }
+            qh.validate_manifest_capture_files(
+                manifest,
+                [("functional.json", {"capture_indexes": [index]})],
+                root,
+            )
+
+            with (output / "02-observed-bug.png").open("ab") as handle:
+                handle.write(b"tampered")
+            with self.assertRaises(qh.HarnessError) as caught:
+                qh.validate_manifest_capture_files(
+                    manifest,
+                    [("functional.json", {"capture_indexes": [index]})],
+                    root,
+                )
+            self.assertIn("SHA-256", caught.exception.message)
+
+    def test_wait_evaluate_and_full_page_shapes_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa playwright invalid ") as raw:
+            root = Path(raw)
+            spec_path = self.write_spec(root)
+            base = json.loads(spec_path.read_text(encoding="utf-8"))
+            invalid_steps = [
+                {"kind": "action", "action": "wait", "timeout": 500},
+                {"kind": "action", "action": "evaluate", "script": "document.body"},
+                {
+                    **base["steps"][2],
+                    "full_page": True,
+                },
+            ]
+            for index, invalid in enumerate(invalid_steps):
+                with self.subTest(index=index):
+                    candidate = copy.deepcopy(base)
+                    candidate["steps"] = [candidate["steps"][0], invalid]
+                    candidate_path = root / f"invalid-{index}.json"
+                    candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+                    result = self.run_adapter(
+                        "run",
+                        "--spec",
+                        str(candidate_path),
+                        "--output-dir",
+                        str(root / f"out-{index}"),
+                    )
+                    self.assertEqual(result.returncode, 3)
+                    self.assertEqual("CAPTURE_SPEC_INVALID", json.loads(result.stderr)["error"]["code"])
+
+
+if __name__ == "__main__":
+    unittest.main()

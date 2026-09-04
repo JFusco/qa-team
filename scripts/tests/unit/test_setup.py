@@ -22,14 +22,47 @@ RUNTIME_FILES = (
     "references/findings-and-ticketing.md",
     "references/github-issues.md",
     "references/harness-contract.md",
+    "references/playwright-capture.md",
     "references/regression-strategy.md",
     "references/role-briefs.md",
     "references/ux-accessibility.md",
+    "package.json",
+    "pnpm-lock.yaml",
+    "scripts/playwright_capture.mjs",
     "scripts/qa_harness.py",
 )
 
 
 class SetupScriptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._fake_runtime = tempfile.TemporaryDirectory(prefix="qa setup fake runtime ")
+        cls.fake_bin = Path(cls._fake_runtime.name)
+        for command in ("node", "pnpm"):
+            executable = cls.fake_bin / command
+            failure_checks = (
+                'if [ "${QA_SETUP_NODE_TOO_OLD:-}" = "1" ]; then\n'
+                '  if [ "$1" = "--version" ]; then echo "v23.9.0"; exit 0; fi\n'
+                '  exit 1\n'
+                'fi\n'
+                if command == "node"
+                else 'if [ "${QA_SETUP_PNPM_FAIL:-}" = "1" ]; then exit 1; fi\n'
+            )
+            executable.write_text(
+                "#!/bin/sh\n"
+                + failure_checks
+                + "if [ -n \"${QA_SETUP_COMMAND_LOG:-}\" ]; then\n"
+                f"  printf '{command} %s\\n' \"$*\" >> \"$QA_SETUP_COMMAND_LOG\"\n"
+                "fi\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            executable.chmod(0o755)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._fake_runtime.cleanup()
+
     def run_setup(
         self,
         *args: str,
@@ -52,6 +85,7 @@ class SetupScriptTests(unittest.TestCase):
                 env.pop(key, None)
             else:
                 env[key] = value
+        env["PATH"] = f"{self.fake_bin}{os.pathsep}{env.get('PATH', '')}"
         return subprocess.run(
             [BASH, str(script), *args],
             text=True,
@@ -118,6 +152,44 @@ class SetupScriptTests(unittest.TestCase):
             self.assert_link(home / ".codex" / "skills" / "qa-team")
             self.assert_link(home / ".claude" / "skills" / "qa-team")
             self.assertIn("selected hosts", result.stdout)
+
+    def test_install_prepares_pinned_playwright_and_runs_doctor(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa setup runtime ") as raw:
+            workspace = Path(raw)
+            home = workspace / "home"
+            log = workspace / "commands.log"
+            result = self.run_setup(
+                "codex",
+                home=home,
+                env_overrides={"QA_SETUP_COMMAND_LOG": str(log)},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            commands = log.read_text(encoding="utf-8")
+            self.assertIn("pnpm --dir", commands)
+            self.assertIn("install --frozen-lockfile", commands)
+            self.assertIn("exec playwright install chromium", commands)
+            self.assertIn("playwright_capture.mjs doctor --json", commands)
+
+    def test_install_fails_clearly_for_old_node(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa setup runtime ") as raw:
+            result = self.run_setup(
+                "codex",
+                home=Path(raw),
+                env_overrides={"QA_SETUP_NODE_TOO_OLD": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Node.js 24.14.0 or newer", result.stderr)
+            self.assertIn("v23.9.0", result.stderr)
+
+    def test_install_fails_clearly_when_playwright_install_fails(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa setup runtime ") as raw:
+            result = self.run_setup(
+                "codex",
+                home=Path(raw),
+                env_overrides={"QA_SETUP_PNPM_FAIL": "1"},
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("pnpm install failed", result.stderr)
 
     def test_codex_home_precedence_is_cli_then_environment_then_home(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa setup home ") as raw:

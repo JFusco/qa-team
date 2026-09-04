@@ -12,6 +12,7 @@ Use this reference to turn a test charter into observable browser evidence. Scal
 - Start console and network observation before the first relevant action. Clear or record baseline noise, and preserve evidence across navigation when the browser supports it.
 - Follow the assigned workflow graph through visible actions. At each ordered checkpoint, record the observed state and evidence IDs before continuing; never jump to a later route, invoke an internal API, or inject state to bypass a prerequisite.
 - A `pass` is directly observed. The absence of an error is not proof that a scenario ran.
+- The interactive browser is for exploration, workflow execution, and console/network inspection. When `contract.capture.screenshots` is `required`, take ticket evidence only through the pinned Playwright adapter described in [Playwright screenshot capture](playwright-capture.md).
 
 ## Coverage dimensions
 
@@ -54,7 +55,7 @@ Record the exact redacted message, source/stack when available, timestamp, trigg
 
 ## Evidence quality
 
-Use screenshots for visible state, short video for timing or motion, and console/network excerpts for technical correlation. Evidence must show the affected state and be labeled with the scenario and time. If upload is unavailable, preserve a local run-artifact path or provide an exact textual description; do not claim the evidence was attached.
+Use assertion-backed Playwright locator screenshots for visible ticket evidence, short video for timing or motion, and structured console/network excerpts for technical correlation. A screenshot-enabled case binds each screenshot to its successful readiness assertion, capture index, sidecar, and digest. Interactive-browser screenshots and full-page screenshots may aid exploration but never qualify for a ticket. If capture or provider attachment verification fails, keep the finding blocked and unfiled.
 
 Record occurrence as separate integer fields, `observed` and `attempts`; display it as `observed/attempts`, such as `3/3` or `2/5`. Distinguish:
 
@@ -65,7 +66,7 @@ Record occurrence as separate integer fields, `observed` and `attempts`; display
 
 ## Cleanup
 
-Track every mutable record, upload, cart, generated document, and draft in the v4 cleanup inventory. Each entry requires a stable `artifact_id`, `kind`, `ownership`, `disposition`, and `evidence_ids`. Capture the necessary evidence first, then remove current-run test data within the plan's permitted mutation boundary. A discarded or deleted item needs direct cleanup evidence.
+Track every mutable record, upload, cart, generated document, and draft in the v5 cleanup inventory. Each entry requires a stable `artifact_id`, `kind`, `ownership`, `disposition`, and `evidence_ids`. Capture the necessary evidence first, then remove current-run test data within the plan's permitted mutation boundary. A discarded or deleted item needs direct cleanup evidence.
 
 Unsaved application drafts created only to exercise the workflow should be discarded by default; do not save them merely to preserve evidence. Retain one only when the user explicitly requests it or the Lead records a necessary investigation/retest purpose and safe retention is permitted. A retained entry requires both a reason and `retention_basis` of `user-request` or `documented-investigation`. Never discard or delete pre-existing, shared, user-owned, or ambiguously owned content; record it as `not-touched` or `blocked` with the reason. If a discard confirmation clearly names only current-run data, confirm it; otherwise stop and report cleanup blocked.
 

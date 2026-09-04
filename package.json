@@ -10,6 +10,7 @@
   },
   "scripts": {
     "prepare": "node scripts/install-git-hooks.cjs",
+    "capture:doctor": "node scripts/playwright_capture.mjs doctor --json",
     "check:setup": "bash -n setup.sh && python3 -B scripts/tests/unit/test_setup.py",
     "test": "pnpm run test:unit",
     "test:unit": "python3 -B -m unittest discover -s scripts/tests/unit -p 'test_*.py'",
@@ -17,8 +18,11 @@
     "validate:skill": "python3 -B scripts/validate_skill.py",
     "wiki:build": "node scripts/wiki/build-graph.cjs",
     "wiki:check": "node scripts/wiki/check.cjs",
-    "validate": "bash -n setup.sh && pnpm run test:unit && pnpm run validate:skill && pnpm run wiki:check",
+    "validate": "bash -n setup.sh && pnpm run capture:doctor && pnpm run test:unit && pnpm run validate:skill && pnpm run wiki:check",
     "verify:push": "pnpm run test:fast && pnpm run validate:skill",
     "verify:ci": "pnpm run validate"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
   }
 }

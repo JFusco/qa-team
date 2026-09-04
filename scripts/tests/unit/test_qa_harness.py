@@ -23,7 +23,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
         "required_evidence": ["ui", "console", "network"],
         "max_new_tickets": 10,
         "max_write_attempts": 2,
-        "attachment_policy": "best-effort",
+        "attachment_policy": "required",
     }
     if mode == "auto":
         ticketing.update(
@@ -60,17 +60,54 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "environment": "staging",
                 "environment_class": "staging",
                 "build_ref": "git:abc123",
+                "git_sha": "a" * 40,
                 "allowed_origins": ["https://staging.example.test"],
             },
             "browser_profiles": [
                 {
                     "profile_id": "chrome-desktop",
-                    "browser": "chrome",
-                    "os": "macos",
+                    "browser": "chromium",
+                    "version": qh.CHROMIUM_VERSION,
+                    "os": {"platform": "darwin", "arch": "arm64"},
                     "viewport": {"width": 1440, "height": 900},
+                    "device_scale_factor": 2,
+                    "locale": "en-US",
+                    "timezone_id": "America/New_York",
+                    "color_scheme": "light",
                 }
             ],
-            "personas": [{"persona_id": "buyer", "test_account_ref": "qa-buyer-a"}],
+            "personas": [
+                {
+                    "persona_id": "buyer",
+                    "test_account_ref": "qa-buyer-a",
+                    "storage_state_path": "/tmp/qa-buyer-storage-state.json",
+                }
+            ],
+            "capture": {
+                "screenshots": "required",
+                "adapter": "playwright",
+                "playwright_version": qh.PLAYWRIGHT_VERSION,
+                "browser_engine": "chromium",
+                "initial_index_path": "capture-index.json",
+                "retest_index_path": "retest-capture-index.json",
+                "repro_specs": [
+                    {
+                        "spec_id": "checkout-repro",
+                        "assertion_timeout_ms": 10000,
+                        "steps": [
+                            {"kind": "action", "action": "goto", "url": "/checkout"},
+                            {
+                                "kind": "checkpoint",
+                                "checkpoint_id": "observed-bug",
+                                "filename": "02-observed-bug.png",
+                                "locator": {"strategy": "css", "value": "main"},
+                                "assertion": {"type": "visible"},
+                                "masks": [],
+                            },
+                        ],
+                    }
+                ],
+            },
             "safety": {
                 "mutation_policy": "test-data-only",
                 "test_data_namespace": "qa-checkout",
@@ -167,6 +204,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["one-order-per-submit"],
                 "required_evidence": ["ui", "console", "network"],
+                "capture_spec_id": "checkout-repro",
                 "checkpoints": [
                     {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
                     {
@@ -194,6 +232,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["checkout-baseline-intact"],
                 "required_evidence": ["ui"],
+                "capture_spec_id": "checkout-repro",
                 "checkpoints": [
                     {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
                     {
@@ -221,6 +260,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "variants": {"browser_profile": "chrome-desktop", "persona": "buyer"},
                 "expected_invariants": ["checkout-keyboard-usable"],
                 "required_evidence": ["ui", "accessibility"],
+                "capture_spec_id": "checkout-repro",
                 "checkpoints": [
                     {"checkpoint_id": "open", "workflow_step_id": "open-checkout"},
                     {
@@ -299,13 +339,56 @@ IDENTITY = {
 }
 
 
+def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") -> dict:
+    index = {
+        "schema_version": qh.CAPTURE_SCHEMA_VERSION,
+        "kind": "capture-index",
+        "run_id": "checkout-run-001",
+        "phase": phase,
+        "case_id": case_id,
+        "browser_profile_id": "chrome-desktop",
+        "repro_spec_id": "checkout-repro",
+        "status": "completed",
+        "adapter": "playwright",
+        "playwright_version": qh.PLAYWRIGHT_VERSION,
+        "browser_engine": "chromium",
+        "browser_version": qh.CHROMIUM_VERSION,
+        "os": {"platform": "darwin", "arch": "arm64", "release": "test-release"},
+        "viewport": {"width": 1440, "height": 900},
+        "device_scale_factor": 2,
+        "locale": "en-US",
+        "timezone_id": "America/New_York",
+        "color_scheme": "light",
+        "persona_id": "buyer",
+        "git_sha": "a" * 40,
+        "captures": [
+            {
+                "checkpoint_id": "observed-bug",
+                "status": "succeeded",
+                "filename": "02-observed-bug.png",
+                "image_path": "02-observed-bug.png",
+                "sidecar_path": "02-observed-bug.png.json",
+                "sha256": qh.document_digest({"image": suffix, "phase": phase}),
+                "sidecar_digest": qh.document_digest({"sidecar": suffix, "phase": phase}),
+                "url": "https://staging.example.test/checkout",
+                "local_integrity_verified": True,
+            }
+        ],
+        "failure": None,
+    }
+    index["content_digest"] = qh.document_digest(index)
+    return index
+
+
 def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffix: str = "a") -> dict:
     attempt_id = f"{agent}:rapid-submit:01"
     evidence_ids = [f"ev-{suffix}-ui", f"ev-{suffix}-console", f"ev-{suffix}-network"]
+    capture_index = capture_index_fixture("checkout.rapid-submit.desktop", suffix)
     return {
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "handoff",
         "run_id": "checkout-run-001",
+        "capture_indexes": [capture_index],
         "source": {"agent_id": agent, "role": role},
         "executions": [
             {
@@ -315,12 +398,19 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
                 "observed_at": "2026-09-02T15:10:00Z",
                 "browser_profile": "chrome-desktop",
                 "persona": "buyer",
+                "capture_index_digests": [capture_index["content_digest"]],
                 "evidence": [
                     {
                         "evidence_id": evidence_ids[0],
                         "kind": "screenshot",
-                        "path": f"artifacts/{suffix}-duplicate.png",
+                        "path": f"artifacts/{suffix}/02-observed-bug.png",
                         "redaction_status": "reviewed-safe",
+                        "capture": {
+                            "capture_index_digest": capture_index["content_digest"],
+                            "checkpoint_id": "observed-bug",
+                            "sha256": capture_index["captures"][0]["sha256"],
+                            "sidecar_path": f"artifacts/{suffix}/02-observed-bug.png.json",
+                        },
                     },
                     {
                         "evidence_id": evidence_ids[1],
@@ -426,12 +516,19 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
 
 
 def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
+    capture_index = capture_index_fixture(case_id, suffix)
     evidence = [
         {
             "evidence_id": f"ev-{suffix}-ui",
-            "kind": "ui",
-            "summary": f"{role} browser check passed.",
+            "kind": "screenshot",
+            "path": f"artifacts/{suffix}/02-observed-bug.png",
             "redaction_status": "reviewed-safe",
+            "capture": {
+                "capture_index_digest": capture_index["content_digest"],
+                "checkpoint_id": "observed-bug",
+                "sha256": capture_index["captures"][0]["sha256"],
+                "sidecar_path": f"artifacts/{suffix}/02-observed-bug.png.json",
+            },
         }
     ]
     if role == "ux-accessibility":
@@ -447,6 +544,7 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "handoff",
         "run_id": "checkout-run-001",
+        "capture_indexes": [capture_index],
         "source": {"agent_id": f"{role}-a", "role": role},
         "executions": [
             {
@@ -456,6 +554,7 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
                 "observed_at": "2026-09-02T15:12:00Z",
                 "browser_profile": "chrome-desktop",
                 "persona": "buyer",
+                "capture_index_digests": [capture_index["content_digest"]],
                 "evidence": evidence,
                 "checkpoint_results": [
                     {
@@ -575,6 +674,19 @@ def scan_fixture(
     }
 
 
+def existing_screenshot_evidence() -> list[dict]:
+    digest = "sha256:" + "9" * 64
+    return [
+        {
+            "filename": "02-observed-bug.png",
+            "url": "https://evidence.example.test/02-observed-bug.png",
+            "sha256": digest,
+            "remote_sha256": digest,
+            "verification_evidence": "The provider attachment was downloaded and SHA-256 verified.",
+        }
+    ]
+
+
 def attachment_results(entry: dict) -> list[dict]:
     return [
         {
@@ -582,6 +694,14 @@ def attachment_results(entry: dict) -> list[dict]:
             "status": "attached",
             "verified": True,
             "url": f"https://evidence.example.test/{attachment['evidence_id']}",
+            **(
+                {
+                    "sha256": attachment["sha256"],
+                    "remote_sha256": attachment["sha256"],
+                }
+                if attachment["kind"] == "screenshot"
+                else {}
+            ),
         }
         for attachment in entry["attachments"]
     ]
@@ -623,7 +743,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
 
     def test_legacy_plans_are_rejected_with_clear_version_error(self) -> None:
-        for legacy_version in ("browser-qa/v1", "browser-qa/v2"):
+        for legacy_version in ("browser-qa/v1", "browser-qa/v2", "browser-qa/v4"):
             with self.subTest(legacy_version=legacy_version):
                 value = copy.deepcopy(self.plan)
                 value["schema_version"] = legacy_version
@@ -635,6 +755,169 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_tracker_scan(legacy_scan, self.plan)
         self.assertIn(qh.SCHEMA_VERSION, caught.exception.message)
+
+    def test_capture_contract_is_playwright_only_and_rejects_nondeterministic_steps(self) -> None:
+        wrong_adapter = copy.deepcopy(self.plan)
+        wrong_adapter["contract"]["capture"]["adapter"] = "interactive-browser"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(wrong_adapter)
+        self.assertIn("Playwright", caught.exception.message)
+
+        for invalid_step in (
+            {"kind": "action", "action": "wait", "timeout": 1000},
+            {"kind": "action", "action": "evaluate", "script": "document.body"},
+        ):
+            with self.subTest(action=invalid_step["action"]):
+                invalid = copy.deepcopy(self.plan)
+                invalid["contract"]["capture"]["repro_specs"][0]["steps"].append(invalid_step)
+                with self.assertRaises(qh.HarnessError):
+                    qh.validate_plan(invalid)
+
+        full_page = copy.deepcopy(self.plan)
+        full_page["contract"]["capture"]["repro_specs"][0]["steps"][1]["full_page"] = True
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(full_page)
+        self.assertIn("unknown field", caught.exception.message)
+
+        duplicate_name = copy.deepcopy(self.plan)
+        checkpoint = copy.deepcopy(duplicate_name["contract"]["capture"]["repro_specs"][0]["steps"][1])
+        checkpoint["checkpoint_id"] = "another-checkpoint"
+        duplicate_name["contract"]["capture"]["repro_specs"][0]["steps"].append(checkpoint)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(duplicate_name)
+        self.assertIn("duplicate capture checkpoint filename", caught.exception.message)
+
+    def test_auto_ticketing_requires_capture_and_required_attachments(self) -> None:
+        screenshot_free = copy.deepcopy(self.plan)
+        screenshot_free["contract"]["capture"] = {"screenshots": "not-required"}
+        for case in screenshot_free["coverage"]:
+            case.pop("capture_spec_id")
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(screenshot_free)
+        self.assertIn("automatic ticketing requires", caught.exception.message)
+
+        best_effort = copy.deepcopy(self.plan)
+        best_effort["contract"]["ticketing"]["attachment_policy"] = "best-effort"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(best_effort)
+        self.assertIn("attachment_policy: required", caught.exception.message)
+
+    def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
+        screenshot_free = plan_fixture(mode="off")
+        screenshot_free["contract"]["capture"] = {"screenshots": "not-required"}
+        screenshot_free["contract"]["ticketing"]["attachment_policy"] = "off"
+        screenshot_free["contract"]["browser_profiles"] = [
+            {
+                "profile_id": "firefox-desktop",
+                "browser": "firefox",
+                "os": "macOS",
+                "viewport": {"width": 1280, "height": 800},
+            }
+        ]
+        screenshot_free["contract"]["personas"][0].pop("storage_state_path")
+        for case in screenshot_free["coverage"]:
+            case.pop("capture_spec_id")
+            case["variants"]["browser_profile"] = "firefox-desktop"
+        qh.validate_plan(screenshot_free)
+
+    def test_screenshot_evidence_requires_a_bound_playwright_capture(self) -> None:
+        missing_binding = copy.deepcopy(self.handoff)
+        missing_binding["executions"][0]["evidence"][0].pop("capture")
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(missing_binding, self.plan)
+        self.assertIn("Playwright capture binding", caught.exception.message)
+
+        wrong_digest = copy.deepcopy(self.handoff)
+        wrong_digest["executions"][0]["evidence"][0]["capture"]["sha256"] = "sha256:" + "f" * 64
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_handoff(wrong_digest, self.plan)
+        self.assertIn("digest does not match", caught.exception.message)
+
+    def test_capture_index_is_content_sealed_and_context_bound(self) -> None:
+        index = capture_index_fixture("checkout.rapid-submit.desktop", "seal")
+        qh.validate_capture_index(index, "capture:$", plan=self.plan, expected_phase="initial")
+
+        changed = copy.deepcopy(index)
+        changed["locale"] = "fr-FR"
+        changed["content_digest"] = qh.document_digest({key: value for key, value in changed.items() if key != "content_digest"})
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_capture_index(changed, "capture:$", plan=self.plan)
+        self.assertIn("pinned browser profile", caught.exception.message)
+
+        unsealed = copy.deepcopy(index)
+        unsealed["persona_id"] = "tampered"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_capture_index(unsealed, "capture:$")
+        self.assertIn("content_digest", caught.exception.message)
+
+    def test_missing_screenshot_holds_with_capture_decision_card(self) -> None:
+        ledger = self.merge()
+        finding = ledger["findings"][0]
+        finding["evidence"] = [item for item in finding["evidence"] if item["kind"] != "screenshot"]
+        finding["evidence_dimensions"] = sorted(
+            {qh.evidence_dimension(item["kind"]) for item in finding["evidence"]}
+        )
+        ledger = qh.seal_artifact(ledger)
+        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan))
+        entry = manifest["entries"][0]
+        self.assertEqual("hold", entry["operation"])
+        self.assertIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", entry["reason_codes"])
+        self.assertEqual("capture-failed", entry["decision_card"]["blocker"])
+        self.assertEqual(
+            ["retry-capture", "keep-blocked"],
+            [item["option_id"] for item in entry["decision_card"]["options"]],
+        )
+
+    def test_exact_key_reuse_requires_existing_screenshot_proof_without_mutation(self) -> None:
+        ledger = self.merge()
+        key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the issue body.",
+            "screenshot_evidence_validation": "failed",
+            "screenshot_evidence": [],
+            "screenshot_evidence_notes": "No qualifying screenshot attachment was found.",
+        }
+        scan = scan_fixture(self.plan, matches=[match])
+        qh.validate_tracker_scan(scan, self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        self.assertEqual("hold", entry["operation"])
+        self.assertIn("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED", entry["reason_codes"])
+        self.assertEqual("existing-evidence-unverified", entry["decision_card"]["blocker"])
+
+    def test_created_ticket_rejects_remote_screenshot_digest_mismatch(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        attachments = attachment_results(entry)
+        attachments[0]["remote_sha256"] = "sha256:" + "f" * 64
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": self.plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://github.com/example/web-app/issues/25",
+                    "external_id": "25",
+                    "attachments": attachments,
+                }
+            ],
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_results(results, self.plan["run_id"], manifest=manifest)
+        self.assertEqual("TICKET_ATTACHMENT_DIGEST_MISMATCH", caught.exception.error_code)
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -1014,9 +1297,14 @@ class HarnessTests(unittest.TestCase):
         alternate["contract"]["browser_profiles"].append(
             {
                 "profile_id": "chrome-mobile",
-                "browser": "chrome",
-                "os": "android",
+                "browser": "chromium",
+                "version": qh.CHROMIUM_VERSION,
+                "os": {"platform": "darwin", "arch": "arm64"},
                 "viewport": {"width": 390, "height": 844},
+                "device_scale_factor": 2,
+                "locale": "en-US",
+                "timezone_id": "America/New_York",
+                "color_scheme": "light",
             }
         )
         qh.validate_plan(alternate)
@@ -1217,8 +1505,8 @@ class HarnessTests(unittest.TestCase):
             "Rapidly activating Place order sends two successful order submissions",
             "Base origin: https://staging.example.test",
             "Browser/profile:",
-            "version Not recorded",
-            "OS macos",
+            f"version {qh.CHROMIUM_VERSION}",
+            "OS darwin/arm64",
             "viewport 1440x900",
             "Persona:",
             "Role: functional",
@@ -1364,6 +1652,8 @@ class HarnessTests(unittest.TestCase):
                     "title_match": True,
                     "observed_tracking_key": key,
                     "key_evidence": "Exact tracking-key line observed in the work item body.",
+                    "screenshot_evidence_validation": "passed",
+                    "screenshot_evidence": existing_screenshot_evidence(),
                 }
                 scan = {
                     "schema_version": qh.SCHEMA_VERSION,
@@ -1404,6 +1694,8 @@ class HarnessTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
         }
         scan = scan_fixture(self.plan, matches=[match])
         qh.validate_tracker_scan(scan, self.plan)
@@ -1412,6 +1704,14 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual("reuse", manifest["entries"][0]["operation"])
         self.assertEqual(match["url"], manifest["entries"][0]["dedupe"]["matched_url"])
         self.assertEqual(key, manifest["entries"][0]["dedupe"]["matched_observed_tracking_key"])
+
+        mismatched = copy.deepcopy(scan)
+        mismatched["searches"][0]["matches"][0]["screenshot_evidence"][0]["remote_sha256"] = (
+            "sha256:" + "8" * 64
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_tracker_scan(mismatched, self.plan)
+        self.assertIn("remote digest", caught.exception.message)
 
     def test_bare_or_mismatched_tracker_key_claim_cannot_reuse(self) -> None:
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
@@ -1424,6 +1724,8 @@ class HarnessTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": "qa-v1-000000000000000000000000",
             "key_evidence": "A different tracking-key line was observed.",
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
         }
         scan = scan_fixture(self.plan, matches=[match])
         with self.assertRaises(qh.HarnessError) as caught:
@@ -1500,6 +1802,8 @@ class HarnessTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": None,
             "key_evidence": None,
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
         }
         manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
         self.assertEqual("hold", manifest["entries"][0]["operation"])
@@ -1670,8 +1974,8 @@ class HarnessTests(unittest.TestCase):
         for expected in (
             "Base origin: https://staging.example.test",
             "Browser/profile:",
-            "version Not recorded",
-            "OS macos",
+            f"version {qh.CHROMIUM_VERSION}",
+            "OS darwin/arm64",
             "viewport 1440x900",
             "Persona:",
             "Role: functional",
@@ -1719,7 +2023,7 @@ class HarnessTests(unittest.TestCase):
             "Base origin: https://staging.example.test",
             "Environment: staging",
             "Build: git:abc123",
-            "OS macos",
+            "OS darwin/arm64",
             "viewport 1440x900",
         ):
             self.assertIn(expected, system_info)
@@ -1833,6 +2137,8 @@ class HarnessTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
         }
         manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
         invalid = {
@@ -1857,6 +2163,8 @@ class HarnessTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
         }
         ledger = self.merge()
         manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan, matches=[match]))
@@ -2199,14 +2507,18 @@ class HarnessTests(unittest.TestCase):
         for case in plan["coverage"]:
             case["critical"] = False
             case["risk"] = "low"
+            case.pop("capture_spec_id")
+        plan["contract"]["capture"] = {"screenshots": "not-required"}
         qh.validate_plan(plan)
         source_handoffs = [("functional.json", self.handoff), *self.supporting]
         blocked_handoffs = []
         for index, (filename, source) in enumerate(source_handoffs, start=1):
             handoff = copy.deepcopy(source)
+            handoff.pop("capture_indexes")
             handoff["findings"] = []
             handoff["executions"][0]["status"] = "blocked"
             handoff["executions"][0]["blocked_reason"] = "Interactive browser capability is unavailable."
+            handoff["executions"][0].pop("capture_index_digests")
             handoff["executions"][0]["evidence"] = [
                 {
                     "evidence_id": f"blocked-{index}-text",
@@ -2500,12 +2812,23 @@ class HarnessTests(unittest.TestCase):
             "observed_at": "2026-09-03T20:00:00Z",
             "status": "pass",
             "target": {"kind": "preview", "url": "https://preview.example.test"},
+            "capture_indexes": [capture_index_fixture("checkout.regression.desktop", "retest", phase="retest")],
             "evidence": [
                 {
                     "evidence_id": "retest-ui",
                     "kind": "screenshot",
-                    "path": "artifacts/retest-ui.png",
+                    "path": "artifacts/retest/02-observed-bug.png",
                     "redaction_status": "reviewed-safe",
+                    "capture": {
+                        "capture_index_digest": capture_index_fixture(
+                            "checkout.regression.desktop", "retest", phase="retest"
+                        )["content_digest"],
+                        "checkpoint_id": "observed-bug",
+                        "sha256": capture_index_fixture(
+                            "checkout.regression.desktop", "retest", phase="retest"
+                        )["captures"][0]["sha256"],
+                        "sidecar_path": "artifacts/retest/02-observed-bug.png.json",
+                    },
                 }
             ],
             "acceptance_criteria": [
@@ -2572,7 +2895,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual("ready-for-review", report["remediation"]["clusters"][0]["status"])
         self.assertEqual("c" * 40, report["remediation"]["clusters"][0]["commit_sha"])
 
-    def test_best_effort_screenshot_attachment_failure_is_explicit(self) -> None:
+    def test_screenshot_attachment_failure_records_partial_and_blocks_created(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
@@ -2583,6 +2906,11 @@ class HarnessTests(unittest.TestCase):
                 "status": "failed",
                 "verified": False,
                 "reason": "The provider did not expose an attachment upload endpoint.",
+                **(
+                    {"sha256": attachment["sha256"]}
+                    if attachment["kind"] == "screenshot"
+                    else {}
+                ),
             }
             for attachment in entry["attachments"]
         ]
@@ -2594,8 +2922,8 @@ class HarnessTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": entry["tracking_key"],
-                    "status": "created",
-                    "verified": True,
+                    "status": "partial",
+                    "verified": False,
                     "url": "https://github.com/example/web-app/issues/25",
                     "external_id": "25",
                     "attachments": failed_attachments,
@@ -2603,17 +2931,12 @@ class HarnessTests(unittest.TestCase):
             ],
         }
         qh.validate_ticket_results(results, self.plan["run_id"], manifest=manifest)
-        required_plan = copy.deepcopy(self.plan)
-        required_plan["contract"]["ticketing"]["attachment_policy"] = "required"
-        required_ledger = qh.merge_run(
-            required_plan, [("functional.json", self.handoff), *self.supporting], self.triage
-        )
-        required_manifest = qh.build_manifest(required_plan, required_ledger, scan_fixture(required_plan))
-        required_results = copy.deepcopy(results)
-        required_results["manifest_digest"] = qh.document_digest(required_manifest)
+        invalid_created = copy.deepcopy(results)
+        invalid_created["results"][0]["status"] = "created"
+        invalid_created["results"][0]["verified"] = True
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_ticket_results(
-                required_results, required_plan["run_id"], manifest=required_manifest
+                invalid_created, self.plan["run_id"], manifest=manifest
             )
         self.assertEqual("TICKET_ATTACHMENT_REQUIRED", caught.exception.error_code)
 

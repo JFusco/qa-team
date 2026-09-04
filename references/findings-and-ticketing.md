@@ -71,13 +71,15 @@ Every ticket must include:
 - preconditions and exact numbered reproduction steps using UI actions;
 - actual behavior, expected behavior, occurrence rate, confidence, severity, and impact;
 - independently testable acceptance criteria that cover the observed state and relevant variants;
-- redacted screenshot/video, console, and network evidence or an explicit evidence gap;
+- for screenshot-enabled runs, at least one redacted, locally integrity-verified Playwright locator screenshot with capture-index, sidecar, checkpoint, and digest bindings; plus structured console and network evidence or an explicit non-screenshot evidence gap;
 - workaround, related findings/tickets, likely regression surfaces, run ID, and tracking key;
 - a suspected cause only when useful and clearly labeled as a hypothesis.
 
 Provider templates may place this information in different fields, but they must not omit it. GitHub keeps the canonical ticket in one Markdown body. Every Azure work-item type keeps the equivalent content in `System.Description`; Azure `Bug` additionally duplicates the structured reproduction and system context into its native Repro Steps and System Info fields. Type-specific Azure fields supplement the canonical content rather than reducing it.
 
-Every screenshot or video evidence record with a safe relative artifact path becomes a manifest attachment candidate. Publishing records exactly one outcome per candidate: `attached` with a verified provider URL, or `unavailable`/`failed` with a reason. The default `best-effort` policy preserves a successfully verified ticket when an integration cannot upload; `required` keeps completion blocked. Never invent attachment URLs or leak an absolute local path.
+Every qualifying screenshot evidence record with a safe relative artifact path becomes a manifest attachment candidate. New-ticket publishing uploads every selected Playwright PNG and records its local SHA-256. At least one attachment must be downloaded from the provider and produce the same SHA-256 before the ticket is finalized; all selected candidates must have successful attachment outcomes. `unavailable`, `failed`, partial upload, or digest mismatch leaves the finding blocked and unfiled. Never invent attachment URLs or leak an absolute local path. Screenshot-enabled v5 runs always use the `required` attachment policy; there is no best-effort or file-without-evidence bypass.
+
+An existing exact-key ticket remains read-only. It may be reused only when the tracker scan proves `screenshot_evidence_validation: passed`, identifies at least one qualifying attachment by deterministic filename and provider URL, records both its expected and downloaded SHA-256 plus the verification evidence, and proves all requested metadata is already satisfied. The two digests must match. Otherwise hold it under the screenshot or metadata gate instead of mutating or duplicating it.
 
 Do not invent expected behavior or acceptance criteria. Acceptance criteria describe observable completion, not an assumed implementation. Include the original repro no longer occurring, correct visible state/persistence, relevant error recovery, and absence of the correlated console/network failure where appropriate.
 
@@ -88,7 +90,7 @@ Do not invent expected behavior or acceptance criteria. Acceptance criteria desc
 - On a missing, read-only, or non-HTML required provider field, hold under `G022`; do not flatten provider-specific data into another field.
 - On a rate limit or transient outage, retry at most once with the same tracking key after the provider's retry delay. If it still fails, record the failure and continue only when the provider reports that later entries are safe.
 - On partial creation or verification mismatch, return the existing ID/URL as partial and do not create a replacement.
-- On evidence redaction failure, hold the ticket. On upload failure, follow the explicit attachment policy and always retain the failed/unavailable result.
+- On capture, redaction, local-integrity, upload, or remote-digest failure, retain the diagnostic result and show a decision card offering only a retry of the failed stage or keeping the finding blocked and unfiled.
 
 The final run manifest distinguishes `created`, `reused`, `drafted`, `held`, `suppressed`, and `failed` findings, with a rationale for every non-created result.
 
@@ -108,4 +110,4 @@ Provider fields are not interchangeable, but provider content is equivalent. Git
 
 This handoff is informational and action-oriented; it does not broaden ticket authority. A follow-up create occurs only after the user has selected `auto`, one exact target, and a per-run creation cap.
 
-Application cleanup and ticket drafts are separate. Every mutable application artifact from discovery and specialist execution must carry stable identity, ownership, disposition, and evidence in the v4 cleanup inventory. Current-run application drafts are discarded by default; pre-existing, shared, and ambiguous items are never deleted. Sanitized ticket drafts under `QA_RUN_DIR` remain review artifacts and are not cleanup candidates.
+Application cleanup and ticket drafts are separate. Every mutable application artifact from discovery and specialist execution must carry stable identity, ownership, disposition, and evidence in the v5 cleanup inventory. Current-run application drafts are discarded by default; pre-existing, shared, and ambiguous items are never deleted. Sanitized ticket drafts under `QA_RUN_DIR` remain review artifacts and are not cleanup candidates.

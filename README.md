@@ -12,6 +12,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Builds risk-based regression coverage around critical and adjacent paths.
 - Reviews responsive UX, keyboard and focus behavior, semantics, content clarity, and accessibility.
 - Correlates visible behavior with redacted console and network evidence.
+- Captures ticket screenshots through pinned Playwright, using explicit assertions, locator-only framing, animation suppression, redaction masks, integrity sidecars, and sealed capture indexes.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
 - Optionally carries verified tickets through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
@@ -47,7 +48,7 @@ Every completed QA response ends with **Ticket status and next step**. It states
 
 GitHub findings use a normal structured Markdown issue body. Every provider payload carries equivalent preconditions, numbered reproduction steps, actual/expected behavior, browser/version, OS, viewport or screen size, environment/build, persona, evidence, and acceptance criteria. Azure Boards keeps that content in `System.Description`; `Bug` items additionally populate native **Repro Steps** and **System Info** fields. Before a Bug write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads every mapped field back and records exact content digests and verification evidence before calling the result complete.
 
-Screenshot and video evidence is attached when the provider path supports it. Each candidate receives an explicit `attached`, `unavailable`, or `failed` result so a silent upload failure cannot masquerade as complete evidence. Runs may make attachments required; the default is best effort because provider APIs and permissions differ.
+Screenshot-enabled runs require the pinned Playwright adapter; screenshots from an interactive exploration browser do not qualify as ticket evidence. A new GitHub issue or Azure Bug is finalized only after at least one assertion-backed locator PNG passes local sidecar/digest validation and a provider attachment is downloaded and verified against the same SHA-256. Capture, redaction, partial-upload, unavailable-attachment, or remote-digest failures leave the finding blocked and unfiled with retry-or-remain-blocked choices.
 
 ## Full-loop remediation
 
@@ -65,7 +66,7 @@ PRs begin as drafts. A digest-bound repository template wins when unambiguous; o
 
 ## Install
 
-Install prerequisites are Git, Bash, and Python 3.10 or newer available as `python3`. Clone the project into a permanent location: the installer creates global skill symlinks back to this checkout, so moving or deleting it breaks the installation.
+Install prerequisites are Git, Bash, Python 3.10 or newer available as `python3`, Node.js 24.14 or newer, and pnpm. Setup installs the frozen JavaScript dependencies and the pinned hermetic Chromium build before creating skill links. Clone the project into a permanent location: the installer creates global skill symlinks back to this checkout, so moving or deleting it breaks the installation.
 
 ```bash
 git clone https://github.com/JFusco/qa-team.git
@@ -118,7 +119,7 @@ To uninstall, remove only the global symlink for each installed agent. Use the m
 
 If setup cannot auto-detect a root, pass the agent name explicitly. If it reports a conflict, inspect that destination and move or remove it yourself only when you are sure it is stale. If the checkout moved, remove the broken skill link and rerun setup from its new permanent location. For discovery problems, confirm the link resolves to this checkout and restart the agent.
 
-The QA harness uses only the Python standard library. Browser execution requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required only for automatic ticket filing.
+The QA harness uses only the Python standard library. Screenshot capture uses the repository-pinned Playwright/Chromium runtime; run `pnpm run capture:doctor` when setup or browser launch fails. Browser exploration requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required only for automatic ticket filing.
 
 ## Use
 
@@ -139,8 +140,9 @@ Every mutable application artifact created during discovery or specialist testin
 The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v4 plan
-     -> role packets -> checkpointed specialist handoffs -> merge and Lead triage
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v5 plan
+     -> role packets -> asserted Playwright captures -> checkpointed specialist handoffs
+     -> capture integrity validation -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
      -> verified ticket results (auto only)
      -> remediation plan -> isolated fix handoffs -> deterministic draft PR manifest
@@ -149,7 +151,7 @@ safe discovery boundary -> source-tagged workflow map -> browser-qa/v4 plan
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v4`; prior run directories remain immutable and restart from v4 templates. Before any create, search by the deterministic exact tracking key and reuse a proven open exact-key ticket that was already created; never recreate it during the restart.
+The current harness accepts only `browser-qa/v5`; prior run directories remain immutable and restart from v5 templates. Before any create, search by the deterministic exact tracking key. Reuse a proven open exact-key ticket only when its existing screenshot evidence and requested metadata already satisfy v5; never backfill or recreate it during the restart.
 
 Start a run with absolute paths:
 
@@ -186,6 +188,7 @@ pnpm validate
 | Command | Purpose |
 | --- | --- |
 | `pnpm run check:setup` | Run focused installer syntax and behavior tests. |
+| `pnpm run capture:doctor` | Verify the exact pinned Playwright package and hermetic Chromium runtime. |
 | `pnpm test` / `pnpm run test:unit` | Run the Python unit suite. |
 | `pnpm run test:fast` | Run the fast unit-test lane. |
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |
@@ -201,6 +204,7 @@ SKILL.md                    Skill entrypoint and orchestration rules
 agents/openai.yaml          Codex-facing skill metadata
 references/                 Role, browser, regression, UX, and ticket guidance
 scripts/qa_harness.py       Deterministic run and publishing-gate harness
+scripts/playwright_capture.mjs  Assertion-backed locator screenshot adapter
 scripts/tests/unit/         Harness, installer, and Git-hook unit tests
 scripts/validate_skill.py   Skill structure validation
 setup.sh                    Codex/Claude global-skill installer

@@ -24,7 +24,10 @@ from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
 
-SCHEMA_VERSION = "browser-qa/v4"
+SCHEMA_VERSION = "browser-qa/v5"
+CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"
+PLAYWRIGHT_VERSION = "1.62.1"
+CHROMIUM_VERSION = "151.0.7922.34"
 PR_TEMPLATE_VERSION = "qa-fix-pr/v1"
 
 EXIT_OK = 0
@@ -127,6 +130,8 @@ DECISION_BLOCKERS = {
     "verification-target-unavailable",
     "fix-attempts-exhausted",
     "ticket-not-verified",
+    "capture-failed",
+    "attachment-verification-failed",
 }
 
 STABLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,127}$")
@@ -136,6 +141,7 @@ GITHUB_REPO_RE = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$")
 AZURE_ORGANIZATION_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$")
 AZURE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._()'-]{0,127}$")
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+CAPTURE_FILENAME_RE = re.compile(r"^\d{2}-[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.png$")
 UNSAFE_SHELL_INTERPOLATION_RE = re.compile(r"[\x00-\x1f\x7f`$\"\\]")
 SECRET_PATTERNS = (
     re.compile(r"\bAuthorization\s*:\s*\S+", re.IGNORECASE),
@@ -818,6 +824,182 @@ def validate_remediation_contract(value: Any, ticketing: dict[str, Any], path: s
     return remediation
 
 
+def validate_capture_locator(value: Any, path: str) -> dict[str, Any]:
+    locator = expect_object(value, path)
+    expect_keys(locator, path, required={"strategy", "value"}, optional={"role", "exact"})
+    strategy = expect_enum(
+        locator["strategy"],
+        f"{path}.strategy",
+        {"css", "test-id", "role", "label", "placeholder", "text"},
+    )
+    expect_string(locator["value"], f"{path}.value")
+    if strategy == "role":
+        if "role" not in locator:
+            fail("role locators require role", f"{path}.role")
+        expect_string(locator["role"], f"{path}.role")
+    elif "role" in locator:
+        fail("role is allowed only for role locators", f"{path}.role")
+    if "exact" in locator:
+        expect_bool(locator["exact"], f"{path}.exact")
+    return locator
+
+
+def validate_capture_assertion(value: Any, path: str) -> dict[str, Any]:
+    assertion = expect_object(value, path)
+    assertion_type = expect_enum(
+        assertion.get("type"),
+        f"{path}.type",
+        {"visible", "text-equals", "text-contains", "attribute-equals"},
+    )
+    if assertion_type == "visible":
+        expect_keys(assertion, path, required={"type"})
+    elif assertion_type == "attribute-equals":
+        expect_keys(assertion, path, required={"type", "name", "value"})
+        expect_string(assertion["name"], f"{path}.name")
+        expect_string(assertion["value"], f"{path}.value")
+    else:
+        expect_keys(assertion, path, required={"type", "value"})
+        expect_string(assertion["value"], f"{path}.value")
+    return assertion
+
+
+def validate_capture_step(value: Any, path: str) -> dict[str, Any]:
+    step = expect_object(value, path)
+    kind = expect_enum(step.get("kind"), f"{path}.kind", {"action", "checkpoint"})
+    if kind == "checkpoint":
+        expect_keys(
+            step,
+            path,
+            required={"kind", "checkpoint_id", "filename", "locator", "assertion", "masks"},
+            optional={"mask_color"},
+        )
+        expect_stable_id(step["checkpoint_id"], f"{path}.checkpoint_id")
+        filename = expect_string(step["filename"], f"{path}.filename")
+        if not CAPTURE_FILENAME_RE.fullmatch(filename) or PurePosixPath(filename).name != filename:
+            fail("checkpoint filename must be a safe NN-lowercase-slug.png basename", f"{path}.filename")
+        validate_capture_locator(step["locator"], f"{path}.locator")
+        validate_capture_assertion(step["assertion"], f"{path}.assertion")
+        for index, mask in enumerate(expect_list(step["masks"], f"{path}.masks")):
+            validate_capture_locator(mask, f"{path}.masks[{index}]")
+        if "mask_color" in step and not re.fullmatch(r"#[0-9A-Fa-f]{6}", expect_string(step["mask_color"], f"{path}.mask_color")):
+            fail("mask_color must be a six-digit hex color", f"{path}.mask_color")
+        return step
+
+    action = expect_enum(
+        step.get("action"),
+        f"{path}.action",
+        {"goto", "click", "fill", "press", "select-option", "check", "uncheck", "assert"},
+    )
+    if action == "goto":
+        expect_keys(step, path, required={"kind", "action", "url"})
+        expect_string(step["url"], f"{path}.url")
+    elif action in {"click", "check", "uncheck"}:
+        expect_keys(step, path, required={"kind", "action", "locator"})
+        validate_capture_locator(step["locator"], f"{path}.locator")
+    elif action == "press":
+        expect_keys(step, path, required={"kind", "action", "locator", "key"})
+        validate_capture_locator(step["locator"], f"{path}.locator")
+        expect_string(step["key"], f"{path}.key")
+    elif action == "select-option":
+        expect_keys(step, path, required={"kind", "action", "locator", "value"})
+        validate_capture_locator(step["locator"], f"{path}.locator")
+        expect_string(step["value"], f"{path}.value")
+    elif action == "fill":
+        expect_keys(step, path, required={"kind", "action", "locator"}, optional={"value", "value_env"})
+        validate_capture_locator(step["locator"], f"{path}.locator")
+        sources = [field for field in ("value", "value_env") if field in step]
+        if len(sources) != 1:
+            fail("fill requires exactly one of value or value_env", path)
+        expect_string(step[sources[0]], f"{path}.{sources[0]}")
+    else:
+        expect_keys(step, path, required={"kind", "action", "locator", "assertion"})
+        validate_capture_locator(step["locator"], f"{path}.locator")
+        validate_capture_assertion(step["assertion"], f"{path}.assertion")
+    return step
+
+
+def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
+    capture = expect_object(value, path)
+    expect_keys(
+        capture,
+        path,
+        required={"screenshots"},
+        optional={
+            "adapter",
+            "playwright_version",
+            "browser_engine",
+            "initial_index_path",
+            "retest_index_path",
+            "repro_specs",
+        },
+    )
+    mode = expect_enum(capture["screenshots"], f"{path}.screenshots", {"required", "not-required"})
+    configured = {
+        "adapter",
+        "playwright_version",
+        "browser_engine",
+        "initial_index_path",
+        "retest_index_path",
+        "repro_specs",
+    }
+    if mode == "not-required":
+        unexpected = sorted(configured & set(capture))
+        if unexpected:
+            fail("screenshot-free capture contracts must not configure an adapter", path, details=unexpected)
+        return mode, set()
+    missing = sorted(configured - set(capture))
+    if missing:
+        fail("screenshot-required capture contracts are incomplete", path, details=missing)
+    if capture["adapter"] != "playwright":
+        fail("Playwright is the required screenshot capture adapter", f"{path}.adapter")
+    if capture["playwright_version"] != PLAYWRIGHT_VERSION:
+        fail(f"playwright_version must be {PLAYWRIGHT_VERSION}", f"{path}.playwright_version")
+    if capture["browser_engine"] != "chromium":
+        fail("browser_engine must be chromium", f"{path}.browser_engine")
+    if capture["initial_index_path"] != "capture-index.json":
+        fail("initial_index_path must be capture-index.json", f"{path}.initial_index_path")
+    if capture["retest_index_path"] != "retest-capture-index.json":
+        fail("retest_index_path must be retest-capture-index.json", f"{path}.retest_index_path")
+    spec_ids: set[str] = set()
+    for index, raw_spec in enumerate(expect_list(capture["repro_specs"], f"{path}.repro_specs", nonempty=True)):
+        spec_path = f"{path}.repro_specs[{index}]"
+        spec = expect_object(raw_spec, spec_path)
+        expect_keys(spec, spec_path, required={"spec_id", "assertion_timeout_ms", "steps"})
+        spec_id = expect_stable_id(spec["spec_id"], f"{spec_path}.spec_id")
+        if spec_id in spec_ids:
+            fail("duplicate capture spec_id", f"{spec_path}.spec_id")
+        spec_ids.add(spec_id)
+        timeout = expect_int(spec["assertion_timeout_ms"], f"{spec_path}.assertion_timeout_ms", minimum=100)
+        if timeout > 30000:
+            fail("assertion_timeout_ms must not exceed 30000", f"{spec_path}.assertion_timeout_ms")
+        steps = expect_list(spec["steps"], f"{spec_path}.steps", nonempty=True)
+        if len(steps) < 2:
+            fail("capture specs require a goto action and at least one checkpoint", f"{spec_path}.steps")
+        checkpoint_ids: set[str] = set()
+        filenames: set[str] = set()
+        previous_number = -1
+        for step_index, raw_step in enumerate(steps):
+            step_path = f"{spec_path}.steps[{step_index}]"
+            step = validate_capture_step(raw_step, step_path)
+            if step["kind"] == "checkpoint":
+                if step["checkpoint_id"] in checkpoint_ids:
+                    fail("duplicate capture checkpoint_id", f"{step_path}.checkpoint_id")
+                if step["filename"] in filenames:
+                    fail("duplicate capture checkpoint filename", f"{step_path}.filename")
+                number = int(step["filename"][:2])
+                if number <= previous_number:
+                    fail("capture checkpoint filename numbers must increase", f"{step_path}.filename")
+                checkpoint_ids.add(step["checkpoint_id"])
+                filenames.add(step["filename"])
+                previous_number = number
+        first = steps[0]
+        if first.get("kind") != "action" or first.get("action") != "goto":
+            fail("the first capture step must be a goto action", f"{spec_path}.steps[0]")
+        if not checkpoint_ids:
+            fail("capture specs require at least one checkpoint", f"{spec_path}.steps")
+    return mode, spec_ids
+
+
 def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     plan = validate_top(value, "plan", path, required={"contract", "workflows", "coverage"})
     contract = expect_object(plan["contract"], f"{path}.contract")
@@ -831,6 +1013,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             "target",
             "browser_profiles",
             "personas",
+            "capture",
             "safety",
             "discovery",
             "ticketing",
@@ -866,7 +1049,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     expect_keys(
         target,
         f"{path}.contract.target",
-        required={"base_url", "environment", "environment_class", "build_ref", "allowed_origins"},
+        required={"base_url", "environment", "environment_class", "build_ref", "git_sha", "allowed_origins"},
     )
     base_url = expect_url(target["base_url"], f"{path}.contract.target.base_url")
     expect_string(target["environment"], f"{path}.contract.target.environment")
@@ -876,6 +1059,9 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         {"local", "development", "test", "staging", "production"},
     )
     expect_string(target["build_ref"], f"{path}.contract.target.build_ref")
+    git_sha = expect_string(target["git_sha"], f"{path}.contract.target.git_sha")
+    if not GIT_SHA_RE.fullmatch(git_sha):
+        fail("git_sha must be a full lowercase commit SHA", f"{path}.contract.target.git_sha")
     allowed_origins = expect_string_list(target["allowed_origins"], f"{path}.contract.target.allowed_origins", nonempty=True)
     for index, origin in enumerate(allowed_origins):
         parsed = urlsplit(origin)
@@ -889,43 +1075,87 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     if base_origin.rstrip("/") not in normalized_origins:
         fail("base_url origin must be present in allowed_origins", f"{path}.contract.target.allowed_origins")
 
+    capture_mode, capture_spec_ids = validate_capture_contract(
+        contract["capture"], f"{path}.contract.capture"
+    )
+
     profiles = expect_list(contract["browser_profiles"], f"{path}.contract.browser_profiles", nonempty=True)
     profile_ids: set[str] = set()
     for index, raw in enumerate(profiles):
         item_path = f"{path}.contract.browser_profiles[{index}]"
         item = expect_object(raw, item_path)
+        base_profile_fields = {"profile_id", "browser", "os", "viewport"}
+        capture_profile_fields = {
+            "version",
+            "device_scale_factor",
+            "locale",
+            "timezone_id",
+            "color_scheme",
+        }
         expect_keys(
             item,
             item_path,
-            required={"profile_id", "browser", "os", "viewport"},
-            optional={"version", "device_scale_factor"},
+            required=base_profile_fields | (capture_profile_fields if capture_mode == "required" else set()),
+            optional=set() if capture_mode == "required" else capture_profile_fields,
         )
         profile_id = expect_stable_id(item["profile_id"], f"{item_path}.profile_id")
         if profile_id in profile_ids:
             fail("duplicate profile_id", f"{item_path}.profile_id")
         profile_ids.add(profile_id)
-        expect_string(item["browser"], f"{item_path}.browser")
-        expect_string(item["os"], f"{item_path}.os")
+        browser_name = expect_string(item["browser"], f"{item_path}.browser")
+        if capture_mode == "required" and browser_name != "chromium":
+            fail("browser must be chromium for deterministic screenshot capture", f"{item_path}.browser")
         if "version" in item:
-            expect_string(item["version"], f"{item_path}.version")
+            version = expect_string(item["version"], f"{item_path}.version")
+            if capture_mode == "required" and version != CHROMIUM_VERSION:
+                fail(f"browser version must be {CHROMIUM_VERSION}", f"{item_path}.version")
+        if isinstance(item["os"], dict):
+            profile_os = expect_object(item["os"], f"{item_path}.os")
+            expect_keys(profile_os, f"{item_path}.os", required={"platform", "arch"})
+            expect_enum(profile_os["platform"], f"{item_path}.os.platform", {"darwin", "linux", "win32"})
+            expect_string(profile_os["arch"], f"{item_path}.os.arch")
+        elif capture_mode == "required":
+            fail("screenshot capture requires exact OS platform and architecture", f"{item_path}.os")
+        else:
+            expect_string(item["os"], f"{item_path}.os")
         viewport = expect_object(item["viewport"], f"{item_path}.viewport")
         expect_keys(viewport, f"{item_path}.viewport", required={"width", "height"})
         expect_int(viewport["width"], f"{item_path}.viewport.width", minimum=1)
         expect_int(viewport["height"], f"{item_path}.viewport.height", minimum=1)
-        if "device_scale_factor" in item and not isinstance(item["device_scale_factor"], (int, float)):
-            fail("expected a number", f"{item_path}.device_scale_factor")
+        if "device_scale_factor" in item:
+            if isinstance(item["device_scale_factor"], bool) or not isinstance(item["device_scale_factor"], (int, float)):
+                fail("expected a number", f"{item_path}.device_scale_factor")
+            if item["device_scale_factor"] <= 0 or item["device_scale_factor"] > 4:
+                fail("device_scale_factor must be greater than 0 and at most 4", f"{item_path}.device_scale_factor")
+        if "locale" in item:
+            expect_string(item["locale"], f"{item_path}.locale")
+        if "timezone_id" in item:
+            expect_string(item["timezone_id"], f"{item_path}.timezone_id")
+        if "color_scheme" in item:
+            expect_enum(item["color_scheme"], f"{item_path}.color_scheme", {"light", "dark", "no-preference"})
 
     personas = expect_list(contract["personas"], f"{path}.contract.personas", nonempty=True)
     persona_ids: set[str] = set()
     for index, raw in enumerate(personas):
         item_path = f"{path}.contract.personas[{index}]"
         item = expect_object(raw, item_path)
-        expect_keys(item, item_path, required={"persona_id", "test_account_ref"}, optional={"description"})
+        expect_keys(
+            item,
+            item_path,
+            required={"persona_id", "test_account_ref"}
+            | ({"storage_state_path"} if capture_mode == "required" else set()),
+            optional={"description"}
+            | ({"storage_state_path"} if capture_mode == "not-required" else set()),
+        )
         persona_id = expect_stable_id(item["persona_id"], f"{item_path}.persona_id")
         if persona_id in persona_ids:
             fail("duplicate persona_id", f"{item_path}.persona_id")
         persona_ids.add(persona_id)
         expect_string(item["test_account_ref"], f"{item_path}.test_account_ref")
+        if "storage_state_path" in item:
+            storage_state_path = expect_string(item["storage_state_path"], f"{item_path}.storage_state_path")
+            if not os.path.isabs(storage_state_path):
+                fail("storage_state_path must be absolute", f"{item_path}.storage_state_path")
         if "description" in item:
             expect_string(item["description"], f"{item_path}.description")
 
@@ -1049,10 +1279,17 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             f"{path}.contract.ticketing.attachment_policy",
             {"best-effort", "required", "off"},
         )
+    if capture_mode == "required" and ticketing.get("attachment_policy") != "required":
+        fail(
+            "screenshot-required runs require attachment_policy: required",
+            f"{path}.contract.ticketing.attachment_policy",
+        )
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.contract.ticketing.target")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
         fail("auto ticketing requires authorization_source and an exact target", f"{path}.contract.ticketing")
+    if mode == "auto" and capture_mode != "required":
+        fail("automatic ticketing requires the Playwright screenshot contract", f"{path}.contract.capture.screenshots")
     for field in ("requested_labels", "requested_tags"):
         if field in ticketing:
             values = expect_string_list(ticketing[field], f"{path}.contract.ticketing.{field}")
@@ -1200,7 +1437,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
                 "required_evidence",
                 "checkpoints",
             },
-            optional={"module_id"},
+            optional={"module_id", "capture_spec_id"},
         )
         case_id = expect_stable_id(item["case_id"], f"{item_path}.case_id")
         if case_id in case_ids:
@@ -1262,6 +1499,12 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             )
         if item["owner"] == "ux-accessibility" and "accessibility" not in evidence_set:
             fail("ux-accessibility cases require accessibility evidence", f"{item_path}.required_evidence")
+        if capture_mode == "required":
+            capture_spec_id = expect_stable_id(item.get("capture_spec_id"), f"{item_path}.capture_spec_id")
+            if capture_spec_id not in capture_spec_ids:
+                fail("unknown capture_spec_id", f"{item_path}.capture_spec_id")
+        elif "capture_spec_id" in item:
+            fail("screenshot-free coverage must not reference a capture spec", f"{item_path}.capture_spec_id")
 
         workflow = workflow_by_id[workflow_id]
         workflow_steps = {step["step_id"]: step for step in workflow["steps"]}
@@ -1326,9 +1569,449 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     return plan
 
 
+def validate_capture_index(
+    value: Any,
+    path: str,
+    *,
+    plan: dict[str, Any] | None = None,
+    expected_phase: str | None = None,
+) -> dict[str, Any]:
+    index = expect_object(value, path)
+    expect_keys(
+        index,
+        path,
+        required={
+            "schema_version",
+            "kind",
+            "run_id",
+            "phase",
+            "case_id",
+            "browser_profile_id",
+            "repro_spec_id",
+            "status",
+            "adapter",
+            "playwright_version",
+            "browser_engine",
+            "browser_version",
+            "os",
+            "viewport",
+            "device_scale_factor",
+            "locale",
+            "timezone_id",
+            "color_scheme",
+            "persona_id",
+            "git_sha",
+            "captures",
+            "failure",
+            "content_digest",
+        },
+    )
+    if index["schema_version"] != CAPTURE_SCHEMA_VERSION or index["kind"] != "capture-index":
+        fail(f"expected a {CAPTURE_SCHEMA_VERSION} capture-index", path)
+    expect_stable_id(index["run_id"], f"{path}.run_id")
+    phase = expect_enum(index["phase"], f"{path}.phase", {"initial", "retest"})
+    if expected_phase is not None and phase != expected_phase:
+        fail("capture index phase does not match its handoff", f"{path}.phase")
+    case_id = expect_stable_id(index["case_id"], f"{path}.case_id")
+    profile_id = expect_stable_id(index["browser_profile_id"], f"{path}.browser_profile_id")
+    repro_spec_id = expect_stable_id(index["repro_spec_id"], f"{path}.repro_spec_id")
+    status = expect_enum(index["status"], f"{path}.status", {"completed", "blocked"})
+    if index["adapter"] != "playwright":
+        fail("capture indexes must be produced by Playwright", f"{path}.adapter")
+    if index["playwright_version"] != PLAYWRIGHT_VERSION:
+        fail(f"playwright_version must be {PLAYWRIGHT_VERSION}", f"{path}.playwright_version")
+    if index["browser_engine"] != "chromium":
+        fail("browser_engine must be chromium", f"{path}.browser_engine")
+    if index["browser_version"] != CHROMIUM_VERSION:
+        fail(f"browser_version must be {CHROMIUM_VERSION}", f"{path}.browser_version")
+    index_os = expect_object(index["os"], f"{path}.os")
+    expect_keys(index_os, f"{path}.os", required={"platform", "arch", "release"})
+    expect_enum(index_os["platform"], f"{path}.os.platform", {"darwin", "linux", "win32"})
+    expect_string(index_os["arch"], f"{path}.os.arch")
+    expect_string(index_os["release"], f"{path}.os.release")
+    viewport = expect_object(index["viewport"], f"{path}.viewport")
+    expect_keys(viewport, f"{path}.viewport", required={"width", "height"})
+    expect_int(viewport["width"], f"{path}.viewport.width", minimum=1)
+    expect_int(viewport["height"], f"{path}.viewport.height", minimum=1)
+    if isinstance(index["device_scale_factor"], bool) or not isinstance(index["device_scale_factor"], (int, float)):
+        fail("expected a number", f"{path}.device_scale_factor")
+    if index["device_scale_factor"] <= 0 or index["device_scale_factor"] > 4:
+        fail("device_scale_factor must be greater than 0 and at most 4", f"{path}.device_scale_factor")
+    expect_string(index["locale"], f"{path}.locale")
+    expect_string(index["timezone_id"], f"{path}.timezone_id")
+    expect_enum(index["color_scheme"], f"{path}.color_scheme", {"light", "dark", "no-preference"})
+    persona_id = expect_stable_id(index["persona_id"], f"{path}.persona_id")
+    git_sha = expect_string(index["git_sha"], f"{path}.git_sha")
+    if not GIT_SHA_RE.fullmatch(git_sha):
+        fail("git_sha must be a full lowercase commit SHA", f"{path}.git_sha")
+
+    captures = expect_list(index["captures"], f"{path}.captures")
+    checkpoint_ids: set[str] = set()
+    filenames: set[str] = set()
+    successful = 0
+    for capture_index, raw_capture in enumerate(captures):
+        capture_path = f"{path}.captures[{capture_index}]"
+        capture = expect_object(raw_capture, capture_path)
+        capture_status = expect_enum(capture.get("status"), f"{capture_path}.status", {"succeeded", "failed"})
+        if capture_status == "succeeded":
+            expect_keys(
+                capture,
+                capture_path,
+                required={
+                    "checkpoint_id",
+                    "status",
+                    "filename",
+                    "image_path",
+                    "sidecar_path",
+                    "sha256",
+                    "sidecar_digest",
+                    "url",
+                    "local_integrity_verified",
+                },
+            )
+            successful += 1
+            expect_url(capture["url"], f"{capture_path}.url")
+            if expect_bool(capture["local_integrity_verified"], f"{capture_path}.local_integrity_verified") is not True:
+                fail("successful captures require local integrity verification", f"{capture_path}.local_integrity_verified")
+            expect_digest(capture["sha256"], f"{capture_path}.sha256")
+            expect_digest(capture["sidecar_digest"], f"{capture_path}.sidecar_digest")
+            for field in ("image_path", "sidecar_path"):
+                artifact_path = expect_string(capture[field], f"{capture_path}.{field}")
+                pure = PurePosixPath(artifact_path)
+                if pure.is_absolute() or ".." in pure.parts:
+                    fail("capture artifact path must remain inside its output directory", f"{capture_path}.{field}")
+            if capture["image_path"] != capture["filename"] or capture["sidecar_path"] != f"{capture['filename']}.json":
+                fail("capture paths must use the deterministic checkpoint filenames", capture_path)
+        else:
+            expect_keys(capture, capture_path, required={"checkpoint_id", "status", "filename", "error"})
+            error = expect_object(capture["error"], f"{capture_path}.error")
+            expect_keys(error, f"{capture_path}.error", required={"code", "message"}, optional={"path", "details"})
+            expect_string(error["code"], f"{capture_path}.error.code")
+            expect_string(error["message"], f"{capture_path}.error.message")
+        checkpoint_id = expect_stable_id(capture["checkpoint_id"], f"{capture_path}.checkpoint_id")
+        filename = expect_string(capture["filename"], f"{capture_path}.filename")
+        if not CAPTURE_FILENAME_RE.fullmatch(filename):
+            fail("capture filename must be a safe NN-lowercase-slug.png basename", f"{capture_path}.filename")
+        if checkpoint_id in checkpoint_ids or filename in filenames:
+            fail("duplicate capture checkpoint or filename", capture_path)
+        checkpoint_ids.add(checkpoint_id)
+        filenames.add(filename)
+
+    failure = index["failure"]
+    if status == "completed":
+        if failure is not None or successful == 0 or any(item["status"] != "succeeded" for item in captures):
+            fail("completed capture indexes require at least one successful checkpoint and no failure", path)
+    else:
+        failure_obj = expect_object(failure, f"{path}.failure")
+        expect_keys(
+            failure_obj,
+            f"{path}.failure",
+            required={"step_index", "step_kind", "code", "message"},
+            optional={"path", "details"},
+        )
+        expect_int(failure_obj["step_index"], f"{path}.failure.step_index", minimum=0)
+        expect_enum(failure_obj["step_kind"], f"{path}.failure.step_kind", {"action", "checkpoint"})
+        expect_string(failure_obj["code"], f"{path}.failure.code")
+        expect_string(failure_obj["message"], f"{path}.failure.message")
+
+    content_digest = expect_digest(index["content_digest"], f"{path}.content_digest")
+    unsealed = dict(index)
+    unsealed.pop("content_digest")
+    if content_digest != document_digest(unsealed):
+        fail("capture index content_digest does not match its content", f"{path}.content_digest")
+
+    if plan is not None:
+        if index["run_id"] != plan["run_id"]:
+            fail("capture index run_id does not match plan", f"{path}.run_id")
+        if git_sha != plan["contract"]["target"]["git_sha"]:
+            fail("capture index git_sha does not match the tested plan commit", f"{path}.git_sha")
+        case_map = {item["case_id"]: item for item in plan["coverage"]}
+        if case_id not in case_map:
+            fail("capture index references an unknown case_id", f"{path}.case_id")
+        case = case_map[case_id]
+        if profile_id != case["variants"]["browser_profile"]:
+            fail("capture index browser profile does not match the case", f"{path}.browser_profile_id")
+        if persona_id != case["variants"]["persona"]:
+            fail("capture index persona does not match the case", f"{path}.persona_id")
+        if repro_spec_id != case.get("capture_spec_id"):
+            fail("capture index repro spec does not match the case", f"{path}.repro_spec_id")
+        profile_map = {item["profile_id"]: item for item in plan["contract"]["browser_profiles"]}
+        profile = profile_map[profile_id]
+        expected_runtime = {
+            "browser_version": profile["version"],
+            "viewport": profile["viewport"],
+            "device_scale_factor": profile["device_scale_factor"],
+            "locale": profile["locale"],
+            "timezone_id": profile["timezone_id"],
+            "color_scheme": profile["color_scheme"],
+        }
+        for field, expected in expected_runtime.items():
+            if index[field] != expected:
+                fail("capture index context differs from the pinned browser profile", f"{path}.{field}")
+        if index_os["platform"] != profile["os"]["platform"] or index_os["arch"] != profile["os"]["arch"]:
+            fail("capture index OS differs from the pinned browser profile", f"{path}.os")
+        repro_map = {
+            item["spec_id"]: item
+            for item in plan["contract"]["capture"].get("repro_specs", [])
+        }
+        expected_checkpoints = {
+            item["checkpoint_id"]: item
+            for item in repro_map[repro_spec_id]["steps"]
+            if item["kind"] == "checkpoint"
+        }
+        for capture_index, capture in enumerate(captures):
+            expected_checkpoint = expected_checkpoints.get(capture["checkpoint_id"])
+            if expected_checkpoint is None or expected_checkpoint["filename"] != capture["filename"]:
+                fail(
+                    "capture index checkpoint is not declared by the plan",
+                    f"{path}.captures[{capture_index}]",
+                )
+            if capture["status"] == "succeeded":
+                observed_url = urlsplit(capture["url"])
+                observed_origin = f"{observed_url.scheme}://{observed_url.netloc}".rstrip("/")
+                allowed_origins = {
+                    origin.rstrip("/")
+                    for origin in plan["contract"]["target"]["allowed_origins"]
+                }
+                if observed_origin not in allowed_origins:
+                    fail(
+                        "capture URL is outside the plan's allowed origins",
+                        f"{path}.captures[{capture_index}].url",
+                    )
+        if status == "completed" and checkpoint_ids != set(expected_checkpoints):
+            fail(
+                "completed capture index must contain every planned checkpoint exactly once",
+                f"{path}.captures",
+                details={
+                    "expected": sorted(expected_checkpoints),
+                    "received": sorted(checkpoint_ids),
+                },
+            )
+    return index
+
+
+def validate_capture_index_files(
+    index: dict[str, Any],
+    artifacts_root: Path,
+    path: str = "capture-index:$",
+    *,
+    plan: dict[str, Any] | None = None,
+) -> None:
+    root = artifacts_root.resolve()
+    if not root.is_dir():
+        fail("capture artifacts root is not a directory", str(artifacts_root))
+    for capture_index, capture in enumerate(index["captures"]):
+        if capture["status"] != "succeeded":
+            continue
+        capture_path = f"{path}.captures[{capture_index}]"
+        image_path = (root / capture["image_path"]).resolve()
+        sidecar_path = (root / capture["sidecar_path"]).resolve()
+        for resolved, field in ((image_path, "image_path"), (sidecar_path, "sidecar_path")):
+            if root not in resolved.parents:
+                fail("capture artifact escaped its root", f"{capture_path}.{field}")
+            if not resolved.is_file():
+                fail("capture artifact is missing", f"{capture_path}.{field}")
+        image_bytes = image_path.read_bytes()
+        if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            fail("capture image is not a PNG", f"{capture_path}.image_path")
+        image_digest = f"sha256:{hashlib.sha256(image_bytes).hexdigest()}"
+        if image_digest != capture["sha256"]:
+            fail("capture image SHA-256 does not match the index", f"{capture_path}.sha256")
+        sidecar_bytes = sidecar_path.read_bytes()
+        sidecar_digest = f"sha256:{hashlib.sha256(sidecar_bytes).hexdigest()}"
+        if sidecar_digest != capture["sidecar_digest"]:
+            fail("capture sidecar SHA-256 does not match the index", f"{capture_path}.sidecar_digest")
+        try:
+            sidecar = json.loads(sidecar_bytes)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            fail("capture sidecar is not valid JSON", f"{capture_path}.sidecar_path", details=str(exc))
+        sidecar_obj = expect_object(sidecar, f"{capture_path}.sidecar")
+        expect_keys(
+            sidecar_obj,
+            f"{capture_path}.sidecar",
+            required={
+                "schema_version",
+                "kind",
+                "run_id",
+                "phase",
+                "case_id",
+                "browser_profile_id",
+                "repro_spec_id",
+                "checkpoint_id",
+                "filename",
+                "url",
+                "adapter",
+                "playwright_version",
+                "browser_engine",
+                "browser_version",
+                "os",
+                "viewport",
+                "device_scale_factor",
+                "locale",
+                "timezone_id",
+                "color_scheme",
+                "persona_id",
+                "captured_at",
+                "git_sha",
+                "assertion",
+                "animations_disabled",
+                "mask_count",
+                "sha256",
+                "local_integrity_verified",
+            },
+        )
+        expected_sidecar_values = {
+            "schema_version": CAPTURE_SCHEMA_VERSION,
+            "kind": "capture-metadata",
+            "run_id": index["run_id"],
+            "phase": index["phase"],
+            "case_id": index["case_id"],
+            "browser_profile_id": index["browser_profile_id"],
+            "repro_spec_id": index["repro_spec_id"],
+            "checkpoint_id": capture["checkpoint_id"],
+            "filename": capture["filename"],
+            "url": capture["url"],
+            "adapter": "playwright",
+            "playwright_version": index["playwright_version"],
+            "browser_engine": index["browser_engine"],
+            "browser_version": index["browser_version"],
+            "os": index["os"],
+            "viewport": index["viewport"],
+            "device_scale_factor": index["device_scale_factor"],
+            "locale": index["locale"],
+            "timezone_id": index["timezone_id"],
+            "color_scheme": index["color_scheme"],
+            "persona_id": index["persona_id"],
+            "git_sha": index["git_sha"],
+            "sha256": capture["sha256"],
+            "animations_disabled": True,
+            "local_integrity_verified": True,
+        }
+        for field, expected in expected_sidecar_values.items():
+            if sidecar_obj[field] != expected:
+                fail("capture sidecar metadata does not match its index", f"{capture_path}.sidecar.{field}")
+        captured_at = expect_string(sidecar_obj["captured_at"], f"{capture_path}.sidecar.captured_at")
+        if not RFC3339_RE.fullmatch(captured_at):
+            fail("capture sidecar timestamp must be RFC 3339", f"{capture_path}.sidecar.captured_at")
+        validate_capture_assertion(sidecar_obj["assertion"], f"{capture_path}.sidecar.assertion")
+        expect_int(sidecar_obj["mask_count"], f"{capture_path}.sidecar.mask_count", minimum=0)
+        if plan is not None:
+            repro_spec = next(
+                item
+                for item in plan["contract"]["capture"]["repro_specs"]
+                if item["spec_id"] == index["repro_spec_id"]
+            )
+            checkpoint = next(
+                item
+                for item in repro_spec["steps"]
+                if item["kind"] == "checkpoint"
+                and item["checkpoint_id"] == capture["checkpoint_id"]
+            )
+            if sidecar_obj["assertion"] != checkpoint["assertion"]:
+                fail("capture sidecar assertion does not match the plan", f"{capture_path}.sidecar.assertion")
+            if sidecar_obj["mask_count"] != len(checkpoint["masks"]):
+                fail("capture sidecar mask count does not match the plan", f"{capture_path}.sidecar.mask_count")
+
+
+def validate_manifest_capture_files(
+    manifest: dict[str, Any],
+    handoffs: list[tuple[str, dict[str, Any]]],
+    run_root: Path,
+    path: str = "manifest:$",
+    *,
+    plan: dict[str, Any] | None = None,
+) -> None:
+    """Re-read every manifest-selected PNG and sidecar before a provider write."""
+
+    root = run_root.resolve()
+    if not root.is_dir():
+        fail("QA run artifact root is not a directory", str(run_root))
+    capture_indexes: dict[str, dict[str, Any]] = {}
+    for filename, handoff in handoffs:
+        for capture_index, raw_index in enumerate(handoff.get("capture_indexes", [])):
+            index_path = f"{filename}:$.capture_indexes[{capture_index}]"
+            index = validate_capture_index(raw_index, index_path)
+            digest_value = index["content_digest"]
+            existing = capture_indexes.get(digest_value)
+            if existing is not None and canonical_json(existing) != canonical_json(index):
+                fail("capture index digest is associated with different content", index_path)
+            capture_indexes[digest_value] = index
+
+    validated_indexes: set[tuple[str, str]] = set()
+    for entry_index, entry in enumerate(manifest["entries"]):
+        for attachment_index, attachment in enumerate(entry.get("attachments", [])):
+            if attachment.get("kind") != "screenshot":
+                continue
+            attachment_path = f"{path}.entries[{entry_index}].attachments[{attachment_index}]"
+            index_digest = attachment.get("capture_index_digest")
+            capture_index = capture_indexes.get(index_digest)
+            if capture_index is None:
+                fail(
+                    "manifest screenshot references an unavailable capture index",
+                    f"{attachment_path}.capture_index_digest",
+                )
+            image_relative = PurePosixPath(
+                expect_string(attachment.get("path"), f"{attachment_path}.path")
+            )
+            sidecar_relative = PurePosixPath(
+                expect_string(attachment.get("sidecar_path"), f"{attachment_path}.sidecar_path")
+            )
+            if image_relative.is_absolute() or sidecar_relative.is_absolute():
+                fail("manifest screenshot artifacts must use relative paths", attachment_path)
+            if ".." in image_relative.parts or ".." in sidecar_relative.parts:
+                fail("manifest screenshot artifacts must remain inside the QA run directory", attachment_path)
+            if image_relative.parent != sidecar_relative.parent:
+                fail("screenshot and sidecar must share one capture output directory", attachment_path)
+            matching = [
+                item
+                for item in capture_index["captures"]
+                if item["status"] == "succeeded"
+                and item["checkpoint_id"] == attachment.get("checkpoint_id")
+            ]
+            if len(matching) != 1:
+                fail("manifest screenshot does not reference one successful checkpoint", attachment_path)
+            capture = matching[0]
+            if image_relative.name != capture["image_path"] or sidecar_relative.name != capture["sidecar_path"]:
+                fail("manifest screenshot paths do not match the capture index", attachment_path)
+            output_root = (root / Path(*image_relative.parent.parts)).resolve()
+            if output_root != root and root not in output_root.parents:
+                fail("manifest screenshot output directory escaped the QA run root", attachment_path)
+            validation_key = (index_digest, str(output_root))
+            if validation_key not in validated_indexes:
+                validate_capture_index_files(
+                    capture_index,
+                    output_root,
+                    f"{attachment_path}.capture_index",
+                    plan=plan,
+                )
+                validated_indexes.add(validation_key)
+
+
+def validate_capture_binding(value: Any, path: str) -> dict[str, Any]:
+    binding = expect_object(value, path)
+    expect_keys(
+        binding,
+        path,
+        required={"capture_index_digest", "checkpoint_id", "sha256", "sidecar_path"},
+    )
+    expect_digest(binding["capture_index_digest"], f"{path}.capture_index_digest")
+    expect_stable_id(binding["checkpoint_id"], f"{path}.checkpoint_id")
+    expect_digest(binding["sha256"], f"{path}.sha256")
+    sidecar_path = expect_string(binding["sidecar_path"], f"{path}.sidecar_path")
+    pure = PurePosixPath(sidecar_path)
+    if pure.is_absolute() or ".." in pure.parts:
+        fail("capture sidecar path must remain inside the run directory", f"{path}.sidecar_path")
+    return binding
+
+
 def validate_evidence(value: Any, path: str) -> dict[str, Any]:
     evidence = expect_object(value, path)
-    expect_keys(evidence, path, required={"evidence_id", "kind", "redaction_status"}, optional={"path", "summary"})
+    expect_keys(
+        evidence,
+        path,
+        required={"evidence_id", "kind", "redaction_status"},
+        optional={"path", "summary", "capture"},
+    )
     expect_stable_id(evidence["evidence_id"], f"{path}.evidence_id")
     expect_enum(evidence["kind"], f"{path}.kind", EVIDENCE_VALUES)
     expect_enum(evidence["redaction_status"], f"{path}.redaction_status", {"reviewed-safe", "blocked", "not-reviewed"})
@@ -1341,6 +2024,14 @@ def validate_evidence(value: Any, path: str) -> dict[str, Any]:
             fail("artifact path must be relative and remain inside the run directory", f"{path}.path")
     if "summary" in evidence:
         expect_string(evidence["summary"], f"{path}.summary")
+    if evidence["kind"] == "screenshot":
+        if "path" not in evidence or "capture" not in evidence:
+            fail("screenshot evidence requires a Playwright capture binding and artifact path", path)
+        binding = validate_capture_binding(evidence["capture"], f"{path}.capture")
+        if binding["sidecar_path"] != f"{evidence['path']}.json":
+            fail("screenshot sidecar path must equal the image path plus .json", f"{path}.capture.sidecar_path")
+    elif "capture" in evidence:
+        fail("Playwright capture bindings are allowed only for screenshot evidence", f"{path}.capture")
     return evidence
 
 
@@ -1367,8 +2058,44 @@ def validate_finding_identity(value: Any, path: str) -> dict[str, str]:
     return identity
 
 
+def validate_evidence_capture_reference(
+    evidence: dict[str, Any],
+    capture_indexes: dict[str, dict[str, Any]],
+    allowed_index_digests: set[str],
+    path: str,
+) -> tuple[str, str] | None:
+    if evidence["kind"] != "screenshot":
+        return None
+    binding = evidence["capture"]
+    index_digest = binding["capture_index_digest"]
+    if index_digest not in allowed_index_digests or index_digest not in capture_indexes:
+        fail("screenshot evidence references an unbound capture index", f"{path}.capture.capture_index_digest")
+    capture_index = capture_indexes[index_digest]
+    matches = [
+        item
+        for item in capture_index["captures"]
+        if item["checkpoint_id"] == binding["checkpoint_id"] and item["status"] == "succeeded"
+    ]
+    if len(matches) != 1:
+        fail("screenshot evidence must reference one successful Playwright checkpoint", f"{path}.capture.checkpoint_id")
+    capture = matches[0]
+    if binding["sha256"] != capture["sha256"]:
+        fail("screenshot digest does not match the capture index", f"{path}.capture.sha256")
+    if PurePosixPath(evidence["path"]).name != capture["filename"]:
+        fail("screenshot filename does not match the capture checkpoint", f"{path}.path")
+    if PurePosixPath(binding["sidecar_path"]).name != capture["sidecar_path"]:
+        fail("screenshot sidecar filename does not match the capture checkpoint", f"{path}.capture.sidecar_path")
+    return index_digest, capture["checkpoint_id"]
+
+
 def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
-    handoff = validate_top(value, "handoff", path, required={"source", "executions", "findings", "cleanup"})
+    handoff = validate_top(
+        value,
+        "handoff",
+        path,
+        required={"source", "executions", "findings", "cleanup"},
+        optional={"capture_indexes"},
+    )
     if handoff["run_id"] != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
     case_ids = {case["case_id"] for case in plan["coverage"]}
@@ -1376,6 +2103,20 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
     personas = {persona["persona_id"] for persona in plan["contract"]["personas"]}
     scope_ids = {scope["scope_id"] for scope in plan["contract"]["scope"]}
     coverage_by_id = {case["case_id"]: case for case in plan["coverage"]}
+    capture_mode = plan["contract"]["capture"]["screenshots"]
+    capture_indexes: dict[str, dict[str, Any]] = {}
+    for index, raw_capture_index in enumerate(expect_list(handoff.get("capture_indexes", []), f"{path}.capture_indexes")):
+        item_path = f"{path}.capture_indexes[{index}]"
+        capture_index = validate_capture_index(
+            raw_capture_index,
+            item_path,
+            plan=plan,
+            expected_phase="initial",
+        )
+        capture_digest = capture_index["content_digest"]
+        if capture_digest in capture_indexes:
+            fail("duplicate capture index", f"{item_path}.content_digest")
+        capture_indexes[capture_digest] = capture_index
 
     source = expect_object(handoff["source"], f"{path}.source")
     expect_keys(source, f"{path}.source", required={"agent_id", "role"})
@@ -1402,7 +2143,7 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                 "evidence",
                 "checkpoint_results",
             },
-            optional={"notes", "blocked_reason"},
+            optional={"notes", "blocked_reason", "capture_index_digests"},
         )
         attempt_id = expect_stable_id(execution["attempt_id"], f"{item_path}.attempt_id")
         if attempt_id in attempt_ids:
@@ -1438,14 +2179,66 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                 f"{item_path}.persona",
                 details={"expected": planned_variants["persona"]},
             )
+        bound_capture_digests = set(
+            expect_string_list(
+                execution.get("capture_index_digests", []),
+                f"{item_path}.capture_index_digests",
+                nonempty=capture_mode == "required",
+            )
+        )
+        unknown_capture_indexes = sorted(bound_capture_digests - set(capture_indexes))
+        if unknown_capture_indexes:
+            fail(
+                "execution references an unknown capture index",
+                f"{item_path}.capture_index_digests",
+                details=unknown_capture_indexes,
+            )
+        for capture_digest in bound_capture_digests:
+            capture_index = capture_indexes[capture_digest]
+            if (
+                capture_index["case_id"] != execution_case_id
+                or capture_index["browser_profile_id"] != execution["browser_profile"]
+                or capture_index["persona_id"] != execution["persona"]
+            ):
+                fail("execution capture index context does not match the execution", f"{item_path}.capture_index_digests")
         execution_evidence_ids: set[str] = set()
+        observed_capture_refs: set[tuple[str, str]] = set()
         for evidence_index, raw_evidence in enumerate(expect_list(execution["evidence"], f"{item_path}.evidence")):
-            evidence = validate_evidence(raw_evidence, f"{item_path}.evidence[{evidence_index}]")
+            evidence_path = f"{item_path}.evidence[{evidence_index}]"
+            evidence = validate_evidence(raw_evidence, evidence_path)
             evidence_id = evidence["evidence_id"]
             if evidence_id in evidence_ids:
                 fail("duplicate evidence_id within handoff", f"{item_path}.evidence[{evidence_index}].evidence_id")
             evidence_ids.add(evidence_id)
             execution_evidence_ids.add(evidence_id)
+            capture_ref = validate_evidence_capture_reference(
+                evidence,
+                capture_indexes,
+                bound_capture_digests,
+                evidence_path,
+            )
+            if capture_ref is not None:
+                if capture_ref in observed_capture_refs:
+                    fail("a Playwright checkpoint may be bound to only one evidence record", evidence_path)
+                observed_capture_refs.add(capture_ref)
+
+        expected_capture_refs = {
+            (capture_digest, capture["checkpoint_id"])
+            for capture_digest in bound_capture_digests
+            for capture in capture_indexes[capture_digest]["captures"]
+            if capture["status"] == "succeeded"
+        }
+        if observed_capture_refs != expected_capture_refs:
+            fail(
+                "execution screenshot evidence must bind every successful Playwright checkpoint",
+                f"{item_path}.evidence",
+                details={
+                    "expected": sorted([list(item) for item in expected_capture_refs]),
+                    "received": sorted([list(item) for item in observed_capture_refs]),
+                },
+            )
+        if capture_mode == "required" and not expected_capture_refs and status != "blocked":
+            fail("a screenshot-required execution without a successful capture must be blocked", item_path)
 
         planned_case = coverage_by_id[execution_case_id]
         planned_checkpoints = planned_case["checkpoints"]
@@ -1917,8 +2710,10 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
                     "title_match",
                     "observed_tracking_key",
                     "key_evidence",
+                    "screenshot_evidence_validation",
+                    "screenshot_evidence",
                 },
-                optional={"requested_metadata_satisfied", "observed_metadata"},
+                optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes"},
             )
             match_url = expect_url(match["url"], f"{match_path}.url")
             external_id = expect_string(match["external_id"], f"{match_path}.external_id")
@@ -1929,6 +2724,60 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
             match_title = expect_string(match["title"], f"{match_path}.title")
             key_match = expect_bool(match["key_match"], f"{match_path}.key_match")
             title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
+            screenshot_validation = expect_enum(
+                match["screenshot_evidence_validation"],
+                f"{match_path}.screenshot_evidence_validation",
+                {"passed", "not-required", "failed"},
+            )
+            screenshot_evidence = expect_list(
+                match["screenshot_evidence"],
+                f"{match_path}.screenshot_evidence",
+            )
+            for evidence_index, raw_evidence in enumerate(screenshot_evidence):
+                evidence_path = f"{match_path}.screenshot_evidence[{evidence_index}]"
+                evidence = expect_object(raw_evidence, evidence_path)
+                expect_keys(
+                    evidence,
+                    evidence_path,
+                    required={"filename", "url", "sha256", "remote_sha256", "verification_evidence"},
+                )
+                filename = expect_string(evidence["filename"], f"{evidence_path}.filename")
+                if not CAPTURE_FILENAME_RE.fullmatch(filename):
+                    fail("existing screenshot filename must follow the capture convention", f"{evidence_path}.filename")
+                expect_url(evidence["url"], f"{evidence_path}.url")
+                local_digest = expect_digest(evidence["sha256"], f"{evidence_path}.sha256")
+                remote_digest = expect_digest(evidence["remote_sha256"], f"{evidence_path}.remote_sha256")
+                if local_digest != remote_digest:
+                    fail("existing screenshot remote digest does not match its recorded digest", evidence_path)
+                expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
+            if "screenshot_evidence_notes" in match:
+                expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
+            capture_required = plan["contract"]["capture"]["screenshots"] == "required"
+            if capture_required and screenshot_validation == "not-required":
+                fail(
+                    "existing-ticket screenshot evidence must be checked for screenshot-required runs",
+                    f"{match_path}.screenshot_evidence_validation",
+                )
+            if screenshot_validation == "passed" and not screenshot_evidence:
+                fail(
+                    "passed screenshot evidence validation requires a digest-verified attachment",
+                    f"{match_path}.screenshot_evidence",
+                )
+            if screenshot_validation != "passed" and screenshot_evidence:
+                fail(
+                    "only passed screenshot evidence validation may list qualifying attachments",
+                    f"{match_path}.screenshot_evidence",
+                )
+            if screenshot_validation == "failed" and not match.get("screenshot_evidence_notes"):
+                fail(
+                    "failed screenshot evidence validation requires diagnostic notes",
+                    f"{match_path}.screenshot_evidence_notes",
+                )
+            if not capture_required and screenshot_validation != "not-required":
+                fail(
+                    "existing-ticket screenshot evidence must be not-required for screenshot-free runs",
+                    f"{match_path}.screenshot_evidence_validation",
+                )
             if title_match != (canonical_text(match_title) == canonical_text(item["exact_title"])):
                 fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
             observed_key = match["observed_tracking_key"]
@@ -2018,6 +2867,35 @@ def validate_ticket_record_against_manifest(
                 "ticket result URL does not match the manifest target and external ID",
                 details={"url": item.get("url")},
             )
+    if operation == "create" and status in {"created", "partial"}:
+        expected_attachments = {attachment["evidence_id"] for attachment in entry.get("attachments", [])}
+        attachment_records = item.get("attachments", [])
+        observed_attachments = {attachment["evidence_id"] for attachment in attachment_records}
+        if expected_attachments != observed_attachments:
+            reject(
+                "TICKET_ATTACHMENT_RESULT_MISMATCH",
+                "created or partial ticket result must record every screenshot or video attachment candidate",
+                details={"expected": sorted(expected_attachments), "received": sorted(observed_attachments)},
+            )
+        expected_by_id = {attachment["evidence_id"]: attachment for attachment in entry.get("attachments", [])}
+        for attachment in attachment_records:
+            expected_attachment = expected_by_id[attachment["evidence_id"]]
+            if expected_attachment["kind"] != "screenshot":
+                continue
+            expected_digest = expected_attachment["sha256"]
+            if attachment.get("sha256") != expected_digest:
+                reject(
+                    "TICKET_ATTACHMENT_DIGEST_MISMATCH",
+                    "screenshot attachment result must retain the local capture digest",
+                    details={"evidence_id": attachment["evidence_id"]},
+                )
+            if attachment["status"] == "attached" and attachment.get("remote_sha256") != expected_digest:
+                reject(
+                    "TICKET_ATTACHMENT_DIGEST_MISMATCH",
+                    "attached screenshot must have a downloaded remote digest matching the local capture",
+                    details={"evidence_id": attachment["evidence_id"]},
+                )
+
     if operation == "create" and status == "created":
         requested_labels = set(entry["requested_labels"])
         requested_tags = set(entry["requested_tags"])
@@ -2026,15 +2904,6 @@ def validate_ticket_record_against_manifest(
                 "TICKET_METADATA_MISMATCH",
                 "created ticket result does not verify all requested labels and tags",
             )
-        expected_attachments = {attachment["evidence_id"] for attachment in entry.get("attachments", [])}
-        attachment_records = item.get("attachments", [])
-        observed_attachments = {attachment["evidence_id"] for attachment in attachment_records}
-        if expected_attachments != observed_attachments:
-            reject(
-                "TICKET_ATTACHMENT_RESULT_MISMATCH",
-                "created ticket result must record every screenshot or video attachment candidate",
-                details={"expected": sorted(expected_attachments), "received": sorted(observed_attachments)},
-            )
         if manifest.get("attachment_policy") == "required" and any(
             attachment["status"] != "attached" or not attachment["verified"]
             for attachment in attachment_records
@@ -2042,6 +2911,14 @@ def validate_ticket_record_against_manifest(
             reject(
                 "TICKET_ATTACHMENT_REQUIRED",
                 "required ticket evidence was not attached and verified",
+            )
+        if entry.get("operation") == "create" and not any(
+            attachment["kind"] == "screenshot"
+            for attachment in entry.get("attachments", [])
+        ):
+            reject(
+                "TICKET_SCREENSHOT_REQUIRED",
+                "a new ticket requires at least one verified Playwright screenshot attachment",
             )
     target = manifest.get("target")
     field_records = item.get("verified_fields", [])
@@ -2158,7 +3035,7 @@ def validate_ticket_results(
                 attachment,
                 attachment_path,
                 required={"evidence_id", "status", "verified"},
-                optional={"url", "reason"},
+                optional={"url", "reason", "sha256", "remote_sha256"},
             )
             evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
             if evidence_id in seen_attachments:
@@ -2168,6 +3045,10 @@ def validate_ticket_results(
                 attachment["status"], f"{attachment_path}.status", {"attached", "unavailable", "failed"}
             )
             attachment_verified = expect_bool(attachment["verified"], f"{attachment_path}.verified")
+            if "sha256" in attachment:
+                expect_digest(attachment["sha256"], f"{attachment_path}.sha256")
+            if "remote_sha256" in attachment:
+                expect_digest(attachment["remote_sha256"], f"{attachment_path}.remote_sha256")
             if attachment_verified != (attachment_status == "attached"):
                 fail("only attached evidence may be verified", f"{attachment_path}.verified")
             if attachment_status == "attached":
@@ -2182,6 +3063,8 @@ def validate_ticket_results(
                 expect_string(attachment["reason"], f"{attachment_path}.reason")
                 if "url" in attachment:
                     fail("unattached evidence must not claim a provider URL", f"{attachment_path}.url")
+                if "remote_sha256" in attachment:
+                    fail("unattached evidence must not claim a remote digest", f"{attachment_path}.remote_sha256")
         if has_secret(item):
             fail(
                 "ticket result contains a secret-like value; retain only sanitized verification evidence",
@@ -2381,18 +3264,71 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "environment": "REPLACE_WITH_ENVIRONMENT_NAME",
                     "environment_class": "staging",
                     "build_ref": "REPLACE_WITH_BUILD_REF_OR_UNKNOWN",
+                    "git_sha": "0" * 40,
                     "allowed_origins": ["REPLACE_WITH_ALLOWED_ORIGIN"],
                 },
                 "browser_profiles": [
                     {
                         "profile_id": "chrome-desktop",
-                        "browser": "chrome",
-                        "os": "macos",
+                        "browser": "chromium",
+                        "version": CHROMIUM_VERSION,
+                        "os": {"platform": "darwin", "arch": "arm64"},
                         "viewport": {"width": 1440, "height": 900},
                         "device_scale_factor": 2,
+                        "locale": "en-US",
+                        "timezone_id": "America/New_York",
+                        "color_scheme": "light",
                     }
                 ],
-                "personas": [{"persona_id": "default-user", "test_account_ref": "replace-with-sanitized-reference"}],
+                "personas": [
+                    {
+                        "persona_id": "default-user",
+                        "test_account_ref": "replace-with-sanitized-reference",
+                        "storage_state_path": "/replace-with-absolute-authenticated-storage-state.json",
+                    }
+                ],
+                "capture": {
+                    "screenshots": "required",
+                    "adapter": "playwright",
+                    "playwright_version": PLAYWRIGHT_VERSION,
+                    "browser_engine": "chromium",
+                    "initial_index_path": "capture-index.json",
+                    "retest_index_path": "retest-capture-index.json",
+                    "repro_specs": [
+                        {
+                            "spec_id": "example-repro",
+                            "assertion_timeout_ms": 10000,
+                            "steps": [
+                                {"kind": "action", "action": "goto", "url": "/example"},
+                                {
+                                    "kind": "checkpoint",
+                                    "checkpoint_id": "repro-start",
+                                    "filename": "01-repro-start.png",
+                                    "locator": {"strategy": "css", "value": "main"},
+                                    "assertion": {"type": "visible"},
+                                    "masks": [],
+                                },
+                                {
+                                    "kind": "action",
+                                    "action": "click",
+                                    "locator": {
+                                        "strategy": "role",
+                                        "role": "button",
+                                        "value": "Submit",
+                                    },
+                                },
+                                {
+                                    "kind": "checkpoint",
+                                    "checkpoint_id": "observed-bug",
+                                    "filename": "02-observed-bug.png",
+                                    "locator": {"strategy": "css", "value": "[role='alert']"},
+                                    "assertion": {"type": "visible"},
+                                    "masks": [],
+                                },
+                            ],
+                        }
+                    ],
+                },
                 "safety": {
                     "mutation_policy": "test-data-only",
                     "test_data_namespace": "qa-example",
@@ -2417,7 +3353,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "required_evidence": ["ui", "console", "network"],
                     "max_new_tickets": 10,
                     "max_write_attempts": 2,
-                    "attachment_policy": "best-effort",
+                    "attachment_policy": "required",
                 },
                 "remediation": {
                     "mode": "off",
@@ -2513,6 +3449,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["completion-persists"],
                     "required_evidence": ["ui", "console", "network"],
+                    "capture_spec_id": "example-repro",
                     "checkpoints": [
                         {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
                         {
@@ -2540,6 +3477,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["baseline-remains-intact"],
                     "required_evidence": ["ui", "console", "network"],
+                    "capture_spec_id": "example-repro",
                     "checkpoints": [
                         {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
                         {
@@ -2567,6 +3505,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "variants": {"browser_profile": "chrome-desktop", "persona": "default-user"},
                     "expected_invariants": ["keyboard-workflow-usable"],
                     "required_evidence": ["ui", "console", "network", "accessibility"],
+                    "capture_spec_id": "example-repro",
                     "checkpoints": [
                         {"checkpoint_id": "open", "workflow_step_id": "open-workflow"},
                         {
@@ -2585,10 +3524,59 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
         }
     if kind == "handoff":
         attempt_id = "functional-example:primary-path:01"
+        capture_index = {
+            "schema_version": CAPTURE_SCHEMA_VERSION,
+            "kind": "capture-index",
+            "run_id": run_id,
+            "phase": "initial",
+            "case_id": "example-workflow.primary-path.desktop",
+            "browser_profile_id": "chrome-desktop",
+            "repro_spec_id": "example-repro",
+            "status": "completed",
+            "adapter": "playwright",
+            "playwright_version": PLAYWRIGHT_VERSION,
+            "browser_engine": "chromium",
+            "browser_version": CHROMIUM_VERSION,
+            "os": {"platform": "darwin", "arch": "arm64", "release": "replace-with-runtime-release"},
+            "viewport": {"width": 1440, "height": 900},
+            "device_scale_factor": 2,
+            "locale": "en-US",
+            "timezone_id": "America/New_York",
+            "color_scheme": "light",
+            "persona_id": "default-user",
+            "git_sha": "0" * 40,
+            "captures": [
+                {
+                    "checkpoint_id": "repro-start",
+                    "status": "succeeded",
+                    "filename": "01-repro-start.png",
+                    "image_path": "01-repro-start.png",
+                    "sidecar_path": "01-repro-start.png.json",
+                    "sha256": f"sha256:{'1' * 64}",
+                    "sidecar_digest": f"sha256:{'2' * 64}",
+                    "url": "https://staging.example.test/example",
+                    "local_integrity_verified": True,
+                },
+                {
+                    "checkpoint_id": "observed-bug",
+                    "status": "succeeded",
+                    "filename": "02-observed-bug.png",
+                    "image_path": "02-observed-bug.png",
+                    "sidecar_path": "02-observed-bug.png.json",
+                    "sha256": f"sha256:{'3' * 64}",
+                    "sidecar_digest": f"sha256:{'4' * 64}",
+                    "url": "https://staging.example.test/example",
+                    "local_integrity_verified": True,
+                },
+            ],
+            "failure": None,
+        }
+        capture_index["content_digest"] = document_digest(capture_index)
         return {
             "schema_version": SCHEMA_VERSION,
             "kind": "handoff",
             "run_id": run_id,
+            "capture_indexes": [capture_index],
             "source": {"agent_id": "functional-example", "role": "functional"},
             "executions": [
                 {
@@ -2598,12 +3586,31 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "observed_at": "2026-01-01T00:00:00Z",
                     "browser_profile": "chrome-desktop",
                     "persona": "default-user",
+                    "capture_index_digests": [capture_index["content_digest"]],
                     "evidence": [
                         {
-                            "evidence_id": "example-ui",
+                            "evidence_id": "example-ui-start",
                             "kind": "screenshot",
-                            "path": "artifacts/example-ui.png",
+                            "path": "artifacts/01-repro-start.png",
                             "redaction_status": "reviewed-safe",
+                            "capture": {
+                                "capture_index_digest": capture_index["content_digest"],
+                                "checkpoint_id": "repro-start",
+                                "sha256": f"sha256:{'1' * 64}",
+                                "sidecar_path": "artifacts/01-repro-start.png.json",
+                            },
+                        },
+                        {
+                            "evidence_id": "example-ui-bug",
+                            "kind": "screenshot",
+                            "path": "artifacts/02-observed-bug.png",
+                            "redaction_status": "reviewed-safe",
+                            "capture": {
+                                "capture_index_digest": capture_index["content_digest"],
+                                "checkpoint_id": "observed-bug",
+                                "sha256": f"sha256:{'3' * 64}",
+                                "sidecar_path": "artifacts/02-observed-bug.png.json",
+                            },
                         },
                         {
                             "evidence_id": "example-console",
@@ -2623,19 +3630,19 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                             "checkpoint_id": "open",
                             "status": "pass",
                             "observed": "The first actionable state was visible.",
-                            "evidence_ids": ["example-ui"],
+                            "evidence_ids": ["example-ui-start"],
                         },
                         {
                             "checkpoint_id": "input-complete",
                             "status": "pass",
                             "observed": "Valid input permitted progression.",
-                            "evidence_ids": ["example-ui", "example-network"],
+                            "evidence_ids": ["example-ui-bug", "example-network"],
                         },
                         {
                             "checkpoint_id": "submitted",
                             "status": "fail",
                             "observed": "The completed state disappeared after submission.",
-                            "evidence_ids": ["example-ui", "example-console", "example-network"],
+                            "evidence_ids": ["example-ui-bug", "example-console", "example-network"],
                         },
                     ],
                     "notes": "Replace this example with the observed browser execution.",
@@ -2677,7 +3684,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "affected_variants": [
                         {"browser_profile": "chrome-desktop", "persona": "default-user"}
                     ],
-                    "evidence_ids": ["example-ui", "example-console", "example-network"],
+                    "evidence_ids": ["example-ui-bug", "example-console", "example-network"],
                     "sensitivity": {
                         "classification": "none",
                         "redaction_review": "passed",
@@ -2771,6 +3778,9 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                             "title_match": False,
                             "observed_tracking_key": None,
                             "key_evidence": None,
+                            "screenshot_evidence_validation": "failed",
+                            "screenshot_evidence": [],
+                            "screenshot_evidence_notes": "Replace with the failed verification reason, or mark passed and add a digest-verified attachment.",
                             "requested_metadata_satisfied": False,
                             "observed_metadata": {"labels": [], "tags": []},
                         }
@@ -2871,12 +3881,19 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
             "observed_at": "2026-01-01T00:00:00Z",
             "status": "pass",
             "target": {"kind": "preview", "url": "https://preview.example.test"},
+            "capture_indexes": [],
             "evidence": [
                 {
                     "evidence_id": "replace-retest-ui",
                     "kind": "screenshot",
-                    "path": "artifacts/replace-retest-ui.png",
+                    "path": "artifacts/04-retest-passed.png",
                     "redaction_status": "reviewed-safe",
+                    "capture": {
+                        "capture_index_digest": "sha256:" + "0" * 64,
+                        "checkpoint_id": "retest-passed",
+                        "sha256": "sha256:" + "0" * 64,
+                        "sidecar_path": "artifacts/04-retest-passed.png.json",
+                    },
                 }
             ],
             "acceptance_criteria": [],
@@ -3444,6 +4461,13 @@ def gate_reasons(
     required = set(plan["contract"]["ticketing"]["required_evidence"])
     if required - set(finding["evidence_dimensions"]):
         reasons.append("G005_REQUIRED_EVIDENCE_MISSING")
+    if plan["contract"]["capture"]["screenshots"] == "required" and not any(
+        item["kind"] == "screenshot"
+        and item["redaction_status"] == "reviewed-safe"
+        and item.get("capture")
+        for item in finding["evidence"]
+    ):
+        reasons.append("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED")
     if not finding["sensitivity"]["redaction_reviewed"] or finding["sensitivity"]["secret_pattern_detected"]:
         reasons.append("G006_REDACTION_NOT_REVIEWED")
     target = plan["contract"]["ticketing"].get("target")
@@ -3524,10 +4548,19 @@ def ticket_context(plan: dict[str, Any], finding: dict[str, Any]) -> tuple[list[
     for profile_id in profile_ids:
         profile = profile_map[profile_id]
         viewport = profile["viewport"]
+        profile_os = profile["os"]
+        os_text = (
+            f"{profile_os['platform']}/{profile_os['arch']}"
+            if isinstance(profile_os, dict)
+            else profile_os
+        )
         profile_lines.append(
             f"{profile_id}: browser {profile['browser']}; version {profile.get('version', 'Not recorded')}; "
-            f"OS {profile['os']}; screen/viewport {viewport['width']}x{viewport['height']}; "
-            f"device scale {profile.get('device_scale_factor', 'Not recorded')}"
+            f"OS {os_text}; viewport {viewport['width']}x{viewport['height']}; "
+            f"DPR {profile.get('device_scale_factor', 'Not recorded')}; "
+            f"locale {profile.get('locale', 'Not recorded')}; "
+            f"timezone {profile.get('timezone_id', 'Not recorded')}; "
+            f"color scheme {profile.get('color_scheme', 'Not recorded')}"
         )
     persona_lines = []
     for persona_id in persona_ids:
@@ -3830,6 +4863,13 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
         if metadata_requested and len(open_matches) == 1 and len(key_matches) == 1:
             if open_matches[0].get("requested_metadata_satisfied") is not True:
                 reasons.append("G020_REUSE_METADATA_NOT_VERIFIED")
+        if (
+            plan["contract"]["capture"]["screenshots"] == "required"
+            and len(open_matches) == 1
+            and len(key_matches) == 1
+            and open_matches[0].get("screenshot_evidence_validation") != "passed"
+        ):
+            reasons.append("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED")
         operation = "hold"
         matched_url = None
         matched_external_id = None
@@ -3895,6 +4935,16 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                         "evidence_id": evidence["evidence_id"],
                         "kind": evidence["kind"],
                         "path": evidence["path"],
+                        **(
+                            {
+                                "checkpoint_id": evidence["capture"]["checkpoint_id"],
+                                "capture_index_digest": evidence["capture"]["capture_index_digest"],
+                                "sidecar_path": evidence["capture"]["sidecar_path"],
+                                "sha256": evidence["capture"]["sha256"],
+                            }
+                            if evidence["kind"] == "screenshot"
+                            else {}
+                        ),
                     }
                     for evidence in finding["evidence"]
                     if evidence["kind"] in {"screenshot", "video"} and evidence.get("path")
@@ -3908,6 +4958,47 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                 "operation": operation,
                 "eligible": operation in {"create", "reuse"},
                 "reason_codes": sorted(set(reasons)),
+                "decision_card": (
+                    {
+                        "blocker": "capture-failed",
+                        "question": "How should QA continue without qualifying Playwright screenshot evidence?",
+                        "recommended_option": "retry-capture",
+                        "options": [
+                            {
+                                "option_id": "retry-capture",
+                                "label": "Retry capture",
+                                "description": "Retry the failed Playwright capture or evidence verification stage.",
+                            },
+                            {
+                                "option_id": "keep-blocked",
+                                "label": "Keep blocked",
+                                "description": "Keep the finding unfiled until qualifying evidence is available.",
+                            },
+                        ],
+                    }
+                    if "G023_PLAYWRIGHT_SCREENSHOT_REQUIRED" in reasons
+                    else (
+                        {
+                            "blocker": "existing-evidence-unverified",
+                            "question": "How should QA continue when the exact-key ticket lacks verified screenshot evidence?",
+                            "recommended_option": "retry-evidence-verification",
+                            "options": [
+                                {
+                                    "option_id": "retry-evidence-verification",
+                                    "label": "Retry verification",
+                                    "description": "Recheck the existing ticket for qualifying screenshot evidence without mutating it.",
+                                },
+                                {
+                                    "option_id": "keep-blocked",
+                                    "label": "Keep blocked",
+                                    "description": "Keep the finding unfiled and leave the existing ticket unchanged.",
+                                },
+                            ],
+                        }
+                        if "G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED" in reasons
+                        else None
+                    )
+                ),
                 "severity": severity,
                 "title": provider_title,
                 "body_markdown": body_markdown,
@@ -4039,6 +5130,7 @@ def validate_manifest(
                 "operation",
                 "eligible",
                 "reason_codes",
+                "decision_card",
                 "severity",
                 "title",
                 "body_markdown",
@@ -4070,22 +5162,77 @@ def validate_manifest(
         if operation in {"create", "reuse"} and reasons:
             fail("eligible entries must not have gate reasons", f"{item_path}.reason_codes")
         severity = expect_enum(entry["severity"], f"{item_path}.severity", RISK_VALUES)
+        decision_card = entry["decision_card"]
+        if decision_card is not None:
+            card = expect_object(decision_card, f"{item_path}.decision_card")
+            expect_keys(
+                card,
+                f"{item_path}.decision_card",
+                required={"blocker", "question", "recommended_option", "options"},
+            )
+            expect_enum(
+                card["blocker"],
+                f"{item_path}.decision_card.blocker",
+                {"capture-failed", "existing-evidence-unverified"},
+            )
+            expect_string(card["question"], f"{item_path}.decision_card.question")
+            option_ids: set[str] = set()
+            for option_index, raw_option in enumerate(
+                expect_list(card["options"], f"{item_path}.decision_card.options", nonempty=True)
+            ):
+                option_path = f"{item_path}.decision_card.options[{option_index}]"
+                option = expect_object(raw_option, option_path)
+                expect_keys(option, option_path, required={"option_id", "label", "description"})
+                option_id = expect_stable_id(option["option_id"], f"{option_path}.option_id")
+                if option_id in option_ids:
+                    fail("duplicate decision-card option", f"{option_path}.option_id")
+                option_ids.add(option_id)
+                expect_string(option["label"], f"{option_path}.label")
+                expect_string(option["description"], f"{option_path}.description")
+            if expect_stable_id(card["recommended_option"], f"{item_path}.decision_card.recommended_option") not in option_ids:
+                fail("recommended decision-card option is unavailable", f"{item_path}.decision_card.recommended_option")
+            if any("without-evidence" in option_id or "file" in option_id for option_id in option_ids):
+                fail("decision cards must not offer filing without evidence", f"{item_path}.decision_card.options")
         finding = finding_map[finding_key_value]
         attachments = expect_list(entry["attachments"], f"{item_path}.attachments")
         seen_attachment_ids: set[str] = set()
         for attachment_index, raw_attachment in enumerate(attachments):
             attachment_path = f"{item_path}.attachments[{attachment_index}]"
             attachment = expect_object(raw_attachment, attachment_path)
-            expect_keys(attachment, attachment_path, required={"evidence_id", "kind", "path"})
+            expect_keys(
+                attachment,
+                attachment_path,
+                required={"evidence_id", "kind", "path"},
+                optional={"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"},
+            )
             evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
             if evidence_id in seen_attachment_ids:
                 fail("duplicate attachment evidence", f"{attachment_path}.evidence_id")
             seen_attachment_ids.add(evidence_id)
-            expect_enum(attachment["kind"], f"{attachment_path}.kind", {"screenshot", "video"})
+            attachment_kind = expect_enum(attachment["kind"], f"{attachment_path}.kind", {"screenshot", "video"})
             evidence_path = expect_string(attachment["path"], f"{attachment_path}.path")
             parsed_evidence_path = PurePosixPath(evidence_path)
             if parsed_evidence_path.is_absolute() or ".." in parsed_evidence_path.parts:
                 fail("attachment path must stay inside the run directory", f"{attachment_path}.path")
+            capture_fields = {"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"}
+            if attachment_kind == "screenshot":
+                missing_capture_fields = sorted(capture_fields - set(attachment))
+                if missing_capture_fields:
+                    fail("screenshot attachments require Playwright integrity metadata", attachment_path, details=missing_capture_fields)
+                expect_stable_id(attachment["checkpoint_id"], f"{attachment_path}.checkpoint_id")
+                expect_digest(attachment["capture_index_digest"], f"{attachment_path}.capture_index_digest")
+                expect_digest(attachment["sha256"], f"{attachment_path}.sha256")
+                sidecar_path = expect_string(attachment["sidecar_path"], f"{attachment_path}.sidecar_path")
+                if sidecar_path != f"{evidence_path}.json":
+                    fail("screenshot attachment sidecar path must equal image path plus .json", f"{attachment_path}.sidecar_path")
+            elif capture_fields & set(attachment):
+                fail("video attachments must not claim Playwright screenshot metadata", attachment_path)
+        if (
+            operation == "create"
+            and plan["contract"]["capture"]["screenshots"] == "required"
+            and not any(item["kind"] == "screenshot" for item in attachments)
+        ):
+            fail("new tickets require at least one Playwright screenshot attachment", f"{item_path}.attachments")
         plain_title = canonical_text(finding["title"])
         expected_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
         if entry["title"] != expected_title:
@@ -4853,6 +6000,14 @@ def remediation_decision(blocker: str, finding: dict[str, Any], tracking: str) -
             ("authorize-another-attempt", "Try another fix", "Explicitly authorize one additional fix attempt."),
             ("abandon-patch", "Abandon patch", "Keep the ticket and stop work on the current patch."),
         ],
+        "capture-failed": [
+            ("retry-capture", "Retry capture", "Retry the Playwright capture or local integrity-verification stage."),
+            ("keep-blocked", "Keep blocked", "Keep the finding unfiled until qualifying screenshot evidence is available."),
+        ],
+        "attachment-verification-failed": [
+            ("retry-attachment", "Retry attachment", "Retry the provider upload and remote digest-verification stage."),
+            ("keep-blocked", "Keep blocked", "Keep the finding unfinalized without creating a replacement ticket."),
+        ],
     }
     options = option_map[blocker]
     decision_id = digest(
@@ -4913,7 +6068,20 @@ def build_remediation_plan(
             result = result_map.get(tracking)
             blockers: list[str] = []
             triage = finding.get("triage") or {}
-            if (
+            if (entry.get("decision_card") or {}).get("blocker") == "capture-failed":
+                blockers.append("capture-failed")
+            elif (
+                entry["operation"] == "create"
+                and result is not None
+                and result.get("status") == "partial"
+                and any(
+                    item.get("status") != "attached"
+                    or item.get("remote_sha256") != item.get("sha256")
+                    for item in result.get("attachments", [])
+                )
+            ):
+                blockers.append("attachment-verification-failed")
+            elif (
                 entry["operation"] not in {"create", "reuse"}
                 or result is None
                 or result.get("status") not in {"created", "reused"}
@@ -5069,7 +6237,7 @@ def validate_remediation_plan(
         },
     )
     if artifact.get("schema_version") != SCHEMA_VERSION or artifact.get("kind") != "remediation-plan":
-        fail("expected a browser-qa/v4 remediation-plan", path)
+        fail("expected a browser-qa/v5 remediation-plan", path)
     if artifact.get("run_id") != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
     verify_artifact_seal(artifact, path)
@@ -5610,6 +6778,7 @@ def validate_retest_handoff(
             "source", "attempt", "attempt_id", "observed_at", "status", "target", "evidence",
             "acceptance_criteria", "adjacent_regression", "blockers",
         },
+        optional={"capture_indexes"},
     )
     if handoff["run_id"] != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
@@ -5666,13 +6835,59 @@ def validate_retest_handoff(
             fail("local retest command does not match the trusted run contract", f"{path}.target")
     elif "command_source" in target or "command_argv" in target:
         fail("preview retest targets must not include a local command", f"{path}.target")
+    capture_mode = plan["contract"]["capture"]["screenshots"]
+    capture_indexes: dict[str, dict[str, Any]] = {}
+    for index, raw_capture_index in enumerate(
+        expect_list(
+            handoff.get("capture_indexes", []),
+            f"{path}.capture_indexes",
+            nonempty=capture_mode == "required",
+        )
+    ):
+        capture_path = f"{path}.capture_indexes[{index}]"
+        capture_index = validate_capture_index(
+            raw_capture_index,
+            capture_path,
+            plan=plan,
+            expected_phase="retest",
+        )
+        capture_digest = capture_index["content_digest"]
+        if capture_digest in capture_indexes:
+            fail("duplicate retest capture index", f"{capture_path}.content_digest")
+        capture_indexes[capture_digest] = capture_index
+
     evidence = expect_list(handoff["evidence"], f"{path}.evidence", nonempty=True)
     evidence_ids = set()
+    observed_capture_refs: set[tuple[str, str]] = set()
     for index, item in enumerate(evidence):
-        validated = validate_evidence(item, f"{path}.evidence[{index}]")
+        evidence_path = f"{path}.evidence[{index}]"
+        validated = validate_evidence(item, evidence_path)
         if validated["evidence_id"] in evidence_ids:
             fail("duplicate retest evidence", f"{path}.evidence[{index}].evidence_id")
         evidence_ids.add(validated["evidence_id"])
+        capture_ref = validate_evidence_capture_reference(
+            validated,
+            capture_indexes,
+            set(capture_indexes),
+            evidence_path,
+        )
+        if capture_ref is not None:
+            if capture_ref in observed_capture_refs:
+                fail("a Playwright checkpoint may be bound to only one retest evidence record", evidence_path)
+            observed_capture_refs.add(capture_ref)
+    expected_capture_refs = {
+        (capture_digest, capture["checkpoint_id"])
+        for capture_digest, capture_index in capture_indexes.items()
+        for capture in capture_index["captures"]
+        if capture["status"] == "succeeded"
+    }
+    if observed_capture_refs != expected_capture_refs:
+        fail(
+            "retest screenshot evidence must bind every successful Playwright checkpoint",
+            f"{path}.evidence",
+        )
+    if capture_mode == "required" and not expected_capture_refs and status != "blocked":
+        fail("a screenshot-required retest without a successful capture must be blocked", path)
     cluster = cluster_map[cluster_id]
     expected_criteria = {item["criterion_ref"] for item in cluster["acceptance_criteria"]}
     seen_criteria = set()
@@ -5999,7 +7214,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--kind",
         required=True,
         choices=(
-            "plan", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest",
+            "plan", "capture-index", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest",
             "ticket-results", "remediation-plan", "fix-handoff", "pr-manifest",
             "commit-results", "pr-results", "retest-handoff", "decision-results", "resolution-results",
         ),
@@ -6019,6 +7234,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("--pr-results", type=Path)
     validate_parser.add_argument("--retest-handoffs-dir", type=Path)
     validate_parser.add_argument("--decision-queue", type=Path)
+    validate_parser.add_argument("--artifacts-root", type=Path)
     validate_parser.add_argument("--run-id")
 
     packets_parser = sub.add_parser("role-packets", help="generate deterministic role assignment packets")
@@ -6243,6 +7459,16 @@ def main(argv: list[str] | None = None) -> int:
             value = read_json(args.input)
             if args.kind == "plan":
                 validate_plan(value)
+            elif args.kind == "capture-index":
+                if args.plan is None or args.artifacts_root is None:
+                    raise HarnessError(
+                        EXIT_USAGE,
+                        "USAGE_ERROR",
+                        "--plan and --artifacts-root are required for capture-index",
+                    )
+                plan = validate_plan(read_json(args.plan), "plan:$")
+                capture_index = validate_capture_index(value, "capture-index:$", plan=plan)
+                validate_capture_index_files(capture_index, args.artifacts_root, plan=plan)
             elif args.kind in {"handoff", "triage", "tracker-scan"}:
                 if args.plan is None:
                     raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--plan is required for {args.kind}")
@@ -6412,6 +7638,12 @@ def main(argv: list[str] | None = None) -> int:
             ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
             scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
             manifest = build_manifest(plan, ledger, scan)
+            validate_manifest_capture_files(
+                manifest,
+                handoffs,
+                args.handoffs_dir.parent,
+                plan=plan,
+            )
             atomic_write_json(args.out, manifest)
             print_json({"ok": True, "command": "manifest", "output": str(args.out), "counts": manifest["counts"]})
             return EXIT_OK
@@ -6422,6 +7654,12 @@ def main(argv: list[str] | None = None) -> int:
             ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
             scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
             manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+            validate_manifest_capture_files(
+                manifest,
+                handoffs,
+                args.handoffs_dir.parent,
+                plan=plan,
+            )
             record: dict[str, Any] = {
                 "tracking_key": args.tracking_key,
                 "status": args.status,
@@ -6462,15 +7700,32 @@ def main(argv: list[str] | None = None) -> int:
             current = read_json(args.results) if args.results.exists() else None
             updated, operation = record_ticket_result(plan, ledger, manifest, scan, current, record)
             atomic_write_json(args.results, updated)
-            print_json(
-                {
-                    "ok": True,
-                    "command": "record-ticket",
-                    "operation": operation,
-                    "output": str(args.results),
-                    "tracking_key": args.tracking_key,
+            command_result = {
+                "ok": True,
+                "command": "record-ticket",
+                "operation": operation,
+                "output": str(args.results),
+                "tracking_key": args.tracking_key,
+            }
+            if args.status == "partial":
+                command_result["decision_card"] = {
+                    "blocker": "attachment-verification-failed",
+                    "question": "How should QA continue after screenshot attachment verification failed?",
+                    "recommended_option": "retry-attachment",
+                    "options": [
+                        {
+                            "option_id": "retry-attachment",
+                            "label": "Retry attachment",
+                            "description": "Retry the provider upload and remote digest-verification stage.",
+                        },
+                        {
+                            "option_id": "keep-blocked",
+                            "label": "Keep blocked",
+                            "description": "Keep the finding unfinalized without creating a replacement ticket.",
+                        },
+                    ],
                 }
-            )
+            print_json(command_result)
             return EXIT_OK
 
         if args.command == "remediation-plan":
