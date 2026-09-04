@@ -19,7 +19,7 @@ Every successful PNG has a metadata sidecar and belongs to a sealed initial or r
 
 Automatic ticketing now requires screenshot capture and required attachments. New GitHub issues and Azure Bugs upload every selected screenshot; at least one provider attachment must be downloaded and match the local digest. Partial upload, unsupported attachment verification, and digest mismatch remain diagnostic but cannot finalize the ticket. Existing exact-key tickets remain read-only and qualify for reuse only when their requested metadata and digest-verified screenshot evidence already satisfy v5. Capture or attachment failure produces a retry-or-remain-blocked decision card without a file-without-evidence bypass.
 
-Setup and CI install the frozen dependency graph and pinned Chromium, and the capture doctor verifies the runtime. Documentation, templates, evaluation fixtures, provider guidance, and harness tests now describe the v5 boundary.
+Setup and CI install the frozen dependency graph and pinned Chromium, and the capture doctor verifies the runtime. The post-merge wiki reconciliation workflow also installs Chromium with `PLAYWRIGHT_BROWSERS_PATH=0`: its reconciliation branch push invokes the repository pre-push suite, which includes the adapter integration tests. Documentation, templates, evaluation fixtures, provider guidance, and harness tests now describe the v5 boundary.
 
 ## Why
 
@@ -33,5 +33,6 @@ Exploration screenshots can vary by browser state, viewport, timing, animation, 
 - `scripts/qa_harness.py` implements v5 schema validation, local byte integrity, evidence binding, exact-key evidence reuse, remote digest checks, and blocked decision cards.
 - Adapter, harness, and setup suites cover authenticated state, pinned context, failures, screenshot-free runs, retests, partial uploads, existing evidence, setup diagnostics, and digest mismatch.
 - `pnpm run validate` passed the pinned browser doctor, all 140 unit/integration tests, skill validation, and wiki integrity.
+- The reconciliation workflow now prepares the same local Playwright browser path before its hook-driven verification, preventing a missing-browser failure when it pushes a wiki bot branch.
 - [Executed plan](../plans/2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md) records the requested delivery.
 - [QA team architecture](../topics/qa-team-architecture.md) records the durable v5 capture and ticket-gate decisions.
