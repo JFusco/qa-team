@@ -1,0 +1,17 @@
+## 1.0.0 (2026-09-04)
+
+### Features
+
+* add deterministic browser QA team skill ([d1d4c0c](https://github.com/JFusco/qa-team/commit/d1d4c0caf42baa78f69d5a4f099e92136ea1f969))
+* add installable QA workflow discovery ([03b0b81](https://github.com/JFusco/qa-team/commit/03b0b81e1baf9672c475efb9461732aa2155e4c2))
+* align setup and QA ticket closeout ([ea5bb31](https://github.com/JFusco/qa-team/commit/ea5bb315e0d36d420cc46a81c88f684b6277603f)), closes [#4](https://github.com/JFusco/qa-team/issues/4)
+* enforce user-selected ticket provider ([498742f](https://github.com/JFusco/qa-team/commit/498742fd878803122dded3c415232b8796d93d60))
+* **qa:** add routed agents and delivery gates ([6b95cf2](https://github.com/JFusco/qa-team/commit/6b95cf28eba4e90c7dc4e7a343d9614c0640b5a9))
+* **qa:** add seamless QA-to-fix workflow ([cb9c8b5](https://github.com/JFusco/qa-team/commit/cb9c8b53c0c7efa92b6070bf2ddba2e0c45fb455)), closes [#7](https://github.com/JFusco/qa-team/issues/7)
+* **qa:** require Playwright screenshot evidence ([a0349df](https://github.com/JFusco/qa-team/commit/a0349dfa709679bf5a7ffbf482c3a4ac08821903)), closes [#10](https://github.com/JFusco/qa-team/issues/10)
+
+### Bug Fixes
+
+* add project README and restore wiki CI ([0002b25](https://github.com/JFusco/qa-team/commit/0002b253af0f6dae58032c6ba584fc1816213c12))
+* **ci:** install Chromium before wiki reconciliation ([d1e021e](https://github.com/JFusco/qa-team/commit/d1e021e8a37b2826577c30d9a31a61425faf5c95)), closes [#10](https://github.com/JFusco/qa-team/issues/10)
+* **ci:** install Chromium before wiki reconciliation ([c4e1b5f](https://github.com/JFusco/qa-team/commit/c4e1b5fa24b9d76f56b375174ec482f3b543756f)), closes [#10](https://github.com/JFusco/qa-team/issues/10)
