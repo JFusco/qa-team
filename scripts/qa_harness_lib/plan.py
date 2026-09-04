@@ -5,7 +5,8 @@ import os
 from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
-from .core import CHROMIUM_VERSION, DISCOVERY_STATUS_VALUES, ESCALATION_MODEL, ESCALATION_REASONING_EFFORT, GIT_SHA_RE, MODEL_REASONING_EFFORTS, PUBLISH_BOUNDARY_VALUES, REQUIRED_EVIDENCE_VALUES, RFC3339_RE, RISK_VALUES, ROUTINE_MODEL, ROUTINE_REASONING_EFFORT, SPECIALIST_ROLE_VALUES, STANDARD_VARIANT_KEYS, TICKET_MODES, expect_bool, expect_enum, expect_id_list, expect_int, expect_keys, expect_list, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, expect_url, fail, has_secret, validate_cleanup, validate_evidence, validate_expectation_source, validate_top
+from .core import CHROMIUM_VERSION, DISCOVERY_STATUS_VALUES, ESCALATION_MODEL, ESCALATION_REASONING_EFFORT, GIT_SHA_RE, MODEL_REASONING_EFFORTS, REQUIRED_EVIDENCE_VALUES, RFC3339_RE, RISK_VALUES, ROUTINE_MODEL, ROUTINE_REASONING_EFFORT, SPECIALIST_ROLE_VALUES, STANDARD_VARIANT_KEYS, TICKET_MODES, expect_bool, expect_enum, expect_id_list, expect_int, expect_keys, expect_list, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, expect_url, fail, has_secret, validate_cleanup, validate_evidence, validate_expectation_source, validate_top
+from .cms import validate_cms_case, validate_cms_contract
 from .targets import validate_remediation_contract, validate_ticket_target
 from .capture import validate_capture_contract
 
@@ -326,55 +327,14 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
 
     cms_authoring = contract.get("cms_authoring")
     if cms_authoring is not None:
-        cms_path = f"{path}.contract.cms_authoring"
-        cms_authoring = expect_object(cms_authoring, cms_path)
-        expect_keys(
+        cms_authoring = validate_cms_contract(
             cms_authoring,
-            cms_path,
-            required={
-                "cms_base_url",
-                "author_persona_id",
-                "allowed_content_refs",
-                "publish_boundary",
-                "restore_required",
-            },
+            allowed_origins=normalized_origins,
+            persona_ids=persona_ids,
+            safety=safety,
+            environment_class=environment_class,
+            path=f"{path}.contract.cms_authoring",
         )
-        cms_base_url = expect_url(cms_authoring["cms_base_url"], f"{cms_path}.cms_base_url")
-        parsed_cms = urlsplit(cms_base_url)
-        cms_origin = f"{parsed_cms.scheme}://{parsed_cms.netloc}".rstrip("/")
-        if cms_origin not in normalized_origins:
-            fail("cms_base_url origin must be present in allowed_origins", f"{cms_path}.cms_base_url")
-        author_persona_id = expect_stable_id(
-            cms_authoring["author_persona_id"], f"{cms_path}.author_persona_id"
-        )
-        if author_persona_id not in persona_ids:
-            fail("unknown author persona", f"{cms_path}.author_persona_id")
-        expect_string_list(
-            cms_authoring["allowed_content_refs"],
-            f"{cms_path}.allowed_content_refs",
-            nonempty=True,
-        )
-        publish_boundary = expect_enum(
-            cms_authoring["publish_boundary"],
-            f"{cms_path}.publish_boundary",
-            PUBLISH_BOUNDARY_VALUES,
-        )
-        restore_required = expect_bool(
-            cms_authoring["restore_required"], f"{cms_path}.restore_required"
-        )
-        if publish_boundary == "authorized-publish":
-            if mutation != "authorized-consequential" or not safety.get("authorization_source"):
-                fail(
-                    "authorized CMS publication requires consequential mutation authorization",
-                    cms_path,
-                )
-            if environment_class == "production":
-                fail("CMS publication coverage is restricted to non-production targets", cms_path)
-            if safety["cleanup"] != "required" or not restore_required:
-                fail(
-                    "authorized CMS publication requires restoration and required cleanup",
-                    cms_path,
-                )
 
     discovery = expect_object(contract["discovery"], f"{path}.contract.discovery")
     expect_keys(
@@ -685,7 +645,8 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
                 "module_id",
                 "capture_spec_id",
                 "independent_from_case_ids",
-                "cms_publication_required",
+                "cms_case_kind",
+                "cms_actor_roles",
             },
         )
         case_id = expect_stable_id(item["case_id"], f"{item_path}.case_id")
@@ -761,19 +722,11 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         if item["owner"] == "cms-authoring":
             if cms_authoring is None:
                 fail("cms-authoring coverage requires contract.cms_authoring", item_path)
-            if persona != cms_authoring["author_persona_id"]:
-                fail(
-                    "cms-authoring coverage must use the declared author persona",
-                    f"{item_path}.variants.persona",
-                )
-        publication_required = expect_bool(
-            item.get("cms_publication_required", False),
-            f"{item_path}.cms_publication_required",
-        )
-        if publication_required and item["owner"] != "cms-authoring":
+            validate_cms_case(item, cms_authoring, persona=persona, path=item_path)
+        elif "cms_case_kind" in item or "cms_actor_roles" in item:
             fail(
-                "cms_publication_required is allowed only for cms-authoring coverage",
-                f"{item_path}.cms_publication_required",
+                "CMS case fields are allowed only for cms-authoring coverage",
+                item_path,
             )
         if capture_mode == "required":
             capture_spec_id = expect_stable_id(item.get("capture_spec_id"), f"{item_path}.capture_spec_id")
@@ -928,6 +881,11 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
                 "agent assignment roles must exactly match its case owners",
                 f"{assignment_path}.roles",
                 details={"expected": sorted(owned_roles), "received": sorted(roles)},
+            )
+        if "cms-authoring" in roles and set(roles) != {"cms-authoring"}:
+            fail(
+                "cms-authoring coverage requires a dedicated physical agent",
+                f"{assignment_path}.roles",
             )
         assignment_block_id = _validate_escalation_provenance(
             model=model,

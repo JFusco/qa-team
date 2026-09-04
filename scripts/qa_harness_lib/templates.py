@@ -554,6 +554,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
             "searches": [
                 {
                     "tracking_key": "qa-v1-000000000000000000000000",
+                    "legacy_tracking_key": None,
                     "performed": False,
                     "exact_title": "Replace with scan-plan exact_title",
                     "metadata_validation": "not-required",
@@ -564,6 +565,7 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                             "state": "unknown",
                             "title": "Replace with observed tracker title",
                             "key_match": False,
+                            "legacy_key_match": False,
                             "title_match": False,
                             "observed_tracking_key": None,
                             "key_evidence": None,
