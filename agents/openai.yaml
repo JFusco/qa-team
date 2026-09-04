@@ -1,4 +1,4 @@
 interface:
   display_name: "QA Team"
-  short_description: "Discovery-first browser QA with issue filing"
-  default_prompt: "Use $qa-team to discover and test this workflow in the browser, then file actionable issues for confirmed defects."
+  short_description: "Browser QA through tickets, fixes, PRs, and retests"
+  default_prompt: "Use $qa-team to test this workflow in the browser, create evidence-complete tickets, and, only when explicitly authorized, continue safe fixes through draft PRs and independent retesting."

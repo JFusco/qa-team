@@ -3,8 +3,9 @@
 
 Specialists write immutable handoff JSON files. The Lead validates and merges
 those files, resolves triage, creates a provider-ready ticket manifest, records
-ticket results sequentially, and finalizes the run. Runtime dependencies are
-limited to the Python standard library.
+ticket results sequentially, plans explicitly authorized remediation, validates
+fix and retest handoffs, records pull-request outcomes, and finalizes the run.
+Runtime dependencies are limited to the Python standard library.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
 
-SCHEMA_VERSION = "browser-qa/v3"
+SCHEMA_VERSION = "browser-qa/v4"
+PR_TEMPLATE_VERSION = "qa-fix-pr/v1"
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -108,6 +110,24 @@ CLEANUP_ARTIFACT_KINDS = {
 }
 CLEANUP_OWNERSHIP_VALUES = {"current-run", "pre-existing", "shared", "ambiguous"}
 CLEANUP_DISPOSITION_VALUES = {"discarded", "deleted", "retained", "not-touched", "blocked"}
+REMEDIATION_MODES = {"off", "auto"}
+SOURCE_PROVIDERS = {"github", "azure-repos"}
+COMMIT_POLICY_SOURCES = {"commitlint", "repository-guidance", "conventional-commits"}
+FIX_STATUS_VALUES = {"fixed", "held", "failed"}
+RETEST_STATUS_VALUES = {"pass", "fail", "blocked"}
+PR_STATUS_VALUES = {"created", "updated", "failed", "partial"}
+DECISION_BLOCKERS = {
+    "ambiguous-expected-behavior",
+    "sensitive-finding",
+    "architectural-risk",
+    "destructive-change",
+    "source-repository-unresolved",
+    "commit-policy-blocked",
+    "pr-template-ambiguous",
+    "verification-target-unavailable",
+    "fix-attempts-exhausted",
+    "ticket-not-verified",
+}
 
 STABLE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,127}$")
 RFC3339_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
@@ -115,6 +135,7 @@ GITHUB_OWNER_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
 GITHUB_REPO_RE = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$")
 AZURE_ORGANIZATION_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$")
 AZURE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._()'-]{0,127}$")
+GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 UNSAFE_SHELL_INTERPOLATION_RE = re.compile(r"[\x00-\x1f\x7f`$\"\\]")
 SECRET_PATTERNS = (
     re.compile(r"\bAuthorization\s*:\s*\S+", re.IGNORECASE),
@@ -593,6 +614,210 @@ def ticket_url_matches_target(url: str, external_id: str, target: dict[str, Any]
     )
 
 
+def validate_source_repository(value: Any, path: str) -> dict[str, Any]:
+    repository = expect_object(value, path)
+    expect_keys(
+        repository,
+        path,
+        required={"provider", "path", "base_branch", "base_sha"},
+        optional={"owner", "repo", "organization", "project"},
+    )
+    provider = expect_enum(repository["provider"], f"{path}.provider", SOURCE_PROVIDERS)
+    repository_path = expect_string(repository["path"], f"{path}.path")
+    if not Path(repository_path).is_absolute() or repository_path == "/":
+        fail("source repository path must be an absolute non-root path", f"{path}.path")
+    base_branch = expect_shell_safe_argument(repository["base_branch"], f"{path}.base_branch")
+    if not base_branch or base_branch.startswith("-"):
+        fail("base branch must be a safe branch name", f"{path}.base_branch")
+    base_sha = expect_string(repository["base_sha"], f"{path}.base_sha")
+    if not GIT_SHA_RE.fullmatch(base_sha):
+        fail("base_sha must be a full lowercase Git commit SHA", f"{path}.base_sha")
+    if provider == "github":
+        for field in ("owner", "repo"):
+            if field not in repository:
+                fail(f"{field} is required for GitHub source repositories", path)
+            expect_shell_safe_argument(repository[field], f"{path}.{field}")
+        if not GITHUB_OWNER_RE.fullmatch(repository["owner"]):
+            fail("invalid GitHub owner", f"{path}.owner")
+        if not GITHUB_REPO_RE.fullmatch(repository["repo"]):
+            fail("invalid GitHub repository name", f"{path}.repo")
+        forbidden = {"organization", "project"} & set(repository)
+    else:
+        for field in ("organization", "project", "repo"):
+            if field not in repository:
+                fail(f"{field} is required for Azure Repos", path)
+            field_value = expect_shell_safe_argument(repository[field], f"{path}.{field}")
+            if field_value != canonical_text(field_value):
+                fail("Azure source values must use canonical whitespace", f"{path}.{field}")
+        if not AZURE_ORGANIZATION_RE.fullmatch(repository["organization"]):
+            fail("invalid Azure organization", f"{path}.organization")
+        for field in ("project", "repo"):
+            if not AZURE_NAME_RE.fullmatch(repository[field]):
+                fail("invalid Azure source name", f"{path}.{field}")
+        forbidden = {"owner"} & set(repository)
+    if forbidden:
+        fail("provider-incompatible source repository field(s)", path, details=sorted(forbidden))
+    return repository
+
+
+def validate_remediation_contract(value: Any, ticketing: dict[str, Any], path: str) -> dict[str, Any]:
+    remediation = expect_object(value, path)
+    expect_keys(
+        remediation,
+        path,
+        required={
+            "mode",
+            "delivery",
+            "eligibility",
+            "max_fix_attempts",
+            "ticket_lifecycle",
+            "branch_prefix",
+        },
+        optional={
+            "authorization_source",
+            "source_repository",
+            "commit_policy",
+            "pull_request",
+            "verification",
+        },
+    )
+    mode = expect_enum(remediation["mode"], f"{path}.mode", REMEDIATION_MODES)
+    expect_enum(remediation["delivery"], f"{path}.delivery", {"pr-per-root-cause"})
+    expect_enum(remediation["eligibility"], f"{path}.eligibility", {"safe-eligible"})
+    attempts = expect_int(remediation["max_fix_attempts"], f"{path}.max_fix_attempts", minimum=1)
+    if attempts > 2:
+        fail("max_fix_attempts cannot exceed one initial fix plus one retry", f"{path}.max_fix_attempts")
+    expect_enum(
+        remediation["ticket_lifecycle"],
+        f"{path}.ticket_lifecycle",
+        {"link-and-leave-open"},
+    )
+    branch_prefix = expect_string(remediation["branch_prefix"], f"{path}.branch_prefix")
+    if branch_prefix != "codex/qa-fix-":
+        fail("branch_prefix must be codex/qa-fix-", f"{path}.branch_prefix")
+    if mode == "off":
+        forbidden = {
+            "authorization_source",
+            "source_repository",
+            "commit_policy",
+            "pull_request",
+            "verification",
+        } & set(remediation)
+        if forbidden:
+            fail("remediation off must not contain execution authority or delivery configuration", path, details=sorted(forbidden))
+        return remediation
+
+    if ticketing.get("mode") != "auto" or not ticketing.get("authorization_source") or not ticketing.get("target"):
+        fail("automatic remediation requires authorized auto ticketing with an exact target", path)
+    for field in ("authorization_source", "source_repository", "commit_policy", "pull_request", "verification"):
+        if field not in remediation:
+            fail(f"automatic remediation requires {field}", path)
+    expect_string(remediation["authorization_source"], f"{path}.authorization_source")
+    validate_source_repository(remediation["source_repository"], f"{path}.source_repository")
+
+    commit_policy = expect_object(remediation["commit_policy"], f"{path}.commit_policy")
+    expect_keys(commit_policy, f"{path}.commit_policy", required={"source", "validator_argv", "subject_max_length"})
+    policy_source = expect_enum(
+        commit_policy["source"], f"{path}.commit_policy.source", COMMIT_POLICY_SOURCES
+    )
+    validator_argv = expect_string_list(commit_policy["validator_argv"], f"{path}.commit_policy.validator_argv")
+    if policy_source != "conventional-commits" and not validator_argv:
+        fail("repository commit policies require a validator argv", f"{path}.commit_policy.validator_argv")
+    if policy_source == "conventional-commits" and validator_argv:
+        fail("the built-in Conventional Commits fallback has no external validator", f"{path}.commit_policy.validator_argv")
+    subject_limit = expect_int(commit_policy["subject_max_length"], f"{path}.commit_policy.subject_max_length", minimum=50)
+    if subject_limit > 100:
+        fail("subject_max_length must not exceed 100", f"{path}.commit_policy.subject_max_length")
+
+    pull_request = expect_object(remediation["pull_request"], f"{path}.pull_request")
+    expect_keys(
+        pull_request,
+        f"{path}.pull_request",
+        required={"template_version", "template_source", "required_sections", "draft_first"},
+        optional={"template_path", "template_digest"},
+    )
+    template_source = expect_enum(
+        pull_request["template_source"], f"{path}.pull_request.template_source", {"repository", "built-in"}
+    )
+    template_version = expect_string(
+        pull_request["template_version"], f"{path}.pull_request.template_version"
+    )
+    sections = expect_string_list(
+        pull_request["required_sections"],
+        f"{path}.pull_request.required_sections",
+        nonempty=template_source == "built-in",
+    )
+    required_sections = [
+        "Summary",
+        "Root Cause",
+        "Changes",
+        "Linked Findings and Tickets",
+        "Repository Checks",
+        "Browser Retest",
+        "Evidence",
+        "Risk and Regression Scope",
+        "Rollback",
+        "Checklist",
+    ]
+    if template_source == "built-in" and sections != required_sections:
+        fail("pull request sections must match the deterministic QA fix template", f"{path}.pull_request.required_sections")
+    if expect_bool(pull_request["draft_first"], f"{path}.pull_request.draft_first") is not True:
+        fail("automatic remediation pull requests must start as drafts", f"{path}.pull_request.draft_first")
+    if template_source == "repository" and not pull_request.get("template_path"):
+        fail("repository PR templates require template_path", f"{path}.pull_request.template_path")
+    if template_source == "repository" and not pull_request.get("template_digest"):
+        fail("repository PR templates require template_digest", f"{path}.pull_request.template_digest")
+    if template_source == "built-in" and pull_request.get("template_path"):
+        fail("built-in PR templates must not set template_path", f"{path}.pull_request.template_path")
+    if template_source == "built-in" and pull_request.get("template_digest"):
+        fail("built-in PR templates must not set template_digest", f"{path}.pull_request.template_digest")
+    if template_source == "built-in" and template_version != PR_TEMPLATE_VERSION:
+        fail("built-in PR templates must use qa-fix-pr/v1", f"{path}.pull_request.template_version")
+    if "template_path" in pull_request:
+        template_path = expect_string(pull_request["template_path"], f"{path}.pull_request.template_path")
+        if PurePosixPath(template_path).is_absolute() or ".." in PurePosixPath(template_path).parts:
+            fail("template_path must stay inside the source repository", f"{path}.pull_request.template_path")
+    if "template_digest" in pull_request:
+        expect_digest(pull_request["template_digest"], f"{path}.pull_request.template_digest")
+
+    verification = expect_object(remediation["verification"], f"{path}.verification")
+    expect_keys(
+        verification,
+        f"{path}.verification",
+        required={"preview_policy", "local_fallback"},
+        optional={"trusted_start_argv", "trusted_start_source"},
+    )
+    expect_enum(verification["preview_policy"], f"{path}.verification.preview_policy", {"preferred"})
+    expect_enum(
+        verification["local_fallback"],
+        f"{path}.verification.local_fallback",
+        {"trusted-project-command"},
+    )
+    trusted_fields = {"trusted_start_argv", "trusted_start_source"} & set(verification)
+    if trusted_fields and trusted_fields != {"trusted_start_argv", "trusted_start_source"}:
+        fail(
+            "trusted local verification requires both argv and repository source",
+            f"{path}.verification",
+        )
+    if trusted_fields:
+        expect_string_list(
+            verification["trusted_start_argv"],
+            f"{path}.verification.trusted_start_argv",
+            nonempty=True,
+        )
+        source_path = expect_string(
+            verification["trusted_start_source"],
+            f"{path}.verification.trusted_start_source",
+        )
+        parsed_source = PurePosixPath(source_path.split("#", 1)[0])
+        if parsed_source.is_absolute() or ".." in parsed_source.parts:
+            fail(
+                "trusted local command source must stay inside the source repository",
+                f"{path}.verification.trusted_start_source",
+            )
+    return remediation
+
+
 def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     plan = validate_top(value, "plan", path, required={"contract", "workflows", "coverage"})
     contract = expect_object(plan["contract"], f"{path}.contract")
@@ -609,6 +834,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             "safety",
             "discovery",
             "ticketing",
+            "remediation",
         },
         optional={"variants"},
     )
@@ -799,7 +1025,10 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         ticketing,
         f"{path}.contract.ticketing",
         required={"mode", "required_evidence", "max_new_tickets"},
-        optional={"authorization_source", "target", "requested_labels", "requested_tags", "max_write_attempts"},
+        optional={
+            "authorization_source", "target", "requested_labels", "requested_tags",
+            "max_write_attempts", "attachment_policy",
+        },
     )
     mode = expect_enum(ticketing["mode"], f"{path}.contract.ticketing.mode", TICKET_MODES)
     expect_int(ticketing["max_new_tickets"], f"{path}.contract.ticketing.max_new_tickets", minimum=0)
@@ -814,6 +1043,12 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         expect_enum(evidence, f"{path}.contract.ticketing.required_evidence[{index}]", REQUIRED_EVIDENCE_VALUES)
     if "authorization_source" in ticketing:
         expect_string(ticketing["authorization_source"], f"{path}.contract.ticketing.authorization_source")
+    if "attachment_policy" in ticketing:
+        expect_enum(
+            ticketing["attachment_policy"],
+            f"{path}.contract.ticketing.attachment_policy",
+            {"best-effort", "required", "off"},
+        )
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.contract.ticketing.target")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
@@ -823,6 +1058,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
             values = expect_string_list(ticketing[field], f"{path}.contract.ticketing.{field}")
             for index, value in enumerate(values):
                 expect_shell_safe_argument(value, f"{path}.contract.ticketing.{field}[{index}]")
+    validate_remediation_contract(contract["remediation"], ticketing, f"{path}.contract.remediation")
     declared_variant_values: dict[str, list[str]] = {}
     if "variants" in contract:
         declared_variants = expect_object(contract["variants"], f"{path}.contract.variants")
@@ -1507,7 +1743,10 @@ def validate_triage(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
                 "ticket_target_id",
                 "lead_reviewed",
             },
-            optional={"duplicate_of", "canonical_candidate_id", "notes"},
+            optional={
+                "duplicate_of", "canonical_candidate_id", "notes", "root_cause_cluster",
+                "root_cause_rationale", "root_cause_evidence_ids",
+            },
         )
         finding_key = expect_string(item["finding_key"], f"{item_path}.finding_key")
         if not re.fullmatch(r"qaf-v1-[0-9a-f]{24}", finding_key):
@@ -1532,6 +1771,24 @@ def validate_triage(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
                 fail("invalid duplicate_of finding key", f"{item_path}.duplicate_of")
         if "canonical_candidate_id" in item:
             expect_stable_id(item["canonical_candidate_id"], f"{item_path}.canonical_candidate_id")
+        root_cause_fields = {
+            "root_cause_cluster", "root_cause_rationale", "root_cause_evidence_ids"
+        } & set(item)
+        if root_cause_fields and root_cause_fields != {
+            "root_cause_cluster", "root_cause_rationale", "root_cause_evidence_ids"
+        }:
+            fail(
+                "root-cause grouping requires cluster, rationale, and evidence IDs",
+                item_path,
+            )
+        if "root_cause_cluster" in item:
+            expect_stable_id(item["root_cause_cluster"], f"{item_path}.root_cause_cluster")
+            expect_string(item["root_cause_rationale"], f"{item_path}.root_cause_rationale")
+            expect_id_list(
+                item["root_cause_evidence_ids"],
+                f"{item_path}.root_cause_evidence_ids",
+                nonempty=True,
+            )
         if "notes" in item and item["notes"] is not None:
             expect_string(item["notes"], f"{item_path}.notes")
     return triage
@@ -1769,6 +2026,23 @@ def validate_ticket_record_against_manifest(
                 "TICKET_METADATA_MISMATCH",
                 "created ticket result does not verify all requested labels and tags",
             )
+        expected_attachments = {attachment["evidence_id"] for attachment in entry.get("attachments", [])}
+        attachment_records = item.get("attachments", [])
+        observed_attachments = {attachment["evidence_id"] for attachment in attachment_records}
+        if expected_attachments != observed_attachments:
+            reject(
+                "TICKET_ATTACHMENT_RESULT_MISMATCH",
+                "created ticket result must record every screenshot or video attachment candidate",
+                details={"expected": sorted(expected_attachments), "received": sorted(observed_attachments)},
+            )
+        if manifest.get("attachment_policy") == "required" and any(
+            attachment["status"] != "attached" or not attachment["verified"]
+            for attachment in attachment_records
+        ):
+            reject(
+                "TICKET_ATTACHMENT_REQUIRED",
+                "required ticket evidence was not attached and verified",
+            )
     target = manifest.get("target")
     field_records = item.get("verified_fields", [])
     field_evidence = item.get("field_verification_evidence")
@@ -1839,6 +2113,7 @@ def validate_ticket_results(
                 "applied_tags",
                 "verified_fields",
                 "field_verification_evidence",
+                "attachments",
             },
         )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")
@@ -1873,6 +2148,40 @@ def validate_ticket_results(
             expect_digest(field["content_digest"], f"{field_path}.content_digest")
         if "field_verification_evidence" in item:
             expect_string(item["field_verification_evidence"], f"{item_path}.field_verification_evidence")
+        seen_attachments: set[str] = set()
+        for attachment_index, raw_attachment in enumerate(
+            expect_list(item.get("attachments", []), f"{item_path}.attachments")
+        ):
+            attachment_path = f"{item_path}.attachments[{attachment_index}]"
+            attachment = expect_object(raw_attachment, attachment_path)
+            expect_keys(
+                attachment,
+                attachment_path,
+                required={"evidence_id", "status", "verified"},
+                optional={"url", "reason"},
+            )
+            evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
+            if evidence_id in seen_attachments:
+                fail("duplicate ticket attachment result", f"{attachment_path}.evidence_id")
+            seen_attachments.add(evidence_id)
+            attachment_status = expect_enum(
+                attachment["status"], f"{attachment_path}.status", {"attached", "unavailable", "failed"}
+            )
+            attachment_verified = expect_bool(attachment["verified"], f"{attachment_path}.verified")
+            if attachment_verified != (attachment_status == "attached"):
+                fail("only attached evidence may be verified", f"{attachment_path}.verified")
+            if attachment_status == "attached":
+                if "url" not in attachment:
+                    fail("attached evidence requires a provider URL", attachment_path)
+                expect_url(attachment["url"], f"{attachment_path}.url")
+                if "reason" in attachment:
+                    fail("attached evidence must not include a failure reason", f"{attachment_path}.reason")
+            else:
+                if not attachment.get("reason"):
+                    fail("unavailable or failed evidence requires a reason", f"{attachment_path}.reason")
+                expect_string(attachment["reason"], f"{attachment_path}.reason")
+                if "url" in attachment:
+                    fail("unattached evidence must not claim a provider URL", f"{attachment_path}.url")
         if has_secret(item):
             fail(
                 "ticket result contains a secret-like value; retain only sanitized verification evidence",
@@ -2108,6 +2417,15 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                     "required_evidence": ["ui", "console", "network"],
                     "max_new_tickets": 10,
                     "max_write_attempts": 2,
+                    "attachment_policy": "best-effort",
+                },
+                "remediation": {
+                    "mode": "off",
+                    "delivery": "pr-per-root-cause",
+                    "eligibility": "safe-eligible",
+                    "max_fix_attempts": 2,
+                    "ticket_lifecycle": "link-and-leave-open",
+                    "branch_prefix": "codex/qa-fix-",
                 },
             },
             "workflows": [
@@ -2460,20 +2778,129 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
                 }
             ],
         }
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "ticket-results",
-        "run_id": run_id,
-        "manifest_digest": "REPLACE_WITH_MANIFEST_DIGEST",
-        "results": [
-            {
-                "tracking_key": "qa-v1-000000000000000000000000",
-                "status": "held",
-                "verified": False,
-                "message": "Replace with the exact manifest operation outcome.",
-            }
-        ],
-    }
+    if kind == "ticket-results":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": run_id,
+            "manifest_digest": "REPLACE_WITH_MANIFEST_DIGEST",
+            "results": [
+                {
+                    "tracking_key": "qa-v1-000000000000000000000000",
+                    "status": "held",
+                    "verified": False,
+                    "message": "Replace with the exact manifest operation outcome.",
+                }
+            ],
+        }
+    if kind == "fix-handoff":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "fix-handoff",
+            "run_id": run_id,
+            "remediation_plan_digest": "REPLACE_WITH_REMEDIATION_PLAN_DIGEST",
+            "cluster_id": "replace-cluster-id",
+            "source": {"agent_id": "fixer-a", "role": "fixer"},
+            "attempt": 1,
+            "status": "fixed",
+            "base_sha": "0" * 40,
+            "worktree": "/absolute/path/to/isolated/worktree",
+            "root_cause": "Replace with the evidence-backed root cause.",
+            "changed_files": ["src/replace-with-changed-file.ts"],
+            "commit": {
+                "message": (
+                    "fix(example): preserve the expected state\n\n"
+                    "Correct the validated behavior without broadening scope.\n\n"
+                    "Refs: REPLACE_WITH_TICKET\n"
+                    f"QA-Run: {run_id}\n"
+                    "Tests: REPLACE_WITH_COMMAND_AND_RESULT"
+                ),
+                "policy_source": "conventional-commits",
+                "validator_argv": [],
+                "validation_status": "passed",
+                "evidence": "The built-in Conventional Commits policy was validated.",
+            },
+            "tests": [
+                {
+                    "command_argv": ["replace-with-project-test-command"],
+                    "status": "passed",
+                    "evidence": "Replace with direct test evidence.",
+                }
+            ],
+            "patch_digest": "sha256:" + "0" * 64,
+            "blockers": [],
+        }
+    if kind == "pr-results":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "pr-results",
+            "run_id": run_id,
+            "manifest_digest": "REPLACE_WITH_PR_MANIFEST_DIGEST",
+            "results": [],
+        }
+    if kind == "commit-results":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "commit-results",
+            "run_id": run_id,
+            "remediation_plan_digest": "REPLACE_WITH_REMEDIATION_PLAN_DIGEST",
+            "fix_handoffs_digest": "REPLACE_WITH_FIX_HANDOFFS_DIGEST",
+            "results": [
+                {
+                    "cluster_id": "replace-cluster-id",
+                    "commit_sha": "0" * 40,
+                    "parent_sha": "0" * 40,
+                    "message_digest": "sha256:" + "0" * 64,
+                    "patch_digest": "sha256:" + "0" * 64,
+                    "verification_evidence": "Replace with Lead-owned Git commit read-back evidence.",
+                }
+            ],
+        }
+    if kind == "retest-handoff":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "retest-handoff",
+            "run_id": run_id,
+            "remediation_plan_digest": "REPLACE_WITH_REMEDIATION_PLAN_DIGEST",
+            "pr_manifest_digest": "REPLACE_WITH_PR_MANIFEST_DIGEST",
+            "pr_results_digest": "REPLACE_WITH_PR_RESULTS_DIGEST",
+            "cluster_id": "replace-cluster-id",
+            "source": {"agent_id": "regression-retest-a", "role": "regression"},
+            "attempt": 1,
+            "attempt_id": "replace-retest-attempt",
+            "observed_at": "2026-01-01T00:00:00Z",
+            "status": "pass",
+            "target": {"kind": "preview", "url": "https://preview.example.test"},
+            "evidence": [
+                {
+                    "evidence_id": "replace-retest-ui",
+                    "kind": "screenshot",
+                    "path": "artifacts/replace-retest-ui.png",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "acceptance_criteria": [],
+            "adjacent_regression": [],
+            "blockers": [],
+        }
+    if kind == "decision-results":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "decision-results",
+            "run_id": run_id,
+            "decision_queue_digest": "REPLACE_WITH_DECISION_QUEUE_DIGEST",
+            "answers": [],
+        }
+    if kind == "resolution-results":
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "resolution-results",
+            "run_id": run_id,
+            "remediation_plan_digest": "REPLACE_WITH_REMEDIATION_PLAN_DIGEST",
+            "pr_results_digest": "REPLACE_WITH_PR_RESULTS_DIGEST",
+            "clusters": [],
+        }
+    raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"unsupported template kind: {kind}")
 
 
 def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], triage: dict[str, Any] | None) -> dict[str, Any]:
@@ -3099,7 +3526,7 @@ def ticket_context(plan: dict[str, Any], finding: dict[str, Any]) -> tuple[list[
         viewport = profile["viewport"]
         profile_lines.append(
             f"{profile_id}: browser {profile['browser']}; version {profile.get('version', 'Not recorded')}; "
-            f"OS {profile['os']}; viewport {viewport['width']}x{viewport['height']}; "
+            f"OS {profile['os']}; screen/viewport {viewport['width']}x{viewport['height']}; "
             f"device scale {profile.get('device_scale_factor', 'Not recorded')}"
         )
     persona_lines = []
@@ -3460,6 +3887,20 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                         "Microsoft.VSTS.TCM.SystemInfo": render_azure_bug_system_info_html(plan, finding),
                     }
                 )
+        attachments = []
+        if mode != "off" and ticketing.get("attachment_policy", "best-effort") != "off":
+            attachments = sorted(
+                [
+                    {
+                        "evidence_id": evidence["evidence_id"],
+                        "kind": evidence["kind"],
+                        "path": evidence["path"],
+                    }
+                    for evidence in finding["evidence"]
+                    if evidence["kind"] in {"screenshot", "video"} and evidence.get("path")
+                ],
+                key=lambda item: item["evidence_id"],
+            )
         entries.append(
             {
                 "finding_key": finding["finding_key"],
@@ -3472,6 +3913,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
                 "body_markdown": body_markdown,
                 "body_html": body_html,
                 "azure_fields": azure_fields,
+                "attachments": attachments,
                 "requested_labels": ticketing.get("requested_labels", []),
                 "requested_tags": ticketing.get("requested_tags", []),
                 "dedupe": {
@@ -3517,6 +3959,7 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
         "ledger_digest": document_digest(ledger),
         "tracker_scan_digest": document_digest(scan) if scan is not None else None,
         "mode": ticketing["mode"],
+        "attachment_policy": ticketing.get("attachment_policy", "best-effort"),
         "target": target,
         "entries": entries,
         "counts": counts,
@@ -3543,6 +3986,7 @@ def validate_manifest(
             "tracker_scan_digest",
             "content_digest",
             "mode",
+            "attachment_policy",
             "target",
             "entries",
             "counts",
@@ -3569,6 +4013,8 @@ def validate_manifest(
     verify_artifact_seal(manifest, path)
     if manifest["mode"] != plan["contract"]["ticketing"]["mode"]:
         fail("manifest mode does not match plan", f"{path}.mode")
+    if manifest["attachment_policy"] != plan["contract"]["ticketing"].get("attachment_policy", "best-effort"):
+        fail("manifest attachment policy does not match plan", f"{path}.attachment_policy")
     if canonical_json(manifest["target"]) != canonical_json(plan["contract"]["ticketing"].get("target")):
         fail("manifest target does not match plan", f"{path}.target")
 
@@ -3598,6 +4044,7 @@ def validate_manifest(
                 "body_markdown",
                 "body_html",
                 "azure_fields",
+                "attachments",
                 "requested_labels",
                 "requested_tags",
                 "dedupe",
@@ -3624,6 +4071,21 @@ def validate_manifest(
             fail("eligible entries must not have gate reasons", f"{item_path}.reason_codes")
         severity = expect_enum(entry["severity"], f"{item_path}.severity", RISK_VALUES)
         finding = finding_map[finding_key_value]
+        attachments = expect_list(entry["attachments"], f"{item_path}.attachments")
+        seen_attachment_ids: set[str] = set()
+        for attachment_index, raw_attachment in enumerate(attachments):
+            attachment_path = f"{item_path}.attachments[{attachment_index}]"
+            attachment = expect_object(raw_attachment, attachment_path)
+            expect_keys(attachment, attachment_path, required={"evidence_id", "kind", "path"})
+            evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
+            if evidence_id in seen_attachment_ids:
+                fail("duplicate attachment evidence", f"{attachment_path}.evidence_id")
+            seen_attachment_ids.add(evidence_id)
+            expect_enum(attachment["kind"], f"{attachment_path}.kind", {"screenshot", "video"})
+            evidence_path = expect_string(attachment["path"], f"{attachment_path}.path")
+            parsed_evidence_path = PurePosixPath(evidence_path)
+            if parsed_evidence_path.is_absolute() or ".." in parsed_evidence_path.parts:
+                fail("attachment path must stay inside the run directory", f"{attachment_path}.path")
         plain_title = canonical_text(finding["title"])
         expected_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
         if entry["title"] != expected_title:
@@ -4004,6 +4466,15 @@ def finalize_run(
     manifest: dict[str, Any],
     results: dict[str, Any] | None,
     scan: dict[str, Any] | None = None,
+    *,
+    remediation_plan: dict[str, Any] | None = None,
+    pr_manifest: dict[str, Any] | None = None,
+    pr_results: dict[str, Any] | None = None,
+    fix_handoffs: list[tuple[str, dict[str, Any]]] | None = None,
+    retest_handoffs: list[dict[str, Any]] | None = None,
+    resolution_results: dict[str, Any] | None = None,
+    decision_queue: dict[str, Any] | None = None,
+    decision_results: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], int]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
@@ -4149,6 +4620,104 @@ def finalize_run(
     if cleanup_gaps and plan["contract"]["safety"]["cleanup"] == "best-effort":
         residual.extend(cleanup_gaps)
 
+    remediation_contract = plan["contract"]["remediation"]
+    remediation_incomplete: list[str] = []
+    remediation_summary: dict[str, Any] = {
+        "mode": remediation_contract["mode"],
+        "status": "not-requested",
+        "clusters": [],
+        "decisions": [],
+    }
+    if remediation_contract["mode"] == "auto":
+        if remediation_plan is None:
+            remediation_incomplete.append("remediation: verified remediation plan is missing")
+            remediation_summary["status"] = "incomplete"
+        else:
+            validate_remediation_plan(remediation_plan, plan, ledger, manifest, results, scan, "remediation-plan:$")
+            expected_queue = build_decision_queue(
+                remediation_plan,
+                fix_handoffs or [],
+                retest_handoffs or [],
+            )
+            if decision_queue is not None:
+                if canonical_json(decision_queue) != canonical_json(expected_queue):
+                    fail("decision queue does not match the bound remediation state", "decision-queue:$")
+                verify_artifact_seal(decision_queue, "decision-queue:$")
+            answer_map: dict[str, dict[str, Any]] = {}
+            if decision_results is not None:
+                if decision_queue is None:
+                    fail("decision results require the exact decision queue", "decision-results:$")
+                validate_decision_results(decision_results, decision_queue, "decision-results:$")
+                answer_map = {
+                    item["decision_id"]: item for item in decision_results["answers"]
+                }
+            terminal_choices = {
+                "keep-ticket-only", "suppress-finding", "keep-private-hold", "stop-remediation",
+                "hold", "keep-draft", "abandon-patch",
+            }
+            decisions = []
+            for decision in expected_queue["decisions"]:
+                answer = answer_map.get(decision["decision_id"])
+                rendered = {**decision, "selected_option": (answer or {}).get("selected_option")}
+                decisions.append(rendered)
+                if answer is None:
+                    remediation_incomplete.append(
+                        f"{decision['finding_key']}: selectable decision required ({decision['blocker']})"
+                    )
+                elif answer["selected_option"] not in terminal_choices:
+                    remediation_incomplete.append(
+                        f"{decision['finding_key']}: selected action requires a newly bound remediation plan"
+                    )
+            remediation_summary["decisions"] = decisions
+            cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+            pr_result_map: dict[str, dict[str, Any]] = {}
+            if cluster_map:
+                if pr_manifest is None:
+                    remediation_incomplete.append("remediation: content-bound PR manifest is missing")
+                elif pr_results is None:
+                    remediation_incomplete.append("remediation: verified PR results are missing")
+                else:
+                    validate_pr_results(pr_results, plan, pr_manifest, "pr-results:$")
+                    pr_result_map = {item["cluster_id"]: item for item in pr_results["results"]}
+                if resolution_results is None:
+                    remediation_incomplete.append("remediation: resolution results are missing")
+                elif pr_results is None:
+                    remediation_incomplete.append("remediation: resolution results cannot be verified without PR results")
+                else:
+                    validate_resolution_results(
+                        resolution_results,
+                        plan,
+                        remediation_plan,
+                        pr_results,
+                        retest_handoffs or [],
+                        "resolution-results:$",
+                    )
+            resolution_map = {
+                item["cluster_id"]: item for item in (resolution_results or {}).get("clusters", [])
+            }
+            retest_map: dict[str, dict[str, Any]] = {}
+            for item in sorted(retest_handoffs or [], key=lambda row: (row["cluster_id"], row["attempt"])):
+                retest_map[item["cluster_id"]] = item
+            for cluster_id, cluster in sorted(cluster_map.items()):
+                pr_result = pr_result_map.get(cluster_id)
+                resolution = resolution_map.get(cluster_id)
+                retest = retest_map.get(cluster_id)
+                status = (resolution or {}).get("status", "pending")
+                if status != "ready-for-review":
+                    remediation_incomplete.append(f"{cluster_id}: remediation is {status}")
+                remediation_summary["clusters"].append(
+                    {
+                        "cluster_id": cluster_id,
+                        "finding_keys": cluster["finding_keys"],
+                        "tickets": cluster["tickets"],
+                        "commit_sha": (pr_result or {}).get("commit_sha"),
+                        "pr_url": (pr_result or {}).get("url"),
+                        "retest": (retest or {}).get("status", "pending"),
+                        "status": status,
+                    }
+                )
+            remediation_summary["status"] = "complete" if not remediation_incomplete else "incomplete"
+
     known_failure = any(row["disposition"] == "fail" and row["case"]["critical"] for row in ledger["coverage"])
     validated_findings = [item for item in ledger["findings"] if (item.get("triage") or {}).get("disposition") == "validated"]
     severe_findings = [
@@ -4177,7 +4746,7 @@ def finalize_run(
         "pass-with-issues" if validated_findings or noncritical_failures or unresolved_findings or residual else "pass"
     )
     incomplete_reasons = sorted(
-        set(critical_gaps + ticket_incomplete + finding_incomplete + cleanup_incomplete)
+        set(critical_gaps + ticket_incomplete + finding_incomplete + cleanup_incomplete + remediation_incomplete)
     )
     completion_status = "incomplete" if incomplete_reasons else "complete"
     verdict = known_test_outcome if completion_status == "complete" else (
@@ -4191,6 +4760,13 @@ def finalize_run(
         exit_code = FINAL_PASS_WITH_ISSUES
     else:
         exit_code = FINAL_FAIL
+    ticket_summary = summarize_ticket_handoff(manifest, result_map)
+    if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published":
+        ticket_summary["next_action"] = {
+            "kind": "continue-remediation",
+            "required": False,
+            "instruction": "Verified tickets continue automatically into isolated remediation clusters.",
+        }
     report = {
         "schema_version": SCHEMA_VERSION,
         "kind": "final-report",
@@ -4211,8 +4787,9 @@ def finalize_run(
         "tickets": {
             "manifest": manifest["counts"],
             "results": ticket_counts,
-            **summarize_ticket_handoff(manifest, result_map),
+            **ticket_summary,
         },
+        "remediation": remediation_summary,
         "cleanup_status": "incomplete" if cleanup_gaps else "complete",
         "cleanup": {
             "status": "incomplete" if cleanup_gaps else "complete",
@@ -4224,6 +4801,1139 @@ def finalize_run(
         "residual_risk": sorted(set(residual)),
     }
     return report, exit_code
+
+
+def remediation_decision(blocker: str, finding: dict[str, Any], tracking: str) -> dict[str, Any]:
+    option_map = {
+        "ambiguous-expected-behavior": [
+            ("keep-ticket-only", "Keep ticket only", "Preserve the ticket and skip automatic code changes."),
+            ("confirm-expectation", "Confirm expectation", "Supply an authoritative expected behavior and resume remediation."),
+            ("suppress-finding", "Suppress finding", "Record that this should not proceed as a defect."),
+        ],
+        "sensitive-finding": [
+            ("keep-private-hold", "Keep privately held", "Do not publish or automatically fix the sensitive finding."),
+            ("select-private-route", "Select private route", "Use an explicitly approved private tracker and resume review."),
+            ("stop-remediation", "Stop remediation", "Stop the remediation stage for this run."),
+        ],
+        "ticket-not-verified": [
+            ("resolve-ticket", "Resolve ticket first", "Repair or verify ticket publication before code work starts."),
+            ("keep-ticket-only", "Keep ticket only", "End automatic remediation for this finding."),
+        ],
+        "architectural-risk": [
+            ("keep-ticket-only", "Keep ticket only", "Leave the broader architectural work for planned engineering review."),
+            ("authorize-expanded-scope", "Authorize expanded scope", "Explicitly approve the broader remediation boundary."),
+            ("hold", "Keep on hold", "Retain the finding without changing its current state."),
+        ],
+        "destructive-change": [
+            ("keep-ticket-only", "Keep ticket only", "Do not automate the destructive or irreversible change."),
+            ("authorize-expanded-scope", "Authorize expanded scope", "Explicitly authorize the consequential change boundary."),
+            ("stop-remediation", "Stop remediation", "Stop remediation for the affected cluster."),
+        ],
+        "source-repository-unresolved": [
+            ("choose-discovered-repository", "Choose repository", "Select one of the repositories discovered from the workspace."),
+            ("keep-ticket-only", "Keep ticket only", "Skip code changes until a repository is resolved."),
+        ],
+        "commit-policy-blocked": [
+            ("keep-draft", "Keep PR draft", "Preserve the change without claiming commit-policy compliance."),
+            ("run-repository-validator", "Run repository validator", "Use the repository-defined validator after its dependency is available."),
+            ("keep-ticket-only", "Keep ticket only", "Abandon the automatic patch while retaining the ticket."),
+        ],
+        "pr-template-ambiguous": [
+            ("choose-template", "Choose template", "Select one of the repository templates discovered for this change."),
+            ("use-built-in-template", "Use QA template", "Use the deterministic qa-fix-pr/v1 template."),
+            ("keep-ticket-only", "Keep ticket only", "Skip pull-request delivery."),
+        ],
+        "verification-target-unavailable": [
+            ("keep-draft", "Keep PR draft", "Retain the draft until a browser target becomes available."),
+            ("choose-trusted-command", "Choose local command", "Select a trusted repository-defined local startup command."),
+            ("keep-ticket-only", "Keep ticket only", "Abandon the automatic patch while retaining the ticket."),
+        ],
+        "fix-attempts-exhausted": [
+            ("keep-draft", "Keep PR draft", "Preserve the failed verification evidence on the draft PR."),
+            ("authorize-another-attempt", "Try another fix", "Explicitly authorize one additional fix attempt."),
+            ("abandon-patch", "Abandon patch", "Keep the ticket and stop work on the current patch."),
+        ],
+    }
+    options = option_map[blocker]
+    decision_id = digest(
+        "decision",
+        {"finding_key": finding["finding_key"], "tracking_key": tracking, "blocker": blocker},
+    )
+    evidence = [
+        {
+            "evidence_id": item["evidence_id"],
+            "kind": item["kind"],
+            "summary": item.get("summary") or item.get("path") or "Recorded in the QA run.",
+        }
+        for item in finding.get("evidence", [])
+    ]
+    return {
+        "decision_id": decision_id,
+        "finding_key": finding["finding_key"],
+        "tracking_key": tracking,
+        "blocker": blocker,
+        "immediate": blocker == "sensitive-finding",
+        "evidence": evidence,
+        "rationale": f"Automatic remediation is paused by {blocker} for this finding.",
+        "question": f"How should QA Team continue with {finding['title']}?",
+        "recommended_option": options[0][0],
+        "options": [
+            {"option_id": option_id, "label": label, "description": description}
+            for option_id, label, description in options
+        ],
+    }
+
+
+def build_remediation_plan(
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    results: dict[str, Any] | None,
+    scan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    validate_ledger(ledger, plan, "ledger:$")
+    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
+    remediation = plan["contract"]["remediation"]
+    if results is not None:
+        validate_ticket_results(
+            results,
+            plan["run_id"],
+            "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest),
+            manifest=manifest,
+        )
+    result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
+    entry_map = {item["finding_key"]: item for item in manifest["entries"]}
+    clusters: dict[str, dict[str, Any]] = {}
+    decisions: list[dict[str, Any]] = []
+    if remediation["mode"] == "auto":
+        for finding in ledger["findings"]:
+            entry = entry_map[finding["finding_key"]]
+            tracking = entry["tracking_key"]
+            result = result_map.get(tracking)
+            blockers: list[str] = []
+            triage = finding.get("triage") or {}
+            if (
+                entry["operation"] not in {"create", "reuse"}
+                or result is None
+                or result.get("status") not in {"created", "reused"}
+                or result.get("verified") is not True
+            ):
+                blockers.append("ticket-not-verified")
+            if triage.get("disposition") != "validated" or triage.get("expected_behavior_confirmed") is not True:
+                blockers.append("ambiguous-expected-behavior")
+            sensitivity = finding["sensitivity"]
+            if sensitivity["classification"] != "none" or sensitivity.get("public_safe") is not True:
+                blockers.append("sensitive-finding")
+            root_cause_evidence = triage.get("root_cause_evidence_ids", [])
+            finding_evidence_ids = {item["evidence_id"] for item in finding["evidence"]}
+            if set(root_cause_evidence) - finding_evidence_ids:
+                fail(
+                    "root-cause grouping references evidence outside the finding",
+                    "remediation-plan:$.clusters",
+                    details=sorted(set(root_cause_evidence) - finding_evidence_ids),
+                )
+            if blockers:
+                decisions.extend(remediation_decision(blocker, finding, tracking) for blocker in sorted(set(blockers)))
+                continue
+            cluster_id = triage.get("root_cause_cluster") or f"finding-{finding['finding_key'].split('-')[-1][:12]}"
+            cluster = clusters.setdefault(
+                cluster_id,
+                {
+                    "cluster_id": cluster_id,
+                    "title": triage.get("canonical_title", finding["title"]),
+                    "finding_keys": [],
+                    "tracking_keys": [],
+                    "tickets": [],
+                    "acceptance_criteria": [],
+                    "evidence": [],
+                    "root_cause_evidence": [],
+                    "regression_case_ids": [],
+                    "branch": f"{remediation['branch_prefix']}{cluster_id}",
+                    "base_sha": remediation["source_repository"]["base_sha"],
+                    "max_fix_attempts": remediation["max_fix_attempts"],
+                },
+            )
+            cluster["finding_keys"].append(finding["finding_key"])
+            cluster["tracking_keys"].append(tracking)
+            cluster["tickets"].append(
+                {
+                    "tracking_key": tracking,
+                    "status": result["status"],
+                    "external_id": result["external_id"],
+                    "url": result["url"],
+                }
+            )
+            cluster["acceptance_criteria"].extend(
+                {
+                    "criterion_ref": f"{finding['finding_key']}:{criterion['criterion_id']}",
+                    "finding_key": finding["finding_key"],
+                    **criterion,
+                }
+                for criterion in finding["acceptance_criteria"]
+            )
+            cluster["evidence"].extend(
+                {
+                    "evidence_id": item["evidence_id"],
+                    "kind": item["kind"],
+                    "summary": item.get("summary") or item.get("path") or "Recorded in the QA run.",
+                }
+                for item in finding["evidence"]
+            )
+            cluster["root_cause_evidence"].extend(
+                {
+                    "finding_key": finding["finding_key"],
+                    "evidence_id": evidence_id,
+                    "rationale": triage.get(
+                        "root_cause_rationale",
+                        "One-finding cluster; no shared-root-cause grouping was applied.",
+                    ),
+                }
+                for evidence_id in root_cause_evidence
+            )
+            affected_ids = set(finding["case_ids"])
+            cluster["regression_case_ids"].extend(
+                case["case_id"]
+                for case in plan["coverage"]
+                if case["owner"] == "regression"
+                and (
+                    case["case_id"] in affected_ids
+                    or any(
+                        selected["scope_id"] == case["scope_id"]
+                        or selected["workflow_id"] == case["workflow_id"]
+                        or selected["module_id"] == case["module_id"]
+                        for selected in plan["coverage"]
+                        if selected["case_id"] in affected_ids
+                    )
+                )
+            )
+        for cluster in clusters.values():
+            for field in ("finding_keys", "tracking_keys", "regression_case_ids"):
+                cluster[field] = sorted(set(cluster[field]))
+            cluster["tickets"] = sorted(cluster["tickets"], key=lambda item: item["tracking_key"])
+            cluster["acceptance_criteria"] = sorted(
+                {item["criterion_ref"]: item for item in cluster["acceptance_criteria"]}.values(),
+                key=lambda item: item["criterion_ref"],
+            )
+            cluster["root_cause_evidence"] = sorted(
+                cluster["root_cause_evidence"],
+                key=lambda item: (item["finding_key"], item["evidence_id"]),
+            )
+            cluster["evidence"] = sorted(
+                {item["evidence_id"]: item for item in cluster["evidence"]}.values(),
+                key=lambda item: item["evidence_id"],
+            )
+            if len(cluster["finding_keys"]) > 1:
+                evidenced_findings = {
+                    item["finding_key"] for item in cluster["root_cause_evidence"]
+                }
+                if evidenced_findings != set(cluster["finding_keys"]):
+                    fail(
+                        "shared root-cause clusters require evidence and rationale for every finding",
+                        "remediation-plan:$.clusters",
+                    )
+    return seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "remediation-plan",
+            "run_id": plan["run_id"],
+            "plan_digest": document_digest(plan),
+            "ledger_digest": document_digest(ledger),
+            "ticket_manifest_digest": document_digest(manifest),
+            "ticket_results_digest": document_digest(results) if results is not None else None,
+            "mode": remediation["mode"],
+            "source_repository": remediation.get("source_repository"),
+            "clusters": sorted(clusters.values(), key=lambda item: item["cluster_id"]),
+            "decisions": sorted(decisions, key=lambda item: item["decision_id"]),
+        }
+    )
+
+
+def validate_remediation_plan(
+    value: Any,
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    results: dict[str, Any] | None,
+    scan: dict[str, Any] | None = None,
+    path: str = "$",
+) -> dict[str, Any]:
+    artifact = expect_object(value, path)
+    expect_keys(
+        artifact,
+        path,
+        required={
+            "schema_version", "kind", "run_id", "plan_digest", "ledger_digest",
+            "ticket_manifest_digest", "ticket_results_digest", "mode", "source_repository",
+            "clusters", "decisions", "content_digest",
+        },
+    )
+    if artifact.get("schema_version") != SCHEMA_VERSION or artifact.get("kind") != "remediation-plan":
+        fail("expected a browser-qa/v4 remediation-plan", path)
+    if artifact.get("run_id") != plan["run_id"]:
+        fail("run_id does not match plan", f"{path}.run_id")
+    verify_artifact_seal(artifact, path)
+    expected = build_remediation_plan(plan, ledger, manifest, results, scan)
+    if canonical_json(artifact) != canonical_json(expected):
+        fail("remediation plan does not match its bound QA and ticket artifacts", path)
+    return artifact
+
+
+def validate_fix_handoff(value: Any, plan: dict[str, Any], remediation_plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
+    handoff = validate_top(
+        value,
+        "fix-handoff",
+        path,
+        required={
+            "remediation_plan_digest", "cluster_id", "source", "attempt", "status",
+            "base_sha", "worktree", "root_cause", "changed_files", "commit",
+            "tests", "patch_digest", "blockers",
+        },
+        optional={"notes"},
+    )
+    if handoff["run_id"] != plan["run_id"]:
+        fail("run_id does not match plan", f"{path}.run_id")
+    if handoff["remediation_plan_digest"] != document_digest(remediation_plan):
+        fail("fix handoff is bound to a different remediation plan", f"{path}.remediation_plan_digest")
+    cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+    cluster_id = expect_stable_id(handoff["cluster_id"], f"{path}.cluster_id")
+    if cluster_id not in cluster_map:
+        fail("unknown remediation cluster", f"{path}.cluster_id")
+    cluster = cluster_map[cluster_id]
+    source = expect_object(handoff["source"], f"{path}.source")
+    expect_keys(source, f"{path}.source", required={"agent_id", "role"})
+    expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
+    if source["role"] != "fixer":
+        fail("fix handoff source role must be fixer", f"{path}.source.role")
+    attempt = expect_int(handoff["attempt"], f"{path}.attempt", minimum=1)
+    if attempt > cluster["max_fix_attempts"]:
+        fail("fix attempt exceeds the authorized maximum", f"{path}.attempt")
+    status = expect_enum(handoff["status"], f"{path}.status", FIX_STATUS_VALUES)
+    if handoff["base_sha"] != cluster["base_sha"]:
+        fail("fix handoff base_sha does not match the cluster", f"{path}.base_sha")
+    worktree = expect_string(handoff["worktree"], f"{path}.worktree")
+    if not Path(worktree).is_absolute() or worktree == "/":
+        fail("worktree must be an absolute non-root path", f"{path}.worktree")
+    expect_string(handoff["root_cause"], f"{path}.root_cause")
+    changed_files = expect_string_list(handoff["changed_files"], f"{path}.changed_files")
+    for index, filename in enumerate(changed_files):
+        parsed = PurePosixPath(filename)
+        if parsed.is_absolute() or ".." in parsed.parts:
+            fail("changed file must stay inside the source repository", f"{path}.changed_files[{index}]")
+    commit = expect_object(handoff["commit"], f"{path}.commit")
+    expect_keys(
+        commit,
+        f"{path}.commit",
+        required={"message", "policy_source", "validator_argv", "validation_status", "evidence"},
+    )
+    message = expect_string(commit["message"], f"{path}.commit.message")
+    policy = plan["contract"]["remediation"]["commit_policy"]
+    if commit["policy_source"] != policy["source"]:
+        fail("commit policy source does not match the run contract", f"{path}.commit.policy_source")
+    if commit["validator_argv"] != policy["validator_argv"]:
+        fail("commit validator argv does not match the run contract", f"{path}.commit.validator_argv")
+    validation_status = expect_enum(
+        commit["validation_status"], f"{path}.commit.validation_status", {"passed", "blocked", "not-required"}
+    )
+    expect_string(commit["evidence"], f"{path}.commit.evidence")
+    subject = message.splitlines()[0]
+    if len(subject) > policy["subject_max_length"]:
+        fail("commit subject exceeds the configured maximum", f"{path}.commit.message")
+    if policy["source"] == "conventional-commits" and not re.fullmatch(r"fix(?:\([a-z0-9._-]+\))?!?: .+", subject):
+        fail("fallback commit subject must use Conventional Commits fix syntax", f"{path}.commit.message")
+    message_lines = message.splitlines()
+    for trailer in ("Refs:", "QA-Run:", "Tests:"):
+        if not any(line.startswith(f"{trailer} ") and line.removeprefix(trailer).strip() for line in message_lines):
+            fail(f"commit message requires a nonempty {trailer} trailer", f"{path}.commit.message")
+    if f"QA-Run: {plan['run_id']}" not in message_lines:
+        fail("commit QA-Run trailer must match the run", f"{path}.commit.message")
+    missing_ticket_refs = [
+        ticket["external_id"]
+        for ticket in cluster["tickets"]
+        if ticket["external_id"] not in message
+    ]
+    if missing_ticket_refs:
+        fail(
+            "commit message must reference every cluster ticket",
+            f"{path}.commit.message",
+            details=missing_ticket_refs,
+        )
+    tests = expect_list(handoff["tests"], f"{path}.tests")
+    for index, raw_test in enumerate(tests):
+        test_path = f"{path}.tests[{index}]"
+        test = expect_object(raw_test, test_path)
+        expect_keys(test, test_path, required={"command_argv", "status", "evidence"})
+        expect_string_list(test["command_argv"], f"{test_path}.command_argv", nonempty=True)
+        expect_enum(test["status"], f"{test_path}.status", {"passed", "failed", "blocked"})
+        expect_string(test["evidence"], f"{test_path}.evidence")
+    blockers = expect_string_list(handoff["blockers"], f"{path}.blockers")
+    patch_digest = handoff["patch_digest"]
+    if patch_digest is not None:
+        expect_digest(patch_digest, f"{path}.patch_digest")
+    if status == "fixed":
+        if not changed_files or not tests or validation_status not in {"passed", "not-required"} or patch_digest is None or blockers:
+            fail("fixed handoffs require changed files, tests, valid commit evidence, patch digest, and no blockers", path)
+    elif not blockers:
+        fail("held or failed fix handoffs require blockers", f"{path}.blockers")
+    if has_secret(handoff):
+        fail("fix handoff contains a secret-like value", path)
+    return handoff
+
+
+def load_fix_handoffs(directory: Path, plan: dict[str, Any], remediation_plan: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    if not directory.is_dir():
+        raise HarnessError(EXIT_VALIDATION, "FIX_HANDOFF_DIRECTORY_MISSING", f"not a directory: {directory}")
+    values = []
+    for path in sorted(directory.glob("*.json")):
+        values.append((path.name, validate_fix_handoff(read_json(path), plan, remediation_plan, f"{path.name}:$")))
+    return values
+
+
+def latest_fix_handoffs(
+    fix_handoffs: list[tuple[str, dict[str, Any]]],
+) -> dict[str, dict[str, Any]]:
+    grouped: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    for filename, handoff in fix_handoffs:
+        grouped.setdefault(handoff["cluster_id"], []).append((filename, handoff))
+    latest: dict[str, dict[str, Any]] = {}
+    for cluster_id, attempts in grouped.items():
+        attempts.sort(key=lambda item: (item[1]["attempt"], item[0]))
+        numbers = [item[1]["attempt"] for item in attempts]
+        if numbers != list(range(1, len(numbers) + 1)):
+            raise HarnessError(
+                EXIT_MERGE_CONFLICT,
+                "FIX_ATTEMPT_SEQUENCE_INVALID",
+                f"fix attempts for {cluster_id} must be unique and contiguous from 1",
+            )
+        if any(item[1]["status"] == "fixed" for item in attempts[:-1]):
+            raise HarnessError(
+                EXIT_MERGE_CONFLICT,
+                "FIX_AFTER_SUCCESS",
+                f"fix attempts for {cluster_id} continued after a successful result",
+            )
+        latest[cluster_id] = attempts[-1][1]
+    return latest
+
+
+def validate_commit_results(
+    value: Any,
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    fix_handoffs: list[tuple[str, dict[str, Any]]],
+    path: str = "$",
+) -> dict[str, Any]:
+    results = validate_top(
+        value,
+        "commit-results",
+        path,
+        required={"remediation_plan_digest", "fix_handoffs_digest", "results"},
+    )
+    if results["run_id"] != plan["run_id"]:
+        fail("commit results run_id does not match the plan", f"{path}.run_id")
+    if results["remediation_plan_digest"] != document_digest(remediation_plan):
+        fail("commit results are bound to a different remediation plan", f"{path}.remediation_plan_digest")
+    expected_fix_digest = document_digest([item for _, item in sorted(fix_handoffs)])
+    if results["fix_handoffs_digest"] != expected_fix_digest:
+        fail("commit results are bound to different fix handoffs", f"{path}.fix_handoffs_digest")
+    cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+    latest = latest_fix_handoffs(fix_handoffs)
+    expected_clusters = {
+        cluster_id for cluster_id, handoff in latest.items() if handoff["status"] == "fixed"
+    }
+    seen: set[str] = set()
+    for index, raw in enumerate(expect_list(results["results"], f"{path}.results")):
+        item_path = f"{path}.results[{index}]"
+        item = expect_object(raw, item_path)
+        expect_keys(
+            item,
+            item_path,
+            required={
+                "cluster_id", "commit_sha", "parent_sha", "message_digest", "patch_digest",
+                "verification_evidence",
+            },
+        )
+        cluster_id = expect_stable_id(item["cluster_id"], f"{item_path}.cluster_id")
+        if cluster_id in seen or cluster_id not in expected_clusters:
+            fail("unknown or duplicate committed fix cluster", f"{item_path}.cluster_id")
+        seen.add(cluster_id)
+        for field in ("commit_sha", "parent_sha"):
+            if not GIT_SHA_RE.fullmatch(expect_string(item[field], f"{item_path}.{field}")):
+                fail(f"{field} must be a full lowercase Git SHA", f"{item_path}.{field}")
+        handoff = latest[cluster_id]
+        if item["parent_sha"] != cluster_map[cluster_id]["base_sha"]:
+            fail("committed fix parent must match the bound cluster base", f"{item_path}.parent_sha")
+        if item["message_digest"] != document_digest(handoff["commit"]["message"]):
+            fail("committed message does not match the validated fix handoff", f"{item_path}.message_digest")
+        if item["patch_digest"] != handoff["patch_digest"]:
+            fail("committed patch does not match the validated fix handoff", f"{item_path}.patch_digest")
+        expect_string(item["verification_evidence"], f"{item_path}.verification_evidence")
+        if has_secret(item):
+            fail("commit result contains a secret-like value", item_path)
+    if seen != expected_clusters:
+        fail("commit results must cover every latest fixed cluster", f"{path}.results")
+    return results
+
+
+def render_pr_body(cluster: dict[str, Any], handoff: dict[str, Any]) -> str:
+    ticket_lines = [
+        f"- [{ticket['external_id']}]({ticket['url']}) — `{ticket['tracking_key']}`"
+        for ticket in cluster["tickets"]
+    ]
+    change_lines = [f"- `{filename}`" for filename in handoff["changed_files"]]
+    test_lines = [
+        f"- `{canonical_text(' '.join(test['command_argv']))}` — {test['status']}: {canonical_text(test['evidence'])}"
+        for test in handoff["tests"]
+    ]
+    evidence_lines = [
+        f"- Commit policy: {handoff['commit']['policy_source']} ({handoff['commit']['validation_status']}) — {canonical_text(handoff['commit']['evidence'])}",
+        f"- Patch digest: `{handoff['patch_digest']}`",
+    ]
+    regression = "\n".join(f"- `{case_id}`" for case_id in cluster["regression_case_ids"]) or "- No adjacent regression case was identified."
+    checklist = "\n".join(
+        [
+            "- [x] Ticket publication verified",
+            "- [x] Commit policy validated",
+            "- [x] Repository checks recorded",
+            "- [ ] Independent browser retest passed",
+            "- [ ] Ticket link and verification summary read back",
+        ]
+    )
+    sections = [
+        ("Summary", cluster["title"]),
+        ("Root Cause", handoff["root_cause"]),
+        ("Changes", "\n".join(change_lines)),
+        ("Linked Findings and Tickets", "\n".join(ticket_lines)),
+        ("Repository Checks", "\n".join(test_lines)),
+        ("Browser Retest", "Pending independent regression-role verification; the pull request must remain draft."),
+        ("Evidence", "\n".join(evidence_lines)),
+        ("Risk and Regression Scope", regression),
+        ("Rollback", "Revert the cluster commit and rerun the affected acceptance criteria and regression cases."),
+        ("Checklist", checklist),
+    ]
+    return "\n\n".join(f"## {heading}\n\n{body}" for heading, body in sections)
+
+
+def render_repository_pr_body(
+    template_text: str,
+    generated_body: str,
+    required_headings: list[str],
+) -> str:
+    headings = re.findall(r"^## ([^\n]+)$", template_text, flags=re.MULTILINE)
+    if headings != required_headings:
+        fail("repository PR template headings do not match the bound contract", "pr-template:$")
+    if has_secret(template_text):
+        fail("repository PR template contains a secret-like value", "pr-template:$")
+    repository_body = template_text.strip()
+    divider = "\n\n---\n\n" if repository_body else ""
+    return f"{repository_body}{divider}{generated_body}"
+
+
+def build_pr_manifest(
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    fix_handoffs: list[tuple[str, dict[str, Any]]],
+    commit_results: dict[str, Any],
+) -> dict[str, Any]:
+    source = plan["contract"]["remediation"].get("source_repository")
+    pr_contract = plan["contract"]["remediation"]["pull_request"]
+    repository_template: str | None = None
+    if pr_contract["template_source"] == "repository":
+        template_file = Path(source["path"]) / pr_contract["template_path"]
+        try:
+            repository_template = template_file.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise HarnessError(
+                EXIT_VALIDATION,
+                "PR_TEMPLATE_UNAVAILABLE",
+                f"cannot read repository PR template: {template_file}: {exc}",
+            ) from exc
+        if document_digest(repository_template) != pr_contract["template_digest"]:
+            fail("repository PR template digest does not match the run contract", "pr-template:$")
+    for filename, handoff in fix_handoffs:
+        validate_fix_handoff(handoff, plan, remediation_plan, f"{filename}:$")
+    handoff_map = latest_fix_handoffs(fix_handoffs)
+    validate_commit_results(commit_results, plan, remediation_plan, fix_handoffs, "commit-results:$")
+    commit_map = {item["cluster_id"]: item for item in commit_results["results"]}
+    entries = []
+    for cluster in remediation_plan["clusters"]:
+        handoff = handoff_map.get(cluster["cluster_id"])
+        if handoff is None or handoff["status"] != "fixed":
+            continue
+        committed = commit_map[cluster["cluster_id"]]
+        title = handoff["commit"]["message"].splitlines()[0]
+        body = render_pr_body(cluster, handoff)
+        if repository_template is not None:
+            body = render_repository_pr_body(
+                repository_template,
+                body,
+                pr_contract["required_sections"],
+            )
+        entries.append(
+            {
+                "cluster_id": cluster["cluster_id"],
+                "operation": "create-draft",
+                "provider": source["provider"],
+                "source_repository": source,
+                "base_sha": cluster["base_sha"],
+                "base_branch": source["base_branch"],
+                "head_branch": cluster["branch"],
+                "title": title,
+                "body": body,
+                "template_version": pr_contract["template_version"],
+                "template_source": pr_contract["template_source"],
+                "template_digest": (
+                    pr_contract["template_digest"]
+                    if repository_template is not None
+                    else document_digest(
+                        {
+                            "version": PR_TEMPLATE_VERSION,
+                            "sections": pr_contract["required_sections"],
+                        }
+                    )
+                ),
+                "tracking_keys": cluster["tracking_keys"],
+                "fixer_agent_id": handoff["source"]["agent_id"],
+                "commit_sha": committed["commit_sha"],
+                "commit_message_digest": document_digest(handoff["commit"]["message"]),
+                "patch_digest": handoff["patch_digest"],
+            }
+        )
+    entries.sort(key=lambda item: item["cluster_id"])
+    for index, entry in enumerate(entries, start=1):
+        entry["sequence"] = index
+    return seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "pr-manifest",
+            "run_id": plan["run_id"],
+            "plan_digest": document_digest(plan),
+            "remediation_plan_digest": document_digest(remediation_plan),
+            "fix_handoffs_digest": document_digest([value for _, value in sorted(fix_handoffs)]),
+            "commit_results_digest": document_digest(commit_results),
+            "entries": entries,
+        }
+    )
+
+
+def validate_pr_manifest(
+    value: Any,
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    fix_handoffs: list[tuple[str, dict[str, Any]]],
+    commit_results: dict[str, Any],
+    path: str = "$",
+) -> dict[str, Any]:
+    manifest = expect_object(value, path)
+    expect_keys(
+        manifest,
+        path,
+        required={
+            "schema_version", "kind", "run_id", "plan_digest", "remediation_plan_digest",
+            "fix_handoffs_digest", "commit_results_digest", "entries", "content_digest",
+        },
+    )
+    verify_artifact_seal(manifest, path)
+    expected = build_pr_manifest(plan, remediation_plan, fix_handoffs, commit_results)
+    if canonical_json(manifest) != canonical_json(expected):
+        fail("PR manifest does not match its bound remediation artifacts", path)
+    required_headings = plan["contract"]["remediation"]["pull_request"]["required_sections"]
+    for index, entry in enumerate(manifest["entries"]):
+        headings = re.findall(r"^## ([^\n]+)$", entry["body"], flags=re.MULTILINE)
+        expected_headings = (
+            required_headings
+            if entry["template_source"] == "built-in"
+            else required_headings + [
+                "Summary", "Root Cause", "Changes", "Linked Findings and Tickets",
+                "Repository Checks", "Browser Retest", "Evidence", "Risk and Regression Scope",
+                "Rollback", "Checklist",
+            ]
+        )
+        if headings != expected_headings:
+            fail("PR body does not match the deterministic section order", f"{path}.entries[{index}].body")
+        if entry["template_source"] == "built-in" and any(
+            token in entry["body"] for token in ("TODO", "REPLACE_WITH", "<placeholder>")
+        ):
+            fail("PR body contains unresolved placeholder text", f"{path}.entries[{index}].body")
+    return manifest
+
+
+def pr_url_matches_source(url: str, external_id: str, source: dict[str, Any]) -> bool:
+    parsed = urlsplit(url)
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    if parsed.scheme != "https" or parsed.username or parsed.password or port is not None or parsed.query or parsed.fragment:
+        return False
+    if not parsed.path.startswith("/") or parsed.path.endswith("/") or "//" in parsed.path:
+        return False
+    raw_parts = parsed.path[1:].split("/")
+    if not raw_parts or any(not part for part in raw_parts):
+        return False
+    parts = [unquote(part) for part in raw_parts]
+    if any(part in {".", ".."} or "/" in part or "\\" in part for part in parts):
+        return False
+    if not re.fullmatch(r"[0-9]+", str(external_id), flags=re.ASCII):
+        return False
+    host = (parsed.hostname or "").casefold()
+    if source["provider"] == "github":
+        return (
+            host == "github.com"
+            and len(parts) == 4
+            and parts[0].casefold() == source["owner"].casefold()
+            and parts[1].casefold() == source["repo"].casefold()
+            and parts[2] == "pull"
+            and parts[3] == str(external_id)
+        )
+    return (
+        host == "dev.azure.com"
+        and len(parts) == 6
+        and parts[0].casefold() == source["organization"].casefold()
+        and parts[1].casefold() == source["project"].casefold()
+        and parts[2].casefold() == "_git"
+        and parts[3].casefold() == source["repo"].casefold()
+        and parts[4].casefold() == "pullrequest"
+        and parts[5] == str(external_id)
+    )
+
+
+def validate_pr_results(value: Any, plan: dict[str, Any], manifest: dict[str, Any], path: str = "$") -> dict[str, Any]:
+    results = validate_top(value, "pr-results", path, required={"manifest_digest", "results"})
+    if results["run_id"] != plan["run_id"] or results["manifest_digest"] != document_digest(manifest):
+        fail("PR results are bound to a different manifest", f"{path}.manifest_digest")
+    entry_map = {entry["cluster_id"]: entry for entry in manifest["entries"]}
+    seen = set()
+    for index, raw in enumerate(expect_list(results["results"], f"{path}.results")):
+        item_path = f"{path}.results[{index}]"
+        item = expect_object(raw, item_path)
+        expect_keys(
+            item,
+            item_path,
+            required={"cluster_id", "status", "verified"},
+            optional={
+                "provider", "url", "external_id", "base_sha", "head_branch", "commit_sha",
+                "draft", "title_digest", "body_digest", "commit_message_digest", "patch_digest",
+                "commit_verification_evidence", "message",
+            },
+        )
+        cluster_id = expect_stable_id(item["cluster_id"], f"{item_path}.cluster_id")
+        if cluster_id in seen or cluster_id not in entry_map:
+            fail("unknown or duplicate PR result cluster", f"{item_path}.cluster_id")
+        seen.add(cluster_id)
+        status = expect_enum(item["status"], f"{item_path}.status", {"created", "failed", "partial"})
+        verified = expect_bool(item["verified"], f"{item_path}.verified")
+        if verified != (status == "created"):
+            fail("only successfully created PR results may be verified", f"{item_path}.verified")
+        entry = entry_map[cluster_id]
+        if status in {"created", "partial"}:
+            for field in (
+                "provider", "url", "external_id", "base_sha", "head_branch", "commit_sha", "draft",
+                "title_digest", "body_digest", "commit_message_digest", "patch_digest",
+                "commit_verification_evidence",
+            ):
+                if field not in item:
+                    fail(f"{status} PR results require {field}", item_path)
+            if item["provider"] != entry["provider"]:
+                fail("PR provider does not match manifest", f"{item_path}.provider")
+            if not pr_url_matches_source(item["url"], item["external_id"], entry["source_repository"]):
+                fail("PR URL does not match the source repository", f"{item_path}.url")
+            if item["base_sha"] != entry["base_sha"] or item["head_branch"] != entry["head_branch"]:
+                fail("PR base or head does not match manifest", item_path)
+            if not GIT_SHA_RE.fullmatch(item["commit_sha"]):
+                fail("commit_sha must be a full lowercase Git SHA", f"{item_path}.commit_sha")
+            if item["commit_sha"] != entry["commit_sha"]:
+                fail("PR head commit does not match the Lead-verified commit", f"{item_path}.commit_sha")
+            if (
+                item["commit_message_digest"] != entry["commit_message_digest"]
+                or item["patch_digest"] != entry["patch_digest"]
+            ):
+                fail("PR head commit content does not match the manifest", item_path)
+            expect_string(
+                item["commit_verification_evidence"],
+                f"{item_path}.commit_verification_evidence",
+            )
+            if item["draft"] is not True:
+                fail("new remediation PRs must be verified as drafts", f"{item_path}.draft")
+            if item["title_digest"] != document_digest(entry["title"]) or item["body_digest"] != document_digest(entry["body"]):
+                fail("PR title/body read-back digest does not match manifest", item_path)
+        if status == "failed" and not item.get("message"):
+            fail("failed PR result requires a message", item_path)
+        if "message" in item:
+            expect_string(item["message"], f"{item_path}.message")
+        if has_secret(item):
+            fail("PR result contains a secret-like value", item_path)
+    return results
+
+
+def record_pr_result(manifest: dict[str, Any], current: dict[str, Any] | None, record: dict[str, Any], plan: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    candidate = {
+        "schema_version": SCHEMA_VERSION,
+        "kind": "pr-results",
+        "run_id": plan["run_id"],
+        "manifest_digest": document_digest(manifest),
+        "results": [record],
+    }
+    validate_pr_results(candidate, plan, manifest, "record:$")
+    results = current or {
+        "schema_version": SCHEMA_VERSION,
+        "kind": "pr-results",
+        "run_id": plan["run_id"],
+        "manifest_digest": document_digest(manifest),
+        "results": [],
+    }
+    validate_pr_results(results, plan, manifest)
+    existing = next((item for item in results["results"] if item["cluster_id"] == record["cluster_id"]), None)
+    if existing is not None:
+        if canonical_json(existing) != canonical_json(record):
+            raise HarnessError(EXIT_TICKET_CONFLICT, "PR_RESULT_CONFLICT", "cluster already has a different PR result")
+        return results, "unchanged"
+    results["results"].append(record)
+    results["results"].sort(key=lambda item: item["cluster_id"])
+    validate_pr_results(results, plan, manifest)
+    return results, "created"
+
+
+def validate_retest_handoff(
+    value: Any,
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    pr_manifest: dict[str, Any],
+    pr_results: dict[str, Any],
+    path: str = "$",
+) -> dict[str, Any]:
+    handoff = validate_top(
+        value,
+        "retest-handoff",
+        path,
+        required={
+            "remediation_plan_digest", "pr_manifest_digest", "pr_results_digest", "cluster_id",
+            "source", "attempt", "attempt_id", "observed_at", "status", "target", "evidence",
+            "acceptance_criteria", "adjacent_regression", "blockers",
+        },
+    )
+    if handoff["run_id"] != plan["run_id"]:
+        fail("run_id does not match plan", f"{path}.run_id")
+    expected_digests = {
+        "remediation_plan_digest": document_digest(remediation_plan),
+        "pr_manifest_digest": document_digest(pr_manifest),
+        "pr_results_digest": document_digest(pr_results),
+    }
+    for field, expected in expected_digests.items():
+        if handoff[field] != expected:
+            fail(f"{field} does not match the bound artifact", f"{path}.{field}")
+    cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+    cluster_id = expect_stable_id(handoff["cluster_id"], f"{path}.cluster_id")
+    if cluster_id not in cluster_map:
+        fail("unknown remediation cluster", f"{path}.cluster_id")
+    pr_result_map = {item["cluster_id"]: item for item in pr_results["results"]}
+    if cluster_id not in pr_result_map or pr_result_map[cluster_id]["status"] != "created" or not pr_result_map[cluster_id]["verified"]:
+        fail("retest requires a verified draft PR", f"{path}.cluster_id")
+    source = expect_object(handoff["source"], f"{path}.source")
+    expect_keys(source, f"{path}.source", required={"agent_id", "role"})
+    expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
+    if source["role"] != "regression":
+        fail("retest handoff source role must be regression", f"{path}.source.role")
+    pr_entry = next(item for item in pr_manifest["entries"] if item["cluster_id"] == cluster_id)
+    if source["agent_id"] == pr_entry["fixer_agent_id"]:
+        fail("independent retest agent must differ from the Fixer", f"{path}.source.agent_id")
+    attempt = expect_int(handoff["attempt"], f"{path}.attempt", minimum=1)
+    if attempt > cluster_map[cluster_id]["max_fix_attempts"]:
+        fail("retest attempt exceeds the authorized fix/retest maximum", f"{path}.attempt")
+    expect_stable_id(handoff["attempt_id"], f"{path}.attempt_id")
+    observed_at = expect_string(handoff["observed_at"], f"{path}.observed_at")
+    if not RFC3339_RE.fullmatch(observed_at):
+        fail("expected an RFC 3339 timestamp", f"{path}.observed_at")
+    status = expect_enum(handoff["status"], f"{path}.status", RETEST_STATUS_VALUES)
+    target = expect_object(handoff["target"], f"{path}.target")
+    expect_keys(
+        target,
+        f"{path}.target",
+        required={"kind", "url"},
+        optional={"command_source", "command_argv"},
+    )
+    target_kind = expect_enum(target["kind"], f"{path}.target.kind", {"preview", "local"})
+    expect_url(target["url"], f"{path}.target.url")
+    verification = plan["contract"]["remediation"]["verification"]
+    if target_kind == "local":
+        if "command_source" not in target or "command_argv" not in target:
+            fail("local retest targets require trusted command source and argv", f"{path}.target")
+        expect_string(target["command_source"], f"{path}.target.command_source")
+        expect_string_list(target["command_argv"], f"{path}.target.command_argv", nonempty=True)
+        if (
+            target["command_source"] != verification.get("trusted_start_source")
+            or target["command_argv"] != verification.get("trusted_start_argv")
+        ):
+            fail("local retest command does not match the trusted run contract", f"{path}.target")
+    elif "command_source" in target or "command_argv" in target:
+        fail("preview retest targets must not include a local command", f"{path}.target")
+    evidence = expect_list(handoff["evidence"], f"{path}.evidence", nonempty=True)
+    evidence_ids = set()
+    for index, item in enumerate(evidence):
+        validated = validate_evidence(item, f"{path}.evidence[{index}]")
+        if validated["evidence_id"] in evidence_ids:
+            fail("duplicate retest evidence", f"{path}.evidence[{index}].evidence_id")
+        evidence_ids.add(validated["evidence_id"])
+    cluster = cluster_map[cluster_id]
+    expected_criteria = {item["criterion_ref"] for item in cluster["acceptance_criteria"]}
+    seen_criteria = set()
+    criterion_statuses = []
+    for index, raw in enumerate(expect_list(handoff["acceptance_criteria"], f"{path}.acceptance_criteria")):
+        item_path = f"{path}.acceptance_criteria[{index}]"
+        item = expect_object(raw, item_path)
+        expect_keys(item, item_path, required={"criterion_ref", "status", "observed", "evidence_ids"})
+        criterion_ref = expect_string(item["criterion_ref"], f"{item_path}.criterion_ref")
+        if criterion_ref in seen_criteria:
+            fail("duplicate acceptance criterion result", f"{item_path}.criterion_ref")
+        seen_criteria.add(criterion_ref)
+        criterion_statuses.append(expect_enum(item["status"], f"{item_path}.status", RETEST_STATUS_VALUES))
+        expect_string(item["observed"], f"{item_path}.observed")
+        item_evidence = expect_id_list(item["evidence_ids"], f"{item_path}.evidence_ids", nonempty=True)
+        if set(item_evidence) - evidence_ids:
+            fail("acceptance criterion references unknown retest evidence", f"{item_path}.evidence_ids")
+    if seen_criteria != expected_criteria:
+        fail("retest must cover every cluster acceptance criterion exactly once", f"{path}.acceptance_criteria")
+    adjacent_ids = set()
+    adjacent_statuses = []
+    for index, raw in enumerate(expect_list(handoff["adjacent_regression"], f"{path}.adjacent_regression")):
+        item_path = f"{path}.adjacent_regression[{index}]"
+        item = expect_object(raw, item_path)
+        expect_keys(item, item_path, required={"case_id", "status", "observed", "evidence_ids"})
+        case_id = expect_stable_id(item["case_id"], f"{item_path}.case_id")
+        if case_id in adjacent_ids:
+            fail("duplicate adjacent regression result", f"{item_path}.case_id")
+        adjacent_ids.add(case_id)
+        adjacent_statuses.append(expect_enum(item["status"], f"{item_path}.status", RETEST_STATUS_VALUES))
+        expect_string(item["observed"], f"{item_path}.observed")
+        item_evidence = expect_id_list(item["evidence_ids"], f"{item_path}.evidence_ids", nonempty=True)
+        if set(item_evidence) - evidence_ids:
+            fail("adjacent regression references unknown retest evidence", f"{item_path}.evidence_ids")
+    if adjacent_ids != set(cluster["regression_case_ids"]):
+        fail("retest must cover every planned adjacent regression case", f"{path}.adjacent_regression")
+    derived = "fail" if "fail" in criterion_statuses + adjacent_statuses else (
+        "blocked" if "blocked" in criterion_statuses + adjacent_statuses else "pass"
+    )
+    if status != derived:
+        fail("retest status does not match acceptance and regression results", f"{path}.status")
+    blockers = expect_string_list(handoff["blockers"], f"{path}.blockers")
+    if status == "pass" and blockers:
+        fail("passing retests must not contain blockers", f"{path}.blockers")
+    if status == "blocked" and not blockers:
+        fail("blocked retests require blockers", f"{path}.blockers")
+    if has_secret(handoff):
+        fail("retest handoff contains a secret-like value", path)
+    return handoff
+
+
+def load_retest_handoffs(
+    directory: Path,
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    pr_manifest: dict[str, Any],
+    pr_results: dict[str, Any],
+) -> list[dict[str, Any]]:
+    if not directory.is_dir():
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "RETEST_HANDOFF_DIRECTORY_MISSING",
+            f"not a directory: {directory}",
+        )
+    values = []
+    seen: set[tuple[str, int]] = set()
+    for path in sorted(directory.glob("*.json")):
+        handoff = validate_retest_handoff(
+            read_json(path),
+            plan,
+            remediation_plan,
+            pr_manifest,
+            pr_results,
+            f"{path.name}:$",
+        )
+        attempt_key = (handoff["cluster_id"], handoff["attempt"])
+        if attempt_key in seen:
+            raise HarnessError(
+                EXIT_MERGE_CONFLICT,
+                "DUPLICATE_RETEST_HANDOFF",
+                f"multiple retest handoffs for {handoff['cluster_id']} attempt {handoff['attempt']}",
+            )
+        seen.add(attempt_key)
+        values.append(handoff)
+    values.sort(key=lambda item: (item["cluster_id"], item["attempt"]))
+    for cluster_id in sorted({item["cluster_id"] for item in values}):
+        attempts = [item for item in values if item["cluster_id"] == cluster_id]
+        if [item["attempt"] for item in attempts] != list(range(1, len(attempts) + 1)):
+            raise HarnessError(
+                EXIT_MERGE_CONFLICT,
+                "RETEST_ATTEMPT_SEQUENCE_INVALID",
+                f"retest attempts for {cluster_id} must be contiguous from 1",
+            )
+        if any(item["status"] == "pass" for item in attempts[:-1]):
+            raise HarnessError(
+                EXIT_MERGE_CONFLICT,
+                "RETEST_AFTER_SUCCESS",
+                f"retest attempts for {cluster_id} continued after a pass",
+            )
+    return values
+
+
+def build_decision_queue(
+    remediation_plan: dict[str, Any],
+    fix_handoffs: list[tuple[str, dict[str, Any]]] | None = None,
+    retest_handoffs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    decisions = list(remediation_plan["decisions"])
+    cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+
+    def add_cluster_decision(cluster_id: str, blocker: str) -> None:
+        cluster = cluster_map[cluster_id]
+        finding = {
+            "finding_key": cluster["finding_keys"][0],
+            "title": cluster["title"],
+            "evidence": cluster["evidence"],
+        }
+        decisions.append(remediation_decision(blocker, finding, cluster["tracking_keys"][0]))
+
+    if fix_handoffs:
+        for cluster_id, handoff in latest_fix_handoffs(fix_handoffs).items():
+            cluster = cluster_map[cluster_id]
+            if handoff["status"] != "fixed" and handoff["attempt"] >= cluster["max_fix_attempts"]:
+                add_cluster_decision(cluster_id, "fix-attempts-exhausted")
+            elif handoff["status"] == "held":
+                recognized = next(
+                    (blocker for blocker in handoff["blockers"] if blocker in DECISION_BLOCKERS),
+                    "architectural-risk",
+                )
+                add_cluster_decision(cluster_id, recognized)
+    if retest_handoffs:
+        latest_retests: dict[str, dict[str, Any]] = {}
+        for handoff in sorted(retest_handoffs, key=lambda item: (item["cluster_id"], item["attempt"])):
+            latest_retests[handoff["cluster_id"]] = handoff
+        for cluster_id, handoff in latest_retests.items():
+            cluster = cluster_map[cluster_id]
+            if handoff["status"] == "blocked":
+                add_cluster_decision(cluster_id, "verification-target-unavailable")
+            elif handoff["status"] == "fail" and handoff["attempt"] >= cluster["max_fix_attempts"]:
+                add_cluster_decision(cluster_id, "fix-attempts-exhausted")
+
+    decisions = sorted(
+        {item["decision_id"]: item for item in decisions}.values(),
+        key=lambda item: item["decision_id"],
+    )
+    return seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "decision-queue",
+            "run_id": remediation_plan["run_id"],
+            "remediation_plan_digest": document_digest(remediation_plan),
+            "fix_handoffs_digest": document_digest([value for _, value in sorted(fix_handoffs or [])]),
+            "retest_handoffs_digest": document_digest(retest_handoffs or []),
+            "batch_size": 3,
+            "decisions": decisions,
+        }
+    )
+
+
+def validate_decision_results(value: Any, decision_queue: dict[str, Any], path: str = "$") -> dict[str, Any]:
+    results = validate_top(value, "decision-results", path, required={"decision_queue_digest", "answers"})
+    if results["run_id"] != decision_queue["run_id"] or results["decision_queue_digest"] != document_digest(decision_queue):
+        fail("decision results are bound to a different queue", f"{path}.decision_queue_digest")
+    decision_map = {item["decision_id"]: item for item in decision_queue["decisions"]}
+    seen = set()
+    for index, raw in enumerate(expect_list(results["answers"], f"{path}.answers")):
+        item_path = f"{path}.answers[{index}]"
+        answer = expect_object(raw, item_path)
+        expect_keys(answer, item_path, required={"decision_id", "selected_option"})
+        decision_id = expect_string(answer["decision_id"], f"{item_path}.decision_id")
+        if decision_id in seen or decision_id not in decision_map:
+            fail("unknown or duplicate decision answer", f"{item_path}.decision_id")
+        seen.add(decision_id)
+        selected = expect_string(answer["selected_option"], f"{item_path}.selected_option")
+        allowed = {option["option_id"] for option in decision_map[decision_id]["options"]}
+        if selected not in allowed:
+            fail("selected option is not available for this decision", f"{item_path}.selected_option")
+    return results
+
+
+def validate_resolution_results(
+    value: Any,
+    plan: dict[str, Any],
+    remediation_plan: dict[str, Any],
+    pr_results: dict[str, Any],
+    retest_handoffs: list[dict[str, Any]],
+    path: str = "$",
+) -> dict[str, Any]:
+    results = validate_top(
+        value,
+        "resolution-results",
+        path,
+        required={"remediation_plan_digest", "pr_results_digest", "clusters"},
+    )
+    if results["run_id"] != plan["run_id"]:
+        fail("run_id does not match plan", f"{path}.run_id")
+    if results["remediation_plan_digest"] != document_digest(remediation_plan) or results["pr_results_digest"] != document_digest(pr_results):
+        fail("resolution results are bound to different remediation artifacts", path)
+    retest_map: dict[str, dict[str, Any]] = {}
+    for handoff in sorted(retest_handoffs, key=lambda item: (item["cluster_id"], item["attempt"])):
+        retest_map[handoff["cluster_id"]] = handoff
+    pr_map = {item["cluster_id"]: item for item in pr_results["results"]}
+    expected_clusters = {item["cluster_id"] for item in remediation_plan["clusters"]}
+    seen = set()
+    for index, raw in enumerate(expect_list(results["clusters"], f"{path}.clusters")):
+        item_path = f"{path}.clusters[{index}]"
+        item = expect_object(raw, item_path)
+        expect_keys(
+            item,
+            item_path,
+            required={
+                "cluster_id", "status", "pr_ready", "provider_state", "provider_state_verified",
+                "tracker_links_verified",
+                "ticket_state", "provider_readback_evidence", "verification_summary",
+            },
+            optional={"pr_url"},
+        )
+        cluster_id = expect_stable_id(item["cluster_id"], f"{item_path}.cluster_id")
+        if cluster_id in seen or cluster_id not in expected_clusters:
+            fail("unknown or duplicate resolution cluster", f"{item_path}.cluster_id")
+        seen.add(cluster_id)
+        status = expect_enum(item["status"], f"{item_path}.status", {"ready-for-review", "draft", "held", "failed"})
+        pr_ready = expect_bool(item["pr_ready"], f"{item_path}.pr_ready")
+        provider_state = expect_enum(
+            item["provider_state"], f"{item_path}.provider_state", {"draft", "ready", "none"}
+        )
+        provider_state_verified = expect_bool(
+            item["provider_state_verified"], f"{item_path}.provider_state_verified"
+        )
+        if provider_state_verified != (provider_state in {"draft", "ready"}):
+            fail("provider PR state verification is inconsistent", f"{item_path}.provider_state_verified")
+        if pr_ready != (provider_state == "ready" and provider_state_verified):
+            fail("pr_ready requires verified provider state ready", f"{item_path}.pr_ready")
+        links_verified = expect_bool(item["tracker_links_verified"], f"{item_path}.tracker_links_verified")
+        expect_enum(item["ticket_state"], f"{item_path}.ticket_state", {"open"})
+        expect_string(item["provider_readback_evidence"], f"{item_path}.provider_readback_evidence")
+        expect_string(item["verification_summary"], f"{item_path}.verification_summary")
+        recorded_pr_url = (pr_map.get(cluster_id) or {}).get("url")
+        if "pr_url" in item:
+            expect_url(item["pr_url"], f"{item_path}.pr_url")
+            if item["pr_url"] != recorded_pr_url:
+                fail("resolution PR URL does not match recorded PR result", f"{item_path}.pr_url")
+        elif status in {"ready-for-review", "draft"} or recorded_pr_url:
+            fail("a resolution with a recorded PR requires its exact URL", f"{item_path}.pr_url")
+        if status == "ready-for-review":
+            pr_result = pr_map.get(cluster_id) or {}
+            if (
+                not pr_ready
+                or not links_verified
+                or pr_result.get("status") != "created"
+                or pr_result.get("verified") is not True
+                or (retest_map.get(cluster_id) or {}).get("status") != "pass"
+            ):
+                fail("ready resolution requires PR readiness, verified ticket links, and passing browser retest", item_path)
+        elif pr_ready:
+            fail("only ready-for-review resolutions may mark a PR ready", f"{item_path}.pr_ready")
+        elif status == "draft" and (provider_state != "draft" or not provider_state_verified):
+            fail("draft resolutions require verified provider draft state", item_path)
+    if seen != expected_clusters:
+        fail("resolution results must contain every remediation cluster", f"{path}.clusters")
+    return results
 
 
 def validate_generated_envelope(value: Any, kind: str, run_id: str, path: str = "$") -> dict[str, Any]:
@@ -4275,7 +5985,11 @@ def build_parser() -> argparse.ArgumentParser:
     template_parser.add_argument(
         "--kind",
         required=True,
-        choices=("plan", "handoff", "triage", "tracker-scan", "ticket-results"),
+        choices=(
+            "plan", "handoff", "triage", "tracker-scan", "ticket-results",
+            "fix-handoff", "commit-results", "pr-results", "retest-handoff", "decision-results",
+            "resolution-results",
+        ),
     )
     template_parser.add_argument("--run-id", default="qa-run-001")
     template_parser.add_argument("--out", type=Path)
@@ -4284,7 +5998,11 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument(
         "--kind",
         required=True,
-        choices=("plan", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest", "ticket-results"),
+        choices=(
+            "plan", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest",
+            "ticket-results", "remediation-plan", "fix-handoff", "pr-manifest",
+            "commit-results", "pr-results", "retest-handoff", "decision-results", "resolution-results",
+        ),
     )
     add_common_input(validate_parser)
     validate_parser.add_argument("--plan", type=Path)
@@ -4293,6 +6011,14 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("--tracker-scan", type=Path)
     validate_parser.add_argument("--handoffs-dir", type=Path)
     validate_parser.add_argument("--triage", type=Path)
+    validate_parser.add_argument("--remediation-plan", type=Path)
+    validate_parser.add_argument("--ticket-results", type=Path)
+    validate_parser.add_argument("--fix-handoffs-dir", type=Path)
+    validate_parser.add_argument("--commit-results", type=Path)
+    validate_parser.add_argument("--pr-manifest", type=Path)
+    validate_parser.add_argument("--pr-results", type=Path)
+    validate_parser.add_argument("--retest-handoffs-dir", type=Path)
+    validate_parser.add_argument("--decision-queue", type=Path)
     validate_parser.add_argument("--run-id")
 
     packets_parser = sub.add_parser("role-packets", help="generate deterministic role assignment packets")
@@ -4347,7 +6073,84 @@ def build_parser() -> argparse.ArgumentParser:
         help="record one Azure field read-back digest",
     )
     record_parser.add_argument("--field-verification-evidence")
+    record_parser.add_argument(
+        "--attachments-file",
+        type=Path,
+        help="JSON array recording each manifest screenshot/video as attached, unavailable, or failed",
+    )
     record_parser.add_argument("--verified", action="store_true")
+
+    remediation_parser = sub.add_parser(
+        "remediation-plan",
+        help="build the content-bound fix clusters and selectable decision queue inputs",
+    )
+    remediation_parser.add_argument("--plan", type=Path, required=True)
+    remediation_parser.add_argument("--ledger", type=Path, required=True)
+    remediation_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    remediation_parser.add_argument("--triage", type=Path)
+    remediation_parser.add_argument("--manifest", type=Path, required=True)
+    remediation_parser.add_argument("--tracker-scan", type=Path)
+    remediation_parser.add_argument("--results", type=Path)
+    remediation_parser.add_argument("--out", type=Path, required=True)
+
+    pr_manifest_parser = sub.add_parser("pr-manifest", help="build deterministic draft PR payloads")
+    pr_manifest_parser.add_argument("--plan", type=Path, required=True)
+    pr_manifest_parser.add_argument("--ledger", type=Path, required=True)
+    pr_manifest_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    pr_manifest_parser.add_argument("--triage", type=Path)
+    pr_manifest_parser.add_argument("--manifest", type=Path, required=True)
+    pr_manifest_parser.add_argument("--tracker-scan", type=Path)
+    pr_manifest_parser.add_argument("--ticket-results", type=Path, required=True)
+    pr_manifest_parser.add_argument("--remediation-plan", type=Path, required=True)
+    pr_manifest_parser.add_argument("--fix-handoffs-dir", type=Path, required=True)
+    pr_manifest_parser.add_argument("--commit-results", type=Path, required=True)
+    pr_manifest_parser.add_argument("--out", type=Path, required=True)
+
+    record_pr_parser = sub.add_parser("record-pr", help="atomically record one provider-verified PR outcome")
+    record_pr_parser.add_argument("--plan", type=Path, required=True)
+    record_pr_parser.add_argument("--ledger", type=Path, required=True)
+    record_pr_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    record_pr_parser.add_argument("--triage", type=Path)
+    record_pr_parser.add_argument("--manifest", type=Path, required=True)
+    record_pr_parser.add_argument("--tracker-scan", type=Path)
+    record_pr_parser.add_argument("--ticket-results", type=Path, required=True)
+    record_pr_parser.add_argument("--remediation-plan", type=Path, required=True)
+    record_pr_parser.add_argument("--fix-handoffs-dir", type=Path, required=True)
+    record_pr_parser.add_argument("--commit-results", type=Path, required=True)
+    record_pr_parser.add_argument("--pr-manifest", type=Path, required=True)
+    record_pr_parser.add_argument("--results", type=Path, required=True)
+    record_pr_parser.add_argument("--cluster-id", required=True)
+    record_pr_parser.add_argument("--status", required=True, choices=("created", "failed", "partial"))
+    record_pr_parser.add_argument("--provider", choices=sorted(SOURCE_PROVIDERS))
+    record_pr_parser.add_argument("--url")
+    record_pr_parser.add_argument("--external-id")
+    record_pr_parser.add_argument("--base-sha")
+    record_pr_parser.add_argument("--head-branch")
+    record_pr_parser.add_argument("--commit-sha")
+    record_pr_parser.add_argument("--title-digest")
+    record_pr_parser.add_argument("--body-digest")
+    record_pr_parser.add_argument("--commit-message-digest")
+    record_pr_parser.add_argument("--patch-digest")
+    record_pr_parser.add_argument("--commit-verification-evidence")
+    record_pr_parser.add_argument("--message")
+    record_pr_parser.add_argument("--draft", action="store_true")
+    record_pr_parser.add_argument("--verified", action="store_true")
+
+    decision_parser = sub.add_parser("decision-queue", help="emit batched selectable remediation decisions")
+    decision_parser.add_argument("--plan", type=Path, required=True)
+    decision_parser.add_argument("--ledger", type=Path, required=True)
+    decision_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    decision_parser.add_argument("--triage", type=Path)
+    decision_parser.add_argument("--manifest", type=Path, required=True)
+    decision_parser.add_argument("--tracker-scan", type=Path)
+    decision_parser.add_argument("--ticket-results", type=Path, required=True)
+    decision_parser.add_argument("--remediation-plan", type=Path, required=True)
+    decision_parser.add_argument("--fix-handoffs-dir", type=Path)
+    decision_parser.add_argument("--commit-results", type=Path)
+    decision_parser.add_argument("--pr-manifest", type=Path)
+    decision_parser.add_argument("--pr-results", type=Path)
+    decision_parser.add_argument("--retest-handoffs-dir", type=Path)
+    decision_parser.add_argument("--out", type=Path, required=True)
 
     finalize_parser = sub.add_parser("finalize", help="compute completion state and final verdict")
     finalize_parser.add_argument("--plan", type=Path, required=True)
@@ -4357,6 +6160,15 @@ def build_parser() -> argparse.ArgumentParser:
     finalize_parser.add_argument("--manifest", type=Path, required=True)
     finalize_parser.add_argument("--tracker-scan", type=Path)
     finalize_parser.add_argument("--results", type=Path)
+    finalize_parser.add_argument("--remediation-plan", type=Path)
+    finalize_parser.add_argument("--fix-handoffs-dir", type=Path)
+    finalize_parser.add_argument("--commit-results", type=Path)
+    finalize_parser.add_argument("--pr-manifest", type=Path)
+    finalize_parser.add_argument("--pr-results", type=Path)
+    finalize_parser.add_argument("--retest-handoffs-dir", type=Path)
+    finalize_parser.add_argument("--resolution-results", type=Path)
+    finalize_parser.add_argument("--decision-queue", type=Path)
+    finalize_parser.add_argument("--decision-results", type=Path)
     finalize_parser.add_argument("--out", type=Path, required=True)
     return parser
 
@@ -4371,6 +6183,47 @@ def load_ledger_authority(args: argparse.Namespace, plan: dict[str, Any]) -> tup
     handoffs = load_handoffs(args.handoffs_dir, plan)
     triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
     return handoffs, triage
+
+
+def load_remediation_authority(
+    args: argparse.Namespace,
+    plan: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    required_paths = {
+        "ledger": getattr(args, "ledger", None),
+        "handoffs-dir": getattr(args, "handoffs_dir", None),
+        "manifest": getattr(args, "manifest", None),
+        "ticket-results": getattr(args, "ticket_results", None),
+        "remediation-plan": getattr(args, "remediation_plan", None),
+    }
+    missing = [f"--{name}" for name, value in required_paths.items() if value is None]
+    if missing:
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            f"canonical remediation validation requires {', '.join(missing)}",
+        )
+    handoffs, triage = load_ledger_authority(args, plan)
+    ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
+    scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
+    manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    ticket_results = validate_ticket_results(
+        read_json(args.ticket_results),
+        plan["run_id"],
+        "ticket-results:$",
+        expected_manifest_digest=document_digest(manifest),
+        manifest=manifest,
+    )
+    remediation_plan = validate_remediation_plan(
+        read_json(args.remediation_plan),
+        plan,
+        ledger,
+        manifest,
+        ticket_results,
+        scan,
+        "remediation-plan:$",
+    )
+    return ledger, scan, manifest, ticket_results, remediation_plan
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -4414,24 +6267,92 @@ def main(argv: list[str] | None = None) -> int:
                 ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
                 scan = validate_tracker_scan(read_json(args.tracker_scan), plan) if args.tracker_scan else None
                 validate_manifest(value, plan, ledger, scan)
-            else:
+            elif args.kind in {"ticket-results", "remediation-plan"}:
                 if args.plan is None or args.ledger is None or args.manifest is None or args.handoffs_dir is None:
                     raise HarnessError(
                         EXIT_USAGE,
                         "USAGE_ERROR",
-                        "--plan, --ledger, --manifest, and --handoffs-dir are required for ticket-results",
+                        f"--plan, --ledger, --manifest, and --handoffs-dir are required for {args.kind}",
                     )
                 plan = validate_plan(read_json(args.plan), "plan:$")
                 handoffs, triage = load_ledger_authority(args, plan)
                 ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
                 scan = validate_tracker_scan(read_json(args.tracker_scan), plan) if args.tracker_scan else None
                 manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
-                validate_ticket_results(
-                    value,
-                    plan["run_id"],
-                    expected_manifest_digest=document_digest(manifest),
-                    manifest=manifest,
+                ticket_results = (
+                    validate_ticket_results(
+                        read_json(args.ticket_results),
+                        plan["run_id"],
+                        expected_manifest_digest=document_digest(manifest),
+                        manifest=manifest,
+                    )
+                    if args.kind == "remediation-plan" and args.ticket_results
+                    else None
                 )
+                if args.kind == "ticket-results":
+                    validate_ticket_results(
+                        value,
+                        plan["run_id"],
+                        expected_manifest_digest=document_digest(manifest),
+                        manifest=manifest,
+                    )
+                else:
+                    validate_remediation_plan(value, plan, ledger, manifest, ticket_results, scan)
+            elif args.kind in {"fix-handoff", "commit-results", "pr-manifest", "pr-results", "retest-handoff", "resolution-results"}:
+                if args.plan is None or args.remediation_plan is None:
+                    raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--plan and --remediation-plan are required for {args.kind}")
+                plan = validate_plan(read_json(args.plan), "plan:$")
+                _, _, _, _, remediation_plan = load_remediation_authority(args, plan)
+                if args.kind == "fix-handoff":
+                    validate_fix_handoff(value, plan, remediation_plan)
+                else:
+                    if args.fix_handoffs_dir is None:
+                        raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--fix-handoffs-dir is required for {args.kind}")
+                    fix_handoffs = load_fix_handoffs(args.fix_handoffs_dir, plan, remediation_plan)
+                    if args.kind == "commit-results":
+                        validate_commit_results(value, plan, remediation_plan, fix_handoffs)
+                    else:
+                        if args.commit_results is None:
+                            raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--commit-results is required for {args.kind}")
+                        commit_results = validate_commit_results(
+                            read_json(args.commit_results), plan, remediation_plan, fix_handoffs, "commit-results:$"
+                        )
+                        if args.kind == "pr-manifest":
+                            validate_pr_manifest(value, plan, remediation_plan, fix_handoffs, commit_results)
+                            print_json({"ok": True, "command": "validate", "kind": args.kind, "input": str(args.input)})
+                            return EXIT_OK
+                        if args.pr_manifest is None:
+                            raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--pr-manifest is required for {args.kind}")
+                        pr_manifest = validate_pr_manifest(
+                            read_json(args.pr_manifest), plan, remediation_plan, fix_handoffs, commit_results, "pr-manifest:$"
+                        )
+                        if args.kind == "pr-results":
+                            validate_pr_results(value, plan, pr_manifest)
+                        else:
+                            if args.pr_results is None:
+                                raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"--pr-results is required for {args.kind}")
+                            pr_results = validate_pr_results(
+                                read_json(args.pr_results), plan, pr_manifest, "pr-results:$"
+                            )
+                            if args.kind == "retest-handoff":
+                                validate_retest_handoff(value, plan, remediation_plan, pr_manifest, pr_results)
+                            else:
+                                if args.retest_handoffs_dir is None:
+                                    raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--retest-handoffs-dir is required for resolution-results")
+                                retests = load_retest_handoffs(
+                                    args.retest_handoffs_dir, plan, remediation_plan, pr_manifest, pr_results
+                                )
+                                validate_resolution_results(value, plan, remediation_plan, pr_results, retests)
+            elif args.kind == "decision-results":
+                if args.decision_queue is None:
+                    raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--decision-queue is required for decision-results")
+                raw_queue = expect_object(read_json(args.decision_queue), "decision-queue:$")
+                queue_run_id = expect_string(raw_queue.get("run_id"), "decision-queue:$.run_id")
+                queue = validate_generated_envelope(raw_queue, "decision-queue", queue_run_id, "decision-queue:$")
+                verify_artifact_seal(queue, "decision-queue:$")
+                validate_decision_results(value, queue)
+            else:  # pragma: no cover - argparse owns the choice boundary
+                raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"unsupported validation kind: {args.kind}")
             print_json({"ok": True, "command": "validate", "kind": args.kind, "input": str(args.input)})
             return EXIT_OK
 
@@ -4518,6 +6439,11 @@ def main(argv: list[str] | None = None) -> int:
                 record["verified_fields"] = parse_verified_field_arguments(args.verified_field)
             if args.field_verification_evidence is not None:
                 record["field_verification_evidence"] = args.field_verification_evidence
+            if args.attachments_file is not None:
+                record["attachments"] = expect_list(
+                    read_json(args.attachments_file),
+                    "attachments-file:$",
+                )
             candidate_results = {
                 "schema_version": SCHEMA_VERSION,
                 "kind": "ticket-results",
@@ -4547,6 +6473,129 @@ def main(argv: list[str] | None = None) -> int:
             )
             return EXIT_OK
 
+        if args.command == "remediation-plan":
+            plan = validate_plan(read_json(args.plan), "plan:$")
+            handoffs, triage = load_ledger_authority(args, plan)
+            ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
+            scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
+            manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+            results = (
+                validate_ticket_results(
+                    read_json(args.results),
+                    plan["run_id"],
+                    "ticket-results:$",
+                    expected_manifest_digest=document_digest(manifest),
+                    manifest=manifest,
+                )
+                if args.results
+                else None
+            )
+            remediation_plan = build_remediation_plan(plan, ledger, manifest, results, scan)
+            atomic_write_json(args.out, remediation_plan)
+            print_json(
+                {
+                    "ok": True,
+                    "command": "remediation-plan",
+                    "output": str(args.out),
+                    "clusters": len(remediation_plan["clusters"]),
+                    "decisions": len(remediation_plan["decisions"]),
+                }
+            )
+            return EXIT_OK
+
+        if args.command == "pr-manifest":
+            plan = validate_plan(read_json(args.plan), "plan:$")
+            _, _, _, _, remediation_plan = load_remediation_authority(args, plan)
+            fix_handoffs = load_fix_handoffs(args.fix_handoffs_dir, plan, remediation_plan)
+            commit_results = validate_commit_results(
+                read_json(args.commit_results), plan, remediation_plan, fix_handoffs, "commit-results:$"
+            )
+            manifest = build_pr_manifest(plan, remediation_plan, fix_handoffs, commit_results)
+            atomic_write_json(args.out, manifest)
+            print_json(
+                {"ok": True, "command": "pr-manifest", "output": str(args.out), "entries": len(manifest["entries"])}
+            )
+            return EXIT_OK
+
+        if args.command == "record-pr":
+            plan = validate_plan(read_json(args.plan), "plan:$")
+            _, _, _, _, remediation_plan = load_remediation_authority(args, plan)
+            fix_handoffs = load_fix_handoffs(args.fix_handoffs_dir, plan, remediation_plan)
+            commit_results = validate_commit_results(
+                read_json(args.commit_results), plan, remediation_plan, fix_handoffs, "commit-results:$"
+            )
+            pr_manifest = validate_pr_manifest(
+                read_json(args.pr_manifest), plan, remediation_plan, fix_handoffs, commit_results, "pr-manifest:$"
+            )
+            record = {
+                "cluster_id": args.cluster_id,
+                "status": args.status,
+                "verified": args.verified,
+            }
+            for field in (
+                "provider", "url", "external_id", "base_sha", "head_branch", "commit_sha",
+                "title_digest", "body_digest", "commit_message_digest", "patch_digest",
+                "commit_verification_evidence", "message",
+            ):
+                value = getattr(args, field)
+                if value is not None:
+                    record[field] = value
+            if args.status in {"created", "partial"} or args.draft:
+                record["draft"] = args.draft
+            current = read_json(args.results) if args.results.exists() else None
+            updated, operation = record_pr_result(pr_manifest, current, record, plan)
+            atomic_write_json(args.results, updated)
+            print_json(
+                {
+                    "ok": True,
+                    "command": "record-pr",
+                    "operation": operation,
+                    "output": str(args.results),
+                    "cluster_id": args.cluster_id,
+                }
+            )
+            return EXIT_OK
+
+        if args.command == "decision-queue":
+            plan = validate_plan(read_json(args.plan), "plan:$")
+            _, _, _, _, remediation_plan = load_remediation_authority(args, plan)
+            fix_handoffs = (
+                load_fix_handoffs(args.fix_handoffs_dir, plan, remediation_plan)
+                if args.fix_handoffs_dir
+                else []
+            )
+            retest_handoffs: list[dict[str, Any]] = []
+            if args.retest_handoffs_dir:
+                if not (args.commit_results and args.pr_manifest and args.pr_results and fix_handoffs):
+                    raise HarnessError(
+                        EXIT_USAGE,
+                        "USAGE_ERROR",
+                        "retest decisions require fix handoffs, commit results, PR manifest, and PR results",
+                    )
+                commit_results = validate_commit_results(
+                    read_json(args.commit_results), plan, remediation_plan, fix_handoffs, "commit-results:$"
+                )
+                pr_manifest = validate_pr_manifest(
+                    read_json(args.pr_manifest),
+                    plan,
+                    remediation_plan,
+                    fix_handoffs,
+                    commit_results,
+                    "pr-manifest:$",
+                )
+                pr_results = validate_pr_results(
+                    read_json(args.pr_results), plan, pr_manifest, "pr-results:$"
+                )
+                retest_handoffs = load_retest_handoffs(
+                    args.retest_handoffs_dir, plan, remediation_plan, pr_manifest, pr_results
+                )
+            queue = build_decision_queue(remediation_plan, fix_handoffs, retest_handoffs)
+            atomic_write_json(args.out, queue)
+            print_json(
+                {"ok": True, "command": "decision-queue", "output": str(args.out), "decisions": len(queue["decisions"])}
+            )
+            return EXIT_OK
+
         plan = validate_plan(read_json(args.plan), "plan:$")
         handoffs, triage = load_ledger_authority(args, plan)
         ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
@@ -4563,7 +6612,74 @@ def main(argv: list[str] | None = None) -> int:
             if args.results
             else None
         )
-        report, exit_code = finalize_run(plan, ledger, manifest, results, scan)
+        remediation_plan = (
+            validate_remediation_plan(
+                read_json(args.remediation_plan), plan, ledger, manifest, results, scan, "remediation-plan:$"
+            )
+            if args.remediation_plan
+            else None
+        )
+        pr_manifest = None
+        pr_results = None
+        fix_handoffs: list[tuple[str, dict[str, Any]]] = []
+        retest_handoffs: list[dict[str, Any]] = []
+        if args.fix_handoffs_dir:
+            if remediation_plan is None:
+                raise HarnessError(
+                    EXIT_USAGE,
+                    "USAGE_ERROR",
+                    "--fix-handoffs-dir requires --remediation-plan",
+                )
+            fix_handoffs = load_fix_handoffs(
+                args.fix_handoffs_dir, plan, remediation_plan
+            )
+        if args.pr_manifest:
+            if remediation_plan is None or args.fix_handoffs_dir is None:
+                raise HarnessError(
+                    EXIT_USAGE,
+                    "USAGE_ERROR",
+                    "--pr-manifest requires --remediation-plan and --fix-handoffs-dir",
+                )
+            if args.commit_results is None:
+                raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--pr-manifest requires --commit-results")
+            commit_results = validate_commit_results(
+                read_json(args.commit_results), plan, remediation_plan, fix_handoffs, "commit-results:$"
+            )
+            pr_manifest = validate_pr_manifest(
+                read_json(args.pr_manifest), plan, remediation_plan, fix_handoffs, commit_results, "pr-manifest:$"
+            )
+        if args.pr_results:
+            if pr_manifest is None:
+                raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--pr-results requires --pr-manifest")
+            pr_results = validate_pr_results(read_json(args.pr_results), plan, pr_manifest, "pr-results:$")
+        if args.retest_handoffs_dir:
+            if remediation_plan is None or pr_manifest is None or pr_results is None:
+                raise HarnessError(
+                    EXIT_USAGE,
+                    "USAGE_ERROR",
+                    "--retest-handoffs-dir requires remediation plan, PR manifest, and PR results",
+                )
+            retest_handoffs = load_retest_handoffs(
+                args.retest_handoffs_dir, plan, remediation_plan, pr_manifest, pr_results
+            )
+        resolution_results = read_json(args.resolution_results) if args.resolution_results else None
+        decision_queue = read_json(args.decision_queue) if args.decision_queue else None
+        decision_results = read_json(args.decision_results) if args.decision_results else None
+        report, exit_code = finalize_run(
+            plan,
+            ledger,
+            manifest,
+            results,
+            scan,
+            remediation_plan=remediation_plan,
+            pr_manifest=pr_manifest,
+            pr_results=pr_results,
+            fix_handoffs=fix_handoffs,
+            retest_handoffs=retest_handoffs,
+            resolution_results=resolution_results,
+            decision_queue=decision_queue,
+            decision_results=decision_results,
+        )
         atomic_write_json(args.out, report)
         print_json(
             {

@@ -65,7 +65,7 @@ Record occurrence as separate integer fields, `observed` and `attempts`; display
 
 ## Cleanup
 
-Track every mutable record, upload, cart, generated document, and draft in the v3 cleanup inventory. Each entry requires a stable `artifact_id`, `kind`, `ownership`, `disposition`, and `evidence_ids`. Capture the necessary evidence first, then remove current-run test data within the plan's permitted mutation boundary. A discarded or deleted item needs direct cleanup evidence.
+Track every mutable record, upload, cart, generated document, and draft in the v4 cleanup inventory. Each entry requires a stable `artifact_id`, `kind`, `ownership`, `disposition`, and `evidence_ids`. Capture the necessary evidence first, then remove current-run test data within the plan's permitted mutation boundary. A discarded or deleted item needs direct cleanup evidence.
 
 Unsaved application drafts created only to exercise the workflow should be discarded by default; do not save them merely to preserve evidence. Retain one only when the user explicitly requests it or the Lead records a necessary investigation/retest purpose and safe retention is permitted. A retained entry requires both a reason and `retention_basis` of `user-request` or `documented-investigation`. Never discard or delete pre-existing, shared, user-owned, or ambiguously owned content; record it as `not-touched` or `blocked` with the reason. If a discard confirmation clearly names only current-run data, confirm it; otherwise stop and report cleanup blocked.
 

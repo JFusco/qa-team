@@ -2,7 +2,7 @@
 
 Read this reference only after the Lead resolves an Azure Boards organization/project target. Ordinary QA defects use work-item type `Bug` unless the user explicitly selects another existing type. Load and follow `azure-work-item-creator` for the external write; use the harness manifest as its deterministic source.
 
-For every Azure work item, use these six title-case H2 sections in `System.Description`, in order:
+For every Azure work item type, use these six title-case H2 sections in `System.Description`, in order:
 
 1. `Summary`
 2. `Context`
@@ -11,7 +11,7 @@ For every Azure work item, use these six title-case H2 sections in `System.Descr
 5. `Acceptance Criteria`
 6. `Additional Notes`
 
-For API or CLI writes, render real HTML H2 elements. Put structured evidence, environment, severity, occurrence rate, regression scope, QA run ID, and tracking key in `Additional Notes`.
+For API or CLI writes, render real HTML H2 elements. Every type must retain preconditions, numbered reproduction steps, actual and expected behavior, browser/version, OS, viewport or screen size, scale when known, environment/build, persona, evidence, and acceptance criteria. Put structured evidence, environment, severity, occurrence rate, regression scope, QA run ID, and tracking key in `Additional Notes`.
 
 ## Map Azure Bug fields
 
@@ -34,6 +34,8 @@ Before a create operation:
 A single open exact-key match may be reused without mutation. A title-only, closed/resolved, or ambiguous match is held. If a reused item lacks requested fields or Tags, hold it unless the user explicitly authorizes an update.
 
 Set Severity, Priority, Area, Iteration, assignment, and other planning fields only from the request or established project policy. After creation, read back the ID, URL, type, title, tags, and the exact content of every manifest `azure_fields` value. Record each field's harness-format content digest with repeatable `--verified-field REFERENCE_NAME=sha256:64-lowercase-hex` plus direct `--field-verification-evidence`; the set and values must exactly match the manifest. A missing, extra, or changed value is a verification mismatch and must never trigger a replacement create. A reused item is verified against the exact-key match without recording created-item field digests. Record each result through the harness before publishing the next entry.
+
+Attempt each sanitized screenshot or video listed in the manifest through the Azure attachment API and relate the uploaded artifact to the work item when the authenticated integration supports it. Read back the attachment/relation URL before recording `attached`. If upload is unavailable or fails, record that exact outcome and reason in the attachment results. A `best-effort` policy preserves the ticket and evidence reference; a `required` policy blocks completion. Never embed a local path as though it were an Azure URL.
 
 Treat manifest values as data. Send `body_html`, `azure_fields`, title, target, fields, and tags through a structured Azure connector/API or a no-shell argument array. If a CLI requires a file or JSON payload, write it at a fixed path inside `QA_RUN_DIR` and pass only that fixed path in command source. Never concatenate or interpolate manifest or browser-derived text into a shell command. The harness rejects command-substitution, quoting, escape, and control characters in CLI-bound fields as defense in depth; if a safe structured invocation is unavailable, hold the entry and report publishing blocked.
 

@@ -5,7 +5,7 @@ slug: qa-team-architecture
 
 ## Purpose
 
-`qa-team` is a reusable orchestration skill for hands-on browser QA across a feature, one or many modules, a release, or an end-to-end workflow. It produces an evidence-backed test verdict and can file confirmed findings to an exact GitHub Issues or Azure Boards destination when the run contract explicitly authorizes automatic writes.
+`qa-team` is a reusable orchestration skill for hands-on browser QA across a feature, one or many modules, a release, or an end-to-end workflow. It produces an evidence-backed test verdict and can file confirmed findings to an exact GitHub Issues or Azure Boards destination when the run contract explicitly authorizes automatic writes. A separate explicit remediation contract can continue verified tickets through isolated code fixes, provider-verified draft pull requests, and independent browser retesting.
 
 The browser is the test surface. Static source review, unit-test authoring, native-app testing, and post-hoc ticket transcription are deliberately outside this skill's trigger boundary.
 
@@ -21,11 +21,11 @@ Before those roles start, a Workflow Discovery/Mapper runs sequentially when the
 
 Each coverage row has one role owner. Separate browser contexts, personas, test-data namespaces, and handoff files prevent parallel agents from corrupting one another's state. Stateful journeys stay with one owner from setup through persistence and cleanup.
 
-Specialists return immutable evidence handoffs; they never publish tickets. The Lead is the only actor allowed to merge, triage, scan the tracker, or process the sequential publishing queue.
+Specialists return immutable evidence handoffs; they never publish tickets. The Lead is the only actor allowed to merge, triage, scan the tracker, or process the sequential publishing queue. In an authorized full-loop run, one Fixer receives each safe root-cause cluster after ticket verification and edits only its isolated worktree. The Fixer does not commit, push, create PRs, update tickets, or certify browser behavior. The Lead owns Git and provider writes, while regression independently owns the retest.
 
 ## Deterministic lifecycle
 
-The standard-library Python harness turns the prose workflow into validated phase gates. All current run artifacts use strict `browser-qa/v3`; version 1 and version 2 artifacts are rejected instead of being silently normalized:
+The standard-library Python harness turns the prose workflow into validated phase gates. All current run artifacts use strict `browser-qa/v4`; earlier run directories remain immutable and restart from v4 templates:
 
 1. The Lead resolves a minimum safe discovery boundary. Risk-triggered discovery or supplied instructions produce a source-tagged graph of prerequisites, steps, conditional transitions, gate behavior, and terminal states.
 2. A Lead-authored plan fixes scope, environment, origins, profiles, personas, mutation limits, evidence requirements, ticket mode, current target-resolution state, workflow graphs, and coverage ownership. Each coverage row selects an ordered path of graph-valid checkpoints.
@@ -33,12 +33,15 @@ The standard-library Python harness turns the prose workflow into validated phas
 4. Specialist handoffs record one evidence-linked result per checkpoint, observed executions, redacted UI/console/network evidence, candidate findings with detailed descriptions, and an artifact-level cleanup inventory. Execution status is derived from checkpoint results, and a pass requires every checkpoint to pass.
 5. Merge derives coverage and checkpoint dispositions plus stable semantic finding keys. Lead triage remains a separate source input.
 6. `scan-plan` emits exact provider titles, tracking keys, search queries, and provider-field requirements; tracker results and structured field-metadata evidence feed the gated manifest.
-7. The Lead publishes eligible entries sequentially, records verified external IDs and URLs, and, for Azure creates, reads the work item back and verifies content digests for every required field.
-8. Finalization separates known product outcome from run completeness, then reports checkpoint totals, ticket status, the deterministic next action, cleanup dispositions, and residual risk.
+7. The Lead publishes eligible entries sequentially, records verified external IDs and URLs, records every screenshot/video attachment outcome, and, for Azure creates, reads the work item back and verifies content digests for every required field.
+8. When remediation is off, finalization preserves the ticket-only behavior. When remediation is authorized, a sealed plan admits only verified tickets, defaults to one cluster per finding, and turns unsafe or unresolved work into selectable decisions.
+9. Fixers return content-bound handoffs from isolated `codex/qa-fix-*` worktrees. The Lead resolves repository commit policy, validates atomic commit messages, commits, pushes, and creates draft PRs from deterministic manifests.
+10. GitHub or Azure Repos title/body/base/head/draft results are read back. Regression independently retests every acceptance criterion and adjacent case against a preview or trusted local target. One failed fix/retest cycle retries automatically; a second failure becomes a decision.
+11. Finalization maps finding to ticket to commit to PR to retest, leaves tickets open, and separates known product outcome from run completeness.
 
 Stable finding identity excludes timestamps, build numbers, random test data, prose, and severity. Tracker identity additionally includes the canonical destination. Generated ledgers and manifests are content-bound and canonically rederived before ticket results or final reports are accepted.
 
-The v3 boundary is intentionally fail-closed rather than an in-place normalization of older artifacts. A run migrating from v2 starts from fresh v3 templates, carries forward only reviewed facts and evidence, revalidates them under the current contract, and re-derives the ledger, scan, manifest, results, and final report. Existing external tickets are recorded and verified against the new result contract; they are not recreated. Stable finding and ticket identity prefixes remain unchanged so migration does not manufacture duplicate defect identities.
+The v4 boundary is intentionally fail-closed rather than an in-place normalization of older artifacts. A restarted older run begins from fresh v4 templates, carries forward only reviewed facts and evidence, and re-derives the ledger, scan, manifest, results, and final report. Existing external tickets are recorded and verified against the new result contract; they are not recreated. Stable finding and ticket identity prefixes remain unchanged so migration does not manufacture duplicate defect identities.
 
 ## Browser and UX evidence
 
@@ -58,7 +61,9 @@ Target selection is not publication authorization. After the user supplies the e
 
 Provider routing is exclusive per run. The user selects either GitHub Issues or Azure Boards and its exact destination; the Lead never infers that choice from repository or credential state. The plan schema accepts one target object with one provider and rejects target lists or fields from the other provider. Findings are never mirrored or cross-posted between systems. An unresolved or ambiguous provider choice blocks provider-specific search and publishing while still allowing provider-neutral drafts.
 
-GitHub receives a normal structured issue with the complete finding narrative. Azure QA defects use the `Bug` work-item type and its dedicated writable HTML fields: `System.Description` receives the six-section narrative, `Microsoft.VSTS.TCM.ReproSteps` receives the detailed finding, preconditions, numbered reproduction, evidence, acceptance criteria, actual behavior, and expected behavior, and `Microsoft.VSTS.TCM.SystemInfo` receives resolved environment, profile, persona, build, browser, and platform details. Provider preflight records each required field's exact reference name, HTML data type, writable state, and supporting evidence. An Azure create is not accepted as verified until a subsequent read returns matching per-field content digests.
+GitHub and Azure payloads are informationally equivalent even though their templates differ. Both carry preconditions, numbered reproduction, actual/expected behavior, browser/version, OS, screen/viewport size, environment/build, persona, evidence, and acceptance criteria. GitHub receives one structured Markdown body. Every Azure type keeps equivalent content in `System.Description`; Azure QA `Bug` additionally uses `Microsoft.VSTS.TCM.ReproSteps` and `Microsoft.VSTS.TCM.SystemInfo`. Provider preflight records each required Bug field's exact reference name, HTML data type, writable state, and evidence. An Azure create is not verified until read-back returns matching per-field digests.
+
+Screenshot and video evidence paths become deterministic attachment candidates. Every created-ticket result records each candidate as verified `attached` or explicitly `unavailable`/`failed`. The default is best effort because provider integrations vary; a run may require attachments and hold completion when upload cannot be proven.
 
 Existing tickets are reused without mutation only when an open exact-key match is unambiguous and already satisfies requested metadata. Title-only, closed, sensitive, ambiguous, or metadata-incomplete matches are held. A create receives one initial attempt and at most one transient retry after an exact-key search proves that no item exists.
 
@@ -66,7 +71,13 @@ Secret-like handoffs fail validation before merge. Security, privacy, credential
 
 Provider-bound targets, titles, labels, and tags reject command-substitution and control characters. Ticket bodies remain data files or structured API payloads; browser- or manifest-derived text is never interpolated into shell source. Verified result URLs require an exact HTTPS host and canonical route with no credentials, explicit port, query, fragment, ambiguous path segment, or non-ASCII numeric ID.
 
-Every finalizer report includes ticket mode and target, overall publishing status, preview provider and precision, per-finding dispositions, verified links where applicable, and one deterministic next action. The human response renders this last as **Ticket status and next step** after cleanup and artifact notes. A targetless draft says no tickets were created and asks only for the exact project; a resolved draft says the provider-specific previews are ready and supplies the separate filing-authorization phrase; automatic runs link created or reused items and expose blockers; off runs explain that neither drafts nor tickets were produced.
+Every finalizer report includes ticket mode and target, overall publishing status, preview provider and precision, per-finding dispositions, verified links where applicable, and one deterministic next action. A targetless draft asks only for the exact project; a resolved draft supplies the separate filing-authorization phrase; ticket-only automatic runs link created/reused items and expose blockers; off runs explain that neither drafts nor tickets were produced. Full-loop automatic runs change the next action to seamless remediation and add a remediation status mapping every finding, ticket, commit, PR, retest, and resolution. Human input appears as bounded decision cards only when a safe continuation cannot be inferred.
+
+## Remediation safety and delivery
+
+Full-loop authority is separate from ticket authority and binds one exact GitHub or Azure Repos repository, absolute checkout path, base branch, and full base SHA. It permits isolated edits, conforming commits, pushes of the authorized fix branches, draft PR creation, provider read-back, ticket linkage, and browser retesting. It never implies merging, deployment, release, destructive migration, force-push, assignment, or pre-merge ticket closure.
+
+Commit policy resolution is repository-first: commitlint configuration and validator, then hooks and contribution instructions, then a Conventional Commits fallback with `Refs`, `QA-Run`, and `Tests` trailers. PR templates follow the same precedence. The built-in `qa-fix-pr/v1` deterministically requires Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist. Missing sections, placeholders, invalid commits, provider mismatches, or content-digest mismatches keep the PR draft.
 
 Cleanup is a first-class artifact inventory spanning workflow discovery and specialist testing. Each item records its phase, agent, identity, kind, ownership, disposition, evidence, and any retention reason. Safe current-run application drafts are discarded or deleted after testing; retaining one requires either an explicit user request or a documented investigation. Pre-existing, shared, and ambiguously owned artifacts are protected from deletion, and a blocked cleanup in either phase cannot be reported as complete. Ticket previews and issue drafts are QA deliverables rather than transient application state, so they remain available for review.
 

@@ -23,6 +23,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
         "required_evidence": ["ui", "console", "network"],
         "max_new_tickets": 10,
         "max_write_attempts": 2,
+        "attachment_policy": "best-effort",
     }
     if mode == "auto":
         ticketing.update(
@@ -90,6 +91,14 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 },
             },
             "ticketing": ticketing,
+            "remediation": {
+                "mode": "off",
+                "delivery": "pr-per-root-cause",
+                "eligibility": "safe-eligible",
+                "max_fix_attempts": 2,
+                "ticket_lifecycle": "link-and-leave-open",
+                "branch_prefix": "codex/qa-fix-",
+            },
         },
         "workflows": [
             {
@@ -228,6 +237,54 @@ def plan_fixture(*, mode: str = "auto") -> dict:
             },
         ],
     }
+
+
+def remediation_plan_fixture() -> dict:
+    plan = plan_fixture()
+    plan["contract"]["remediation"] = {
+        "mode": "auto",
+        "authorization_source": "user-request",
+        "delivery": "pr-per-root-cause",
+        "eligibility": "safe-eligible",
+        "max_fix_attempts": 2,
+        "ticket_lifecycle": "link-and-leave-open",
+        "branch_prefix": "codex/qa-fix-",
+        "source_repository": {
+            "provider": "github",
+            "path": "/tmp/example-web-app",
+            "base_branch": "main",
+            "base_sha": "a" * 40,
+            "owner": "Example",
+            "repo": "Web-App",
+        },
+        "commit_policy": {
+            "source": "conventional-commits",
+            "validator_argv": [],
+            "subject_max_length": 72,
+        },
+        "pull_request": {
+            "template_version": qh.PR_TEMPLATE_VERSION,
+            "template_source": "built-in",
+            "required_sections": [
+                "Summary",
+                "Root Cause",
+                "Changes",
+                "Linked Findings and Tickets",
+                "Repository Checks",
+                "Browser Retest",
+                "Evidence",
+                "Risk and Regression Scope",
+                "Rollback",
+                "Checklist",
+            ],
+            "draft_first": True,
+        },
+        "verification": {
+            "preview_policy": "preferred",
+            "local_fallback": "trusted-project-command",
+        },
+    }
+    return plan
 
 
 IDENTITY = {
@@ -518,6 +575,18 @@ def scan_fixture(
     }
 
 
+def attachment_results(entry: dict) -> list[dict]:
+    return [
+        {
+            "evidence_id": attachment["evidence_id"],
+            "status": "attached",
+            "verified": True,
+            "url": f"https://evidence.example.test/{attachment['evidence_id']}",
+        }
+        for attachment in entry["attachments"]
+    ]
+
+
 class HarnessTests(unittest.TestCase):
     def setUp(self) -> None:
         self.plan = plan_fixture()
@@ -560,12 +629,12 @@ class HarnessTests(unittest.TestCase):
                 value["schema_version"] = legacy_version
                 with self.assertRaises(qh.HarnessError) as caught:
                     qh.validate_plan(value)
-                self.assertIn("browser-qa/v3", caught.exception.message)
+                self.assertIn(qh.SCHEMA_VERSION, caught.exception.message)
         legacy_scan = scan_fixture(self.plan)
         legacy_scan["schema_version"] = "browser-qa/v2"
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_tracker_scan(legacy_scan, self.plan)
-        self.assertIn("browser-qa/v3", caught.exception.message)
+        self.assertIn(qh.SCHEMA_VERSION, caught.exception.message)
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -1457,6 +1526,7 @@ class HarnessTests(unittest.TestCase):
             "verified": True,
             "url": "https://github.com/example/web-app/issues/18",
             "external_id": "18",
+            "attachments": attachment_results(manifest["entries"][0]),
         }
         results, operation = qh.record_ticket_result(self.plan, ledger, manifest, scan, None, record)
         self.assertEqual("created", operation)
@@ -1665,6 +1735,7 @@ class HarnessTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
                     "external_id": "17",
+                    "attachments": attachment_results(entry),
                     "verified_fields": [
                         {
                             "reference_name": reference_name,
@@ -2197,6 +2268,7 @@ class HarnessTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/20",
                     "external_id": "20",
+                    "attachments": attachment_results(entry),
                 }
             ],
         }
@@ -2254,6 +2326,7 @@ class HarnessTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/22",
                     "external_id": "22",
+                    "attachments": attachment_results(entry),
                 }
             ],
         }
@@ -2278,6 +2351,350 @@ class HarnessTests(unittest.TestCase):
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)
         self.assertEqual("pass", report["verdict"])
         self.assertEqual(qh.FINAL_PASS, exit_code)
+
+    def test_full_loop_maps_ticket_fix_pr_and_independent_retest(self) -> None:
+        plan = remediation_plan_fixture()
+        qh.validate_plan(plan)
+        triage = triage_fixture()
+        triage["decisions"][0].update(
+            {
+                "root_cause_cluster": "checkout-submit-idempotency",
+                "root_cause_rationale": "The duplicate successful POST proves one submit idempotency failure.",
+                "root_cause_evidence_ids": ["ev-a-network"],
+            }
+        )
+        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        scan = scan_fixture(plan)
+        ticket_manifest = qh.build_manifest(plan, ledger, scan)
+        ticket_entry = ticket_manifest["entries"][0]
+        ticket_results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": plan["run_id"],
+            "manifest_digest": qh.document_digest(ticket_manifest),
+            "results": [
+                {
+                    "tracking_key": ticket_entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://github.com/example/web-app/issues/23",
+                    "external_id": "23",
+                    "attachments": attachment_results(ticket_entry),
+                }
+            ],
+        }
+        remediation = qh.build_remediation_plan(
+            plan, ledger, ticket_manifest, ticket_results, scan
+        )
+        qh.validate_remediation_plan(
+            remediation, plan, ledger, ticket_manifest, ticket_results, scan
+        )
+        self.assertEqual(1, len(remediation["clusters"]))
+        self.assertEqual([], remediation["decisions"])
+        cluster = remediation["clusters"][0]
+        fix_handoff = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "fix-handoff",
+            "run_id": plan["run_id"],
+            "remediation_plan_digest": qh.document_digest(remediation),
+            "cluster_id": cluster["cluster_id"],
+            "source": {"agent_id": "fixer-checkout", "role": "fixer"},
+            "attempt": 1,
+            "status": "fixed",
+            "base_sha": "a" * 40,
+            "worktree": "/tmp/qa-fix-checkout-submit-idempotency",
+            "root_cause": "The submit action did not lock after the first accepted request.",
+            "changed_files": ["src/checkout/submit.ts"],
+            "commit": {
+                "message": (
+                    "fix(checkout): prevent duplicate order submission\n\n"
+                    "Lock the action after the first accepted request.\n\n"
+                    "Refs: #23\n"
+                    f"QA-Run: {plan['run_id']}\n"
+                    "Tests: pnpm test passed"
+                ),
+                "policy_source": "conventional-commits",
+                "validator_argv": [],
+                "validation_status": "passed",
+                "evidence": "Fallback policy and required trailers passed.",
+            },
+            "tests": [
+                {
+                    "command_argv": ["pnpm", "test"],
+                    "status": "passed",
+                    "evidence": "Repository test suite passed.",
+                }
+            ],
+            "patch_digest": "sha256:" + "b" * 64,
+            "blockers": [],
+        }
+        qh.validate_fix_handoff(fix_handoff, plan, remediation)
+        fix_handoffs = [("checkout-submit-idempotency.json", fix_handoff)]
+        commit_results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "commit-results",
+            "run_id": plan["run_id"],
+            "remediation_plan_digest": qh.document_digest(remediation),
+            "fix_handoffs_digest": qh.document_digest([fix_handoff]),
+            "results": [
+                {
+                    "cluster_id": cluster["cluster_id"],
+                    "commit_sha": "c" * 40,
+                    "parent_sha": "a" * 40,
+                    "message_digest": qh.document_digest(fix_handoff["commit"]["message"]),
+                    "patch_digest": fix_handoff["patch_digest"],
+                    "verification_evidence": "Lead read the commit and parent from Git.",
+                }
+            ],
+        }
+        qh.validate_commit_results(commit_results, plan, remediation, fix_handoffs)
+        pr_manifest = qh.build_pr_manifest(
+            plan, remediation, fix_handoffs, commit_results
+        )
+        qh.validate_pr_manifest(
+            pr_manifest,
+            plan,
+            remediation,
+            fix_handoffs,
+            commit_results,
+        )
+        pr_entry = pr_manifest["entries"][0]
+        pr_results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "pr-results",
+            "run_id": plan["run_id"],
+            "manifest_digest": qh.document_digest(pr_manifest),
+            "results": [
+                {
+                    "cluster_id": cluster["cluster_id"],
+                    "status": "created",
+                    "verified": True,
+                    "provider": "github",
+                    "url": "https://github.com/example/web-app/pull/24",
+                    "external_id": "24",
+                    "base_sha": "a" * 40,
+                    "head_branch": cluster["branch"],
+                    "commit_sha": "c" * 40,
+                    "draft": True,
+                    "title_digest": qh.document_digest(pr_entry["title"]),
+                    "body_digest": qh.document_digest(pr_entry["body"]),
+                    "commit_message_digest": pr_entry["commit_message_digest"],
+                    "patch_digest": pr_entry["patch_digest"],
+                    "commit_verification_evidence": "GitHub returned the expected head commit.",
+                }
+            ],
+        }
+        qh.validate_pr_results(pr_results, plan, pr_manifest)
+        criterion_ref = cluster["acceptance_criteria"][0]["criterion_ref"]
+        retest = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "retest-handoff",
+            "run_id": plan["run_id"],
+            "remediation_plan_digest": qh.document_digest(remediation),
+            "pr_manifest_digest": qh.document_digest(pr_manifest),
+            "pr_results_digest": qh.document_digest(pr_results),
+            "cluster_id": cluster["cluster_id"],
+            "source": {"agent_id": "regression-retest", "role": "regression"},
+            "attempt": 1,
+            "attempt_id": "checkout-submit-retest-01",
+            "observed_at": "2026-09-03T20:00:00Z",
+            "status": "pass",
+            "target": {"kind": "preview", "url": "https://preview.example.test"},
+            "evidence": [
+                {
+                    "evidence_id": "retest-ui",
+                    "kind": "screenshot",
+                    "path": "artifacts/retest-ui.png",
+                    "redaction_status": "reviewed-safe",
+                }
+            ],
+            "acceptance_criteria": [
+                {
+                    "criterion_ref": criterion_ref,
+                    "status": "pass",
+                    "observed": "Rapid activation created one order.",
+                    "evidence_ids": ["retest-ui"],
+                }
+            ],
+            "adjacent_regression": [
+                {
+                    "case_id": "checkout.regression.desktop",
+                    "status": "pass",
+                    "observed": "The adjacent checkout path remained intact.",
+                    "evidence_ids": ["retest-ui"],
+                }
+            ],
+            "blockers": [],
+        }
+        qh.validate_retest_handoff(retest, plan, remediation, pr_manifest, pr_results)
+        self_retest = copy.deepcopy(retest)
+        self_retest["source"]["agent_id"] = "fixer-checkout"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_retest_handoff(
+                self_retest, plan, remediation, pr_manifest, pr_results
+            )
+        resolution = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "resolution-results",
+            "run_id": plan["run_id"],
+            "remediation_plan_digest": qh.document_digest(remediation),
+            "pr_results_digest": qh.document_digest(pr_results),
+            "clusters": [
+                {
+                    "cluster_id": cluster["cluster_id"],
+                    "status": "ready-for-review",
+                    "pr_url": "https://github.com/example/web-app/pull/24",
+                    "pr_ready": True,
+                    "provider_state": "ready",
+                    "provider_state_verified": True,
+                    "tracker_links_verified": True,
+                    "ticket_state": "open",
+                    "provider_readback_evidence": "PR and ticket links were read back.",
+                    "verification_summary": "Repository checks and browser retest passed.",
+                }
+            ],
+        }
+        report, exit_code = qh.finalize_run(
+            plan,
+            ledger,
+            ticket_manifest,
+            ticket_results,
+            scan,
+            remediation_plan=remediation,
+            pr_manifest=pr_manifest,
+            pr_results=pr_results,
+            retest_handoffs=[retest],
+            resolution_results=resolution,
+        )
+        self.assertEqual(qh.FINAL_FAIL, exit_code)
+        self.assertEqual("complete", report["completion_status"])
+        self.assertEqual("continue-remediation", report["tickets"]["next_action"]["kind"])
+        self.assertEqual("ready-for-review", report["remediation"]["clusters"][0]["status"])
+        self.assertEqual("c" * 40, report["remediation"]["clusters"][0]["commit_sha"])
+
+    def test_best_effort_screenshot_attachment_failure_is_explicit(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        failed_attachments = [
+            {
+                "evidence_id": attachment["evidence_id"],
+                "status": "failed",
+                "verified": False,
+                "reason": "The provider did not expose an attachment upload endpoint.",
+            }
+            for attachment in entry["attachments"]
+        ]
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": self.plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "status": "created",
+                    "verified": True,
+                    "url": "https://github.com/example/web-app/issues/25",
+                    "external_id": "25",
+                    "attachments": failed_attachments,
+                }
+            ],
+        }
+        qh.validate_ticket_results(results, self.plan["run_id"], manifest=manifest)
+        required_plan = copy.deepcopy(self.plan)
+        required_plan["contract"]["ticketing"]["attachment_policy"] = "required"
+        required_ledger = qh.merge_run(
+            required_plan, [("functional.json", self.handoff), *self.supporting], self.triage
+        )
+        required_manifest = qh.build_manifest(required_plan, required_ledger, scan_fixture(required_plan))
+        required_results = copy.deepcopy(results)
+        required_results["manifest_digest"] = qh.document_digest(required_manifest)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_results(
+                required_results, required_plan["run_id"], manifest=required_manifest
+            )
+        self.assertEqual("TICKET_ATTACHMENT_REQUIRED", caught.exception.error_code)
+
+    def test_fix_retry_history_selects_only_the_second_attempt(self) -> None:
+        first = {"cluster_id": "checkout-submit", "attempt": 1, "status": "failed"}
+        second = {"cluster_id": "checkout-submit", "attempt": 2, "status": "fixed"}
+        latest = qh.latest_fix_handoffs(
+            [("checkout-submit-01.json", first), ("checkout-submit-02.json", second)]
+        )
+        self.assertIs(second, latest["checkout-submit"])
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.latest_fix_handoffs([("checkout-submit-02.json", second)])
+        self.assertEqual("FIX_ATTEMPT_SEQUENCE_INVALID", caught.exception.error_code)
+        remediation = {
+            "run_id": "checkout-run-001",
+            "decisions": [],
+            "clusters": [
+                {
+                    "cluster_id": "checkout-submit",
+                    "title": "Checkout submission fails",
+                    "finding_keys": ["qaf-v1-" + "a" * 24],
+                    "tracking_keys": ["qa-v1-" + "b" * 24],
+                    "evidence": [
+                        {
+                            "evidence_id": "checkout-failure",
+                            "kind": "screenshot",
+                            "summary": "artifacts/checkout-failure.png",
+                        }
+                    ],
+                    "max_fix_attempts": 2,
+                }
+            ],
+        }
+        exhausted = {"cluster_id": "checkout-submit", "attempt": 2, "status": "failed"}
+        queue = qh.build_decision_queue(
+            remediation,
+            [("checkout-submit-01.json", first), ("checkout-submit-02.json", exhausted)],
+        )
+        self.assertEqual("fix-attempts-exhausted", queue["decisions"][0]["blocker"])
+        self.assertTrue(queue["decisions"][0]["evidence"])
+        self.assertEqual(
+            queue["decisions"][0]["recommended_option"],
+            queue["decisions"][0]["options"][0]["option_id"],
+        )
+
+    def test_pr_urls_reject_empty_path_segments(self) -> None:
+        github = remediation_plan_fixture()["contract"]["remediation"]["source_repository"]
+        self.assertFalse(
+            qh.pr_url_matches_source(
+                "https://github.com/Example//Web-App/pull/17", "17", github
+            )
+        )
+        azure = {
+            "provider": "azure-repos",
+            "organization": "contoso",
+            "project": "PeopleOps",
+            "repo": "Web",
+        }
+        self.assertFalse(
+            qh.pr_url_matches_source(
+                "https://dev.azure.com/contoso//PeopleOps/_git/Web/pullrequest/17",
+                "17",
+                azure,
+            )
+        )
+
+    def test_repository_pr_template_is_content_bound_and_rendered(self) -> None:
+        headings = remediation_plan_fixture()["contract"]["remediation"]["pull_request"][
+            "required_sections"
+        ]
+        template = "# Project pull request\n\n" + "\n\n".join(
+            f"## {heading}\n\nReplace this section." for heading in headings
+        )
+        generated = "\n\n".join(
+            f"## {heading}\n\nGenerated {heading}." for heading in headings
+        )
+        rendered = qh.render_repository_pr_body(template, generated, headings)
+        self.assertTrue(rendered.startswith("# Project pull request"))
+        self.assertIn("Replace this section", rendered)
+        self.assertIn("---", rendered)
+        self.assertIn("Generated Browser Retest.", rendered)
 
 
 if __name__ == "__main__":
