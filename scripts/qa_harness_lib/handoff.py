@@ -7,7 +7,7 @@ from typing import Any, Callable, Iterable
 from .core import CAPTURE_FILENAME_RE, CHECKPOINT_STATUS_VALUES, CONFIDENCE_VALUES, EXIT_TICKET_CONFLICT, EXIT_VALIDATION, HarnessError, MODEL_REASONING_EFFORTS, REPRODUCTION_VALUES, RESULTS_BY_OPERATION, RFC3339_RE, RISK_VALUES, SENSITIVITY_RANK, SPECIALIST_ROLE_VALUES, STATUS_VALUES, TICKET_RESULT_VALUES, TRIAGE_VALUES, canonical_json, canonical_text, derive_checkpoint_disposition, document_digest, expect_bool, expect_digest, expect_enum, expect_id_list, expect_int, expect_keys, expect_list, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, expect_url, fail, finding_key, has_secret, required_provider_fields, validate_cleanup, validate_evidence, validate_top
 from .targets import ticket_url_matches_target
 from .capture import validate_capture_index, validate_evidence_capture_reference, validate_finding_identity
-from .cms import validate_cms_cleanup, validate_cms_execution_publication
+from .cms import resolve_cms_profile, validate_cms_cleanup, validate_cms_execution_trace
 
 __all__ = [
     "validate_handoff",
@@ -82,7 +82,7 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
     attempt_ids: set[str] = set()
     evidence_ids: set[str] = set()
     attempts_by_id: dict[str, dict[str, Any]] = {}
-    cms_publications: list[dict[str, Any]] = []
+    cms_traces: list[dict[str, Any]] = []
     for index, raw in enumerate(executions):
         item_path = f"{path}.executions[{index}]"
         execution = expect_object(raw, item_path)
@@ -103,7 +103,8 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                 "notes",
                 "blocked_reason",
                 "capture_index_digests",
-                "cms_publication",
+                "cms_blocker_kind",
+                "cms_trace",
             },
         )
         attempt_id = expect_stable_id(execution["attempt_id"], f"{item_path}.attempt_id")
@@ -283,19 +284,19 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
             fail("blocked execution requires blocked_reason", item_path)
         if "blocked_reason" in execution and execution["blocked_reason"] is not None:
             expect_string(execution["blocked_reason"], f"{item_path}.blocked_reason")
-        cms_publication = validate_cms_execution_publication(
+        cms_trace = validate_cms_execution_trace(
             execution,
             planned_case,
             plan,
             execution_evidence,
             item_path,
         )
-        if cms_publication is not None:
-            cms_publications.append(cms_publication)
+        if cms_trace is not None:
+            cms_traces.append(cms_trace)
         attempts_by_id[attempt_id] = execution
 
     cleanup = validate_cleanup(handoff["cleanup"], f"{path}.cleanup", used_evidence_ids=evidence_ids)
-    validate_cms_cleanup(cms_publications, cleanup, path)
+    validate_cms_cleanup(cms_traces, cleanup, path)
 
     findings = expect_list(handoff["findings"], f"{path}.findings")
     candidate_ids: set[str] = set()
@@ -371,6 +372,22 @@ def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[
                     f"{item_path}.identity.expected_invariant_id",
                     details={"case_id": case_id},
                 )
+        cms_finding = all(coverage_by_id[case_id]["owner"] == "cms-authoring" for case_id in finding_case_ids)
+        if cms_finding:
+            expected_adapter = resolve_cms_profile(
+                plan["contract"]["cms_authoring"]["platform"]
+            )["adapter_id"]
+            if identity.get("cms_adapter_id") != expected_adapter:
+                fail(
+                    "CMS finding identity requires the resolved cms_adapter_id",
+                    f"{item_path}.identity.cms_adapter_id",
+                    details={"expected": expected_adapter},
+                )
+        elif "cms_adapter_id" in identity:
+            fail(
+                "non-CMS finding identity must omit cms_adapter_id",
+                f"{item_path}.identity.cms_adapter_id",
+            )
         expect_shell_safe_argument(finding["title"], f"{item_path}.title")
         expect_string_list(finding["preconditions"], f"{item_path}.preconditions")
         steps = expect_list(finding["steps"], f"{item_path}.steps", nonempty=True)
@@ -672,13 +689,31 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
     for index, raw in enumerate(expect_list(scan["searches"], f"{path}.searches")):
         item_path = f"{path}.searches[{index}]"
         item = expect_object(raw, item_path)
-        expect_keys(item, item_path, required={"tracking_key", "performed", "exact_title", "metadata_validation", "matches"})
+        expect_keys(
+            item,
+            item_path,
+            required={
+                "tracking_key",
+                "legacy_tracking_key",
+                "performed",
+                "exact_title",
+                "metadata_validation",
+                "matches",
+            },
+        )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")
         if not re.fullmatch(r"qa-v1-[0-9a-f]{24}", key):
             fail("invalid tracking_key", f"{item_path}.tracking_key")
         if key in seen:
             fail("duplicate tracker search", f"{item_path}.tracking_key")
         seen.add(key)
+        legacy_key = item["legacy_tracking_key"]
+        if legacy_key is not None:
+            legacy_key = expect_string(legacy_key, f"{item_path}.legacy_tracking_key")
+            if not re.fullmatch(r"qa-v1-[0-9a-f]{24}", legacy_key):
+                fail("invalid legacy_tracking_key", f"{item_path}.legacy_tracking_key")
+            if legacy_key == key:
+                fail("legacy_tracking_key must differ from the current key", f"{item_path}.legacy_tracking_key")
         expect_bool(item["performed"], f"{item_path}.performed")
         expect_string(item["exact_title"], f"{item_path}.exact_title")
         expect_enum(item["metadata_validation"], f"{item_path}.metadata_validation", {"passed", "not-required", "failed"})
@@ -694,6 +729,7 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
                     "state",
                     "title",
                     "key_match",
+                    "legacy_key_match",
                     "title_match",
                     "observed_tracking_key",
                     "key_evidence",
@@ -710,6 +746,19 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
             expect_enum(match["state"], f"{match_path}.state", {"open", "closed", "resolved", "unknown"})
             match_title = expect_string(match["title"], f"{match_path}.title")
             key_match = expect_bool(match["key_match"], f"{match_path}.key_match")
+            legacy_key_match = expect_bool(
+                match["legacy_key_match"], f"{match_path}.legacy_key_match"
+            )
+            if legacy_key_match and legacy_key is None:
+                fail(
+                    "legacy_key_match requires a planned legacy tracking key",
+                    f"{match_path}.legacy_key_match",
+                )
+            if key_match and legacy_key_match:
+                fail(
+                    "one tracker match cannot claim both current and legacy keys",
+                    match_path,
+                )
             title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
             screenshot_validation = expect_enum(
                 match["screenshot_evidence_validation"],
@@ -769,17 +818,18 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
                 fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
             observed_key = match["observed_tracking_key"]
             key_evidence = match["key_evidence"]
-            if key_match:
-                if expect_string(observed_key, f"{match_path}.observed_tracking_key") != key:
-                    fail("observed tracking key must equal the searched key", f"{match_path}.observed_tracking_key")
+            if key_match or legacy_key_match:
+                expected_observed_key = key if key_match else legacy_key
+                if expect_string(observed_key, f"{match_path}.observed_tracking_key") != expected_observed_key:
+                    fail("observed tracking key must equal the matched current or legacy key", f"{match_path}.observed_tracking_key")
                 expect_string(key_evidence, f"{match_path}.key_evidence")
             else:
                 if observed_key is not None:
                     observed_key = expect_string(observed_key, f"{match_path}.observed_tracking_key")
                     if not re.fullmatch(r"qa-v1-[0-9a-f]{24}", observed_key):
                         fail("invalid observed tracking key", f"{match_path}.observed_tracking_key")
-                    if observed_key == key:
-                        fail("key_match must be true when the observed key equals the searched key", f"{match_path}.key_match")
+                    if observed_key in {key, legacy_key}:
+                        fail("the matching current or legacy key flag must be true", f"{match_path}.key_match")
                 if key_evidence is not None:
                     expect_string(key_evidence, f"{match_path}.key_evidence")
             if "requested_metadata_satisfied" in match:

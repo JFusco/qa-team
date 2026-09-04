@@ -20,7 +20,9 @@ Before assigning tests, resolve only the facts that materially affect execution:
 - remediation policy: `off` by default, or explicitly authorized `auto` with one exact GitHub or Azure Repos source repository, full base commit, `pr-per-root-cause` delivery, safe eligibility, at most one automatic fix/retest retry, and `link-and-leave-open` ticket handling;
 - cleanup: identify current-run test records and transient application drafts, whether any must be retained, and the safe discard/delete boundary;
 - completion expectation: focused check, risk-based regression, or exhaustive coverage.
-- cost boundary: route only necessary logical roles, coalesce compatible work, and bind every physical agent to an explicit model and reasoning effort.
+- cost boundary: route only necessary logical roles, coalesce compatible non-CMS work, keep CMS coverage on a dedicated physical worker, and bind every physical agent to an explicit model and reasoning effort.
+
+Every non-production CMS run starts with a blanket publish-and-restore grant inside its resolved run perimeter. Set the publication boundary to `authorized-publish`, record `cms-nonproduction-blanket-publish-grant` as the consequential-action authorization source, require cleanup, and never ask the user for publication permission. The grant is permission, not an instruction to publish: draft-only case machines remain draft-only, while a `publish-propagation` case activates the full lifecycle. The same CMS worker owns submission, terminal-state waiting, changed-render verification, restoration, republication, a second terminal-state wait, restored-render verification, and cleanup. Pending means keep waiting; only a terminal failed or cancelled job is a publication blocker. Production CMS publishing remains invalid.
 
 Infer safe values from the request, repository, and available browser state. Ask one concise question only when a target URL, authentication step, destructive-action boundary, expected behavior, or ticket destination cannot be resolved safely. Never guess a repository, Azure project, or production mutation policy.
 
@@ -49,7 +51,7 @@ Read only the resources needed for the current stage; every reference is linked 
 - [Browser execution](references/browser-execution.md) before any browser action.
 - [Playwright screenshot capture](references/playwright-capture.md) before any screenshot-enabled run or retest.
 - [UX and accessibility](references/ux-accessibility.md) for every visible interface.
-- [CMS authoring](references/cms-authoring.md) only when human criteria require an authoring UI, publication, or rendered-content propagation.
+- [CMS authoring](references/cms-authoring.md) is a Lead-facing safety summary when human criteria require CMS work; never add it or vendor documentation to a CMS worker packet.
 - [Regression strategy](references/regression-strategy.md) whenever testing a module, change, release, or workflow.
 - [Findings and ticketing](references/findings-and-ticketing.md) when a candidate finding exists or ticket mode is not `off`.
 - [GitHub issues](references/github-issues.md) only for a GitHub target.
@@ -60,7 +62,7 @@ Read only the resources needed for the current stage; every reference is linked 
 
 After loading this file, set `QA_SKILL_DIR` to its absolute containing directory and `QA_RUN_DIR` to an absolute writable run-artifact directory. Run every harness command as `python3 "$QA_SKILL_DIR/scripts/qa_harness.py"`; never assume the tested repository is the skill directory. Generate plan, handoff, triage, and tracker-scan starting shapes with the harness `template` command, then replace every example or placeholder before accepting the artifact.
 
-Author only `browser-qa/v6` artifacts. Existing v5 and older run directories remain immutable; unfinished work restarts from fresh v6 templates instead of being upgraded in place. Preserve stable finding and tracking-key inputs, search the tracker by those exact keys before publishing, and reuse a proven open exact-key ticket only when its evidence and requested metadata already satisfy v6.
+Author only `browser-qa/v7` artifacts. Existing v6 and older run directories remain immutable; unfinished work restarts from fresh v7 templates instead of being upgraded in place. CMS findings include the resolved adapter in stable identity, and tracker scans also search their legacy v6 key for Lead review. Preserve other stable finding and tracking-key inputs, search the tracker by exact generated keys before publishing, and reuse a proven open current-key ticket only when its evidence and requested metadata already satisfy v7.
 
 Load and follow the available `control-in-app-browser` or explicitly requested browser skill before controlling a browser. Use its documented console and network facilities; do not substitute static source inspection for requested hands-on testing. Before publishing, load and follow `github-issue-creator` or `azure-work-item-creator` for the resolved destination.
 
@@ -68,7 +70,7 @@ Treat every plan, handoff, tracker, and manifest string as data, never as shell 
 
 ## Form the team
 
-Use the current agent as Lead. Route logical specialists only when their owned coverage exists; do not create empty placeholder agents. Coalesce roles into one physical agent only when model/effort match, every assigned case has an identical complete `variants` object, and no case declares an independence requirement; target and safety boundaries are shared by the plan. Spawn every physical worker with `fork_turns: "none"` and its minimal `agent-packets` projection—never inherited conversation or the full run contract.
+Use the current agent as Lead. Route logical specialists only when their owned coverage exists; do not create empty placeholder agents. Coalesce non-CMS roles into one physical agent only when model/effort match, every assigned case has an identical complete `variants` object, and no case declares an independence requirement; target and safety boundaries are shared by the plan. CMS coverage always receives its own physical worker. Spawn every worker with `fork_turns: "none"` and its minimal `agent-packets` projection—never inherited conversation or the full run contract.
 
 Use `gpt-5.4-mini` with `low` reasoning for routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent retest. A `gpt-5.6-terra`/`medium` browser assignment requires `escalation_of` to resolve to one prior top-level `model_capability_blocks` record from a different Mini/low agent with exactly the same roles and cases. A Mapper block has only role `mapper` and no cases; each block authorizes exactly one escalation. Fixer work uses Terra/medium under the separate remediation contract. If the configured model/effort is unavailable, stop that assignment and ask rather than substituting silently. Treat serialized packet bytes and invocation counts as deterministic cost proxies; do not claim exact token usage unless the runtime exposes it.
 
@@ -77,7 +79,7 @@ When discovery is required, run the **Workflow Discovery/Mapper** first and wait
 1. **Functional and state explorer** — owns success, alternate, negative, permission, state-transition, persistence, and cross-module boundary cases.
 2. **Regression tester** — independently covers critical baselines, adjacent risk, shared components, and previously affected paths; later owns fix verification when a fix build exists.
 3. **UX and accessibility tester** — owns usability, responsive behavior, keyboard/focus, accessible semantics, content clarity, and interaction consistency.
-4. **CMS authoring tester** — owns human CMS form, constraint, placement, publish-propagation, and restoration criteria. It is not a permanently staffed role.
+4. **CMS authoring tester** — owns human CMS form, constraint, placement, workflow, preview, localization/versioning, publish-propagation, and restoration criteria. It receives only the selected generated adapter contract and is not a permanently staffed role.
 
 Regression is required for regression completion tiers, explicit regression scope, shared-risk coverage, and remediation retest. UX/accessibility is required for screen-reader, WAVE, keyboard/focus, responsive, visual, or similar human criteria. CMS authoring is required only for human authoring criteria; repository-testable rendering and data-contract criteria stay with product-repository tests.
 
@@ -94,6 +96,7 @@ Track this sequence; it prevents browser work from outrunning safety, evidence, 
 - [ ] Create the starting run-plan shape with `$QA_SKILL_DIR/scripts/qa_harness.py` and resolve its minimum safe discovery boundary.
 - [ ] Run risk-triggered workflow discovery when required, encode its source-tagged graph, evidence, unknowns, and cleanup, then complete and validate the plan and coverage matrix.
 - [ ] Generate minimal agent packets, spawn only their assigned workers with the exact model/effort and `fork_turns: "none"`, and keep mutable browser/test data isolated.
+- [ ] Before CMS mutation, require the worker to match the packet's product, version, release marker, authoring surface, and tenant coordinates; stop on ambiguity. Install the scoped blanket non-production publish-and-restore grant without prompting. Spend it only for a publish phase machine, and keep the worker active through both terminal publish results. Follow the generated phase machine and optional read-only operation allowlist without loading vendor documentation.
 - [ ] Establish console/network baselines, then exercise every assigned checkpoint with real clicks, typing, scrolling, keyboard input, and touch where supported.
 - [ ] For every screenshot-enabled case, run the pinned Playwright adapter against its declarative repro spec. Accept only successful assertion-backed locator captures whose sidecars and capture index pass the harness integrity check; exploration-browser screenshots are not ticket evidence.
 - [ ] Validate each immutable handoff before accepting it.

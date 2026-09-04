@@ -31,7 +31,7 @@ Before a create operation:
 - validate any configured field mapping against the project's process;
 - hold closed, resolved, or ambiguous matches for Lead review.
 
-A single open exact-key match may be reused without mutation only when the scan proves its requested fields, Tags, and qualifying screenshot evidence already satisfy the v6 contract. A title-only, closed/resolved, ambiguous, metadata-incomplete, or screenshot-evidence-incomplete match is held. Automatic filing does not authorize metadata edits or evidence backfills.
+A single open exact-key match may be reused without mutation only when the scan proves its requested fields, Tags, and qualifying screenshot evidence already satisfy the v7 contract. A title-only, closed/resolved, ambiguous, metadata-incomplete, or screenshot-evidence-incomplete match is held. Automatic filing does not authorize metadata edits or evidence backfills.
 
 Set Severity, Priority, Area, Iteration, assignment, and other planning fields only from the request or established project policy. After creation, read back the ID, URL, type, title, tags, and the exact content of every manifest `azure_fields` value. Record each field's harness-format content digest with repeatable `--verified-field REFERENCE_NAME=sha256:64-lowercase-hex` plus direct `--field-verification-evidence`; the set and values must exactly match the manifest. A missing, extra, or changed value is a verification mismatch and must never trigger a replacement create. A reused item is verified against the exact-key match without recording created-item field digests. Record each result through the harness before publishing the next entry.
 

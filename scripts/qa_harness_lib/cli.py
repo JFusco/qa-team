@@ -8,7 +8,8 @@ import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
-from .core import EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, FINAL_FAIL, FINAL_PASS, FINAL_PASS_WITH_ISSUES, HarnessError, JsonArgumentParser, PR_STATUS_VALUES, SCHEMA_VERSION, SOURCE_PROVIDERS, TICKET_RESULT_VALUES, atomic_write_json, document_digest, expect_list, expect_object, expect_stable_id, expect_string, fail, finding_key, read_json, tracking_key, verify_artifact_seal
+from .core import EXIT_GATE, EXIT_INTERNAL, EXIT_OK, EXIT_USAGE, FINAL_FAIL, FINAL_PASS, FINAL_PASS_WITH_ISSUES, HarnessError, JsonArgumentParser, PR_STATUS_VALUES, SCHEMA_VERSION, SOURCE_PROVIDERS, TICKET_RESULT_VALUES, atomic_write_json, document_digest, expect_list, expect_object, expect_stable_id, expect_string, fail, finding_key, read_json, tracking_key, verify_artifact_seal
+from .cms import CMS_CATALOG_PATH, build_cms_certificate, cms_release_certification_report, load_cms_catalog, register_cms_certificate
 from .targets import validate_ticket_target
 from .capture import validate_capture_index, validate_capture_index_files, validate_finding_identity, validate_manifest_capture_files
 from .plan import validate_plan
@@ -121,6 +122,17 @@ def build_parser() -> argparse.ArgumentParser:
     packets_parser = sub.add_parser("agent-packets", help="generate minimal deterministic physical-agent packets")
     packets_parser.add_argument("--plan", type=Path, required=True)
     packets_parser.add_argument("--out", type=Path, required=True)
+
+    catalog_parser = sub.add_parser("cms-catalog-check", help="validate CMS profiles, provenance, and optional release certification")
+    catalog_parser.add_argument("--catalog", type=Path, default=CMS_CATALOG_PATH)
+    catalog_parser.add_argument("--require-certifications", action="store_true")
+
+    certification_parser = sub.add_parser("certify-cms", help="seal a passing non-production CMS publish/restore handoff")
+    certification_parser.add_argument("--plan", type=Path, required=True)
+    certification_parser.add_argument("--handoff", type=Path, required=True)
+    certification_parser.add_argument("--catalog", type=Path, default=CMS_CATALOG_PATH)
+    certification_parser.add_argument("--out", type=Path, required=True)
+    certification_parser.add_argument("--register", action="store_true")
 
     key_parser = sub.add_parser("key", help="compute stable finding and tracking keys")
     key_parser.add_argument("--identity-file", type=Path, required=True)
@@ -537,6 +549,39 @@ def main(argv: list[str] | None = None) -> int:
             packets = build_agent_packets(plan)
             atomic_write_json(args.out, packets)
             print_json({"ok": True, "command": "agent-packets", "output": str(args.out), "packets": len(packets["packets"])})
+            return EXIT_OK
+
+        if args.command == "cms-catalog-check":
+            catalog = load_cms_catalog(args.catalog)
+            report = cms_release_certification_report(catalog)
+            if args.require_certifications and not report["certifications_complete"]:
+                raise HarnessError(
+                    EXIT_GATE,
+                    "CMS_CERTIFICATION_INCOMPLETE",
+                    "live CMS certification is missing for one or more adapters",
+                    details=report,
+                )
+            print_json({"ok": True, "command": "cms-catalog-check", **report})
+            return EXIT_OK
+
+        if args.command == "certify-cms":
+            catalog = load_cms_catalog(args.catalog)
+            plan = validate_plan(read_json(args.plan), "plan:$")
+            handoff = validate_handoff(read_json(args.handoff), plan, "handoff:$")
+            certificate = build_cms_certificate(plan, handoff, catalog)
+            atomic_write_json(args.out, certificate)
+            if args.register:
+                atomic_write_json(args.catalog, register_cms_certificate(catalog, certificate))
+            print_json(
+                {
+                    "ok": True,
+                    "command": "certify-cms",
+                    "adapter_id": certificate["adapter_id"],
+                    "certificate_digest": certificate["content_digest"],
+                    "output": str(args.out),
+                    "registered": args.register,
+                }
+            )
             return EXIT_OK
 
         if args.command == "key":
