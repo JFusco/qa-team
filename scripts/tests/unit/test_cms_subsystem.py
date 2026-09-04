@@ -127,6 +127,7 @@ class CmsCatalogAndPlanTests(unittest.TestCase):
         catalog = qh.load_cms_catalog()
         self.assertEqual(6, len(catalog["profiles"]))
         self.assertEqual([], catalog["certifications"])
+        self.assertFalse(catalog["certification_policy"]["require_all_profiles_for_release"])
         for case in PROFILE_CASES:
             with self.subTest(adapter=case["adapter_id"]):
                 plan = profile_plan(case)
@@ -457,6 +458,15 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
         report = qh.cms_release_certification_report(registered)
         self.assertIn("optimizely-paas-cms12", report["certified_adapters"])
         self.assertFalse(report["certifications_complete"])
+        self.assertFalse(report["enforcement_enabled"])
+        enforced = copy.deepcopy(registered)
+        enforced["certification_policy"] = {
+            **enforced["certification_policy"],
+            "require_all_profiles_for_release": True,
+        }
+        enforced_report = qh.cms_release_certification_report(enforced)
+        self.assertTrue(enforced_report["enforcement_enabled"])
+        self.assertFalse(enforced_report["certifications_complete"])
         stale = copy.deepcopy(certificate)
         stale["profile_digest"] = "cmsprofile-v1-" + "0" * 24
         stale = qh.seal_artifact({key: value for key, value in stale.items() if key != "content_digest"})
@@ -499,6 +509,42 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
                 [certificate["content_digest"]],
                 [item["content_digest"] for item in registered["certifications"]],
             )
+
+    def test_cms_catalog_check_defers_release_enforcement_until_policy_enabled(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog_path = root / "cms-catalog.json"
+            catalog = qh.load_cms_catalog()
+            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+            with patch("qa_harness_lib.cli.print_json") as print_json:
+                exit_code = qh.main(
+                    [
+                        "cms-catalog-check",
+                        "--catalog",
+                        str(catalog_path),
+                        "--require-certifications",
+                    ]
+                )
+            self.assertEqual(qh.EXIT_OK, exit_code)
+            response = print_json.call_args.args[0]
+            self.assertFalse(response["enforcement_enabled"])
+            self.assertFalse(response["certifications_complete"])
+
+            enforced = copy.deepcopy(catalog)
+            enforced["certification_policy"] = {
+                **enforced["certification_policy"],
+                "require_all_profiles_for_release": True,
+            }
+            catalog_path.write_text(json.dumps(enforced), encoding="utf-8")
+            exit_code = qh.main(
+                [
+                    "cms-catalog-check",
+                    "--catalog",
+                    str(catalog_path),
+                    "--require-certifications",
+                ]
+            )
+            self.assertEqual(qh.EXIT_GATE, exit_code)
 
     def test_cms_finding_keys_include_adapter_and_scan_legacy_v6_identity(self) -> None:
         self.plan["contract"]["ticketing"] = copy.deepcopy(

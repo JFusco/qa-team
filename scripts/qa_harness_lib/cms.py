@@ -1094,8 +1094,10 @@ def cms_release_certification_report(catalog: dict[str, Any] | None = None) -> d
     certified = {item["adapter_id"] for item in catalog["certifications"]}
     required = {item["adapter_id"] for item in catalog["profiles"]}
     missing = sorted(required - certified)
+    enforcement_enabled = bool(catalog["certification_policy"]["require_all_profiles_for_release"])
     return {
         "certifications_complete": not missing,
+        "enforcement_enabled": enforcement_enabled,
         "catalog_version": catalog["catalog_version"],
         "required_adapters": sorted(required),
         "certified_adapters": sorted(certified),
