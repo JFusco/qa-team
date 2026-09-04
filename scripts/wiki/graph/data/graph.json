@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 20,
-    "edges": 51,
+    "nodes": 22,
+    "edges": 57,
     "byType": {
       "index": 3,
-      "journal": 6,
-      "plan": 10,
+      "journal": 7,
+      "plan": 11,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.809017,
-      "y": 0.587785,
+      "x": 0.841254,
+      "y": 0.540641,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.587785,
-      "y": 0.809017,
+      "x": 0.654861,
+      "y": 0.75575,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.309017,
-      "y": 0.951057,
+      "x": 0.415415,
+      "y": 0.909632,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.142315,
+      "y": 0.989821,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": -0.309017,
-      "y": 0.951057,
+      "x": -0.142315,
+      "y": 0.989821,
       "size": 8
     },
     {
@@ -113,8 +113,27 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": -0.587785,
-      "y": 0.809017,
+      "x": -0.415415,
+      "y": 0.909632,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
+      "label": "Seamless QA-to-fix workflow",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 7,
+          "url": "https://github.com/jfusco/qa-team/issues/7"
+        }
+      ],
+      "bytes": 3878,
+      "degree": 4,
+      "x": -0.654861,
+      "y": 0.75575,
       "size": 8
     },
     {
@@ -125,8 +144,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.951057,
-      "y": 0.309017,
+      "x": 0.959493,
+      "y": 0.281733,
       "size": 12
     },
     {
@@ -137,8 +156,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.809017,
-      "y": 0.587785,
+      "x": -0.841254,
+      "y": 0.540641,
       "size": 8
     },
     {
@@ -162,8 +181,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.951057,
-      "y": 0.309017,
+      "x": -0.959493,
+      "y": 0.281733,
       "size": 8
     },
     {
@@ -193,8 +212,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.951057,
-      "y": -0.309017,
+      "x": -0.959493,
+      "y": -0.281733,
       "size": 8
     },
     {
@@ -205,8 +224,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.809017,
-      "y": -0.587785,
+      "x": -0.841254,
+      "y": -0.540641,
       "size": 8
     },
     {
@@ -217,8 +236,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.587785,
-      "y": -0.809017,
+      "x": -0.654861,
+      "y": -0.75575,
       "size": 8
     },
     {
@@ -236,8 +255,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.309017,
-      "y": -0.951057,
+      "x": -0.415415,
+      "y": -0.909632,
       "size": 8
     },
     {
@@ -255,8 +274,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": 0,
-      "y": -1,
+      "x": -0.142315,
+      "y": -0.989821,
       "size": 8
     },
     {
@@ -267,8 +286,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": 0.309017,
-      "y": -0.951057,
+      "x": 0.142315,
+      "y": -0.989821,
       "size": 8
     },
     {
@@ -279,8 +298,20 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": 0.587785,
-      "y": -0.809017,
+      "x": 0.415415,
+      "y": -0.909632,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
+      "label": "Seamless QA-to-Fix Workflow",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 4043,
+      "degree": 4,
+      "x": 0.654861,
+      "y": -0.75575,
       "size": 8
     },
     {
@@ -314,10 +345,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 4287,
-      "degree": 12,
-      "x": 0.809017,
-      "y": -0.587785,
+      "bytes": 4605,
+      "degree": 13,
+      "x": 0.841254,
+      "y": -0.540641,
       "size": 12
     },
     {
@@ -326,10 +357,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 14763,
-      "degree": 22,
-      "x": 0.951057,
-      "y": -0.309017,
+      "bytes": 17399,
+      "degree": 25,
+      "x": 0.959493,
+      "y": -0.281733,
       "size": 8
     }
   ],
@@ -338,6 +369,13 @@
       "id": "007a5551cd830443",
       "source": "wiki/journal/2026-09-03-single-provider-ticket-routing.md",
       "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "00c03a0acce64477",
+      "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
+      "target": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
       "type": "link",
       "relation": "link"
     },
@@ -461,6 +499,13 @@
       "relation": "topic"
     },
     {
+      "id": "6cfeaabee6fe48a9",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "6ee6bc5c031fab17",
       "source": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -510,6 +555,13 @@
       "relation": "link"
     },
     {
+      "id": "853ec4274db0c503",
+      "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
+      "target": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "8785655b2470793c",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
@@ -519,6 +571,13 @@
     {
       "id": "8a1e93eae229ee9d",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "8a3624f567289252",
+      "source": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -601,8 +660,22 @@
       "relation": "link"
     },
     {
+      "id": "c2b9f80aaf418ead",
+      "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "c9236f445add6343",
       "source": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "c98563a6cc968e8f",
+      "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"

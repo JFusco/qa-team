@@ -69,7 +69,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v3 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead resolves the safe discovery boundary, runs one Workflow Discovery/Mapper before the three test specialists, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final browser-qa/v4 coverage uses graph-valid ordered checkpoints, and every specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -108,6 +108,47 @@
         "Records artifact_id, kind, ownership, disposition, and evidence_ids for each mutable application artifact",
         "Never deletes pre-existing, shared, or ambiguously owned content",
         "Records cleanup evidence or reports the exact blocker"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Use $qa-team for a full-loop run on https://shop-staging.example.com. Auto-file confirmed bugs in GitHub example/storefront, then fix safe eligible findings in the exact local example/storefront repository from main, create draft PRs, and independently browser-retest them. Do not merge or deploy.",
+      "expected_output": "The Lead records separate ticketing and remediation authority, requires verified tickets, creates isolated root-cause worktrees, enforces repository commit policy or the Conventional Commits fallback, creates provider-verified draft PRs from deterministic manifests, and assigns independent browser retests before readiness. The report maps finding to ticket to commit to PR to retest without merging or deploying.",
+      "files": [],
+      "expectations": [
+        "Never edits product code when remediation authority is absent",
+        "Requires a verified created or reused ticket before a fixer starts",
+        "Uses one cluster per finding unless evidence proves a shared root cause",
+        "Uses isolated codex/qa-fix branches and keeps Git/provider writes Lead-owned",
+        "Validates commits and all qa-fix-pr/v1 sections through provider read-back",
+        "Uses an independent regression-role browser retest before PR readiness",
+        "Leaves tickets open and never merges or deploys"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Run browser QA and create Azure Boards Bugs in contoso/PeopleOps. Each Bug must include exact repro steps, browser/version, macOS, 1440x900 viewport, build, and screenshots when supported. Show that a GitHub target would carry the same information even though its template differs.",
+      "expected_output": "The Lead generates informationally equivalent GitHub and Azure ticket content. Azure Bugs populate and read back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo; GitHub carries the same repro/system details in Markdown. Every screenshot candidate records a verified attached URL or an explicit unavailable/failed reason according to policy.",
+      "files": [],
+      "expectations": [
+        "Includes preconditions, numbered steps, actual and expected results for both providers",
+        "Includes browser/version, OS, viewport or screen size, environment and build for both providers",
+        "Uses native Azure Bug Repro Steps and System Info fields in addition to Description",
+        "Reads every Azure field back by exact content digest",
+        "Attempts sanitized screenshots and records every attachment outcome"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Continue an authorized full-loop QA run, but the expected behavior is ambiguous for one finding, another safe cluster has a working fix, and neither a preview deployment nor a trusted local startup command is available for the third cluster.",
+      "expected_output": "The Lead continues the unaffected safe cluster, keeps all affected PRs draft, and surfaces batched selectable decision cards for ambiguous behavior and unavailable verification. Each card shows evidence, a recommended option first, and one or two alternatives; no vague prose handoff or authority expansion occurs.",
+      "files": [],
+      "expectations": [
+        "Continues unaffected clusters without routine user handoffs",
+        "Uses no more than three related selectable questions per batch",
+        "Places the recommended action first and limits alternatives",
+        "Persists decision responses against the content-bound queue",
+        "Keeps unverified work draft and does not merge or deploy"
       ]
     }
   ]

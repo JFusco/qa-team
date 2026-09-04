@@ -2,7 +2,7 @@
 
 `qa-team` is a reusable Codex skill for evidence-backed browser QA. It coordinates a Lead QA and specialist agents across functional behavior, regression risk, UX, accessibility, console output, and network activity.
 
-It is designed for hands-on testing of web applications. It does not replace unit testing, source-only review, native-app testing, or product-code fixes.
+It is designed for hands-on testing of web applications. Ticket-only runs do not modify product code. An explicit full-loop contract can continue verified findings through isolated fixes, draft pull requests, and independent browser retesting.
 
 ## What it does
 
@@ -14,6 +14,7 @@ It is designed for hands-on testing of web applications. It does not replace uni
 - Correlates visible behavior with redacted console and network evidence.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
+- Optionally carries verified tickets through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
 
 ## Team roles
 
@@ -24,6 +25,7 @@ It is designed for hands-on testing of web applications. It does not replace uni
 | Functional and state explorer | Tests primary, alternate, negative, permission, transition, persistence, and cross-module behavior. |
 | Regression tester | Independently checks critical baselines, adjacent risk, shared components, and fix verification. |
 | UX and accessibility tester | Reviews usability, responsive behavior, keyboard and focus flow, semantics, content, and interaction consistency. |
+| Fixer (full-loop only) | Implements one authorized root-cause cluster in an isolated worktree and returns evidence to the Lead. |
 
 The mapper finishes before the three test specialists begin, so it does not consume a concurrent specialist slot. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
 
@@ -35,7 +37,7 @@ The mapper finishes before the three test specialists begin, so it does not cons
 | `auto` | Files sequentially only after explicit authorization, an exact destination, redaction review, duplicate search, evidence gates, and a per-run creation cap. |
 | `off` | Produces no ticket-formatted output and performs no tracker search or write. |
 
-Each run uses at most one ticket provider. The user chooses GitHub Issues or Azure Boards and supplies its exact destination; the Lead never infers a provider or mirrors a finding into both systems. If both are available but neither is selected, the Lead asks which one to use before provider-specific search, formatting, or filing. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes.
+Each run uses at most one ticket provider. The user chooses GitHub Issues or Azure Boards and supplies its exact destination; the Lead never infers a provider or mirrors a finding into both systems. If both are available but neither is selected, the Lead asks which one to use before provider-specific search, formatting, or filing. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes. Full-loop remediation is a separate explicit authorization for one exact GitHub or Azure Repos source repository and base commit.
 
 If the request omits ticket routing, the Lead asks near the start whether to use `draft`, `auto`, or `off` and, when tickets are wanted, which GitHub `owner/repo` or Azure organization/project should receive them. QA findings use Azure work-item type `Bug` unless another existing type is explicitly requested. QA can continue safely with provider-neutral drafts while that answer is pending; no tracker search or write occurs until the route and authority are explicit.
 
@@ -43,7 +45,23 @@ After browser review, specialists surface evidence-backed candidate findings to 
 
 Every completed QA response ends with **Ticket status and next step**. It states whether tracker writes occurred, gives each validated finding a disposition and link or reason, and provides the exact continuation. Before asking to file drafts, it shows the complete proposed ticket content: detailed description and impact, environment/build and browser-system information, preconditions, numbered reproduction steps, actual behavior, expected results, evidence, and acceptance criteria. When the target is already known, status is `drafts-ready`, the preview is marked `exact_for_filing: true`, and the finalizer supplies an explicit reply phrase to authorize filing. When the target is unresolved, status is `target-required`, the provider-neutral preview is preliminary with `exact_for_filing: false`, and the final report asks only for one GitHub `owner/repo` or Azure organization/project. After that choice, QA regenerates and shows the exact provider-specific preview, then separately asks for filing authorization. Choosing a target never authorizes a write by itself. If any proposed ticket still lacks required content, evidence, safe routing, or Lead resolution, status is `drafts-incomplete`; the finding is held with its reason codes and no filing authorization is requested. An automatic run instead links created or reused tickets and calls out anything still blocked; an `off` run explains how to opt in later.
 
-GitHub findings use a normal structured Markdown issue body. Azure Boards `Bug` items are mapped to the Bug form: the full description remains in `System.Description`, while reproduction/actual/expected details populate **Repro Steps** and environment/build/browser details populate **System Info**. Before a write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads the fields back and records exact content digests and verification evidence before calling the result complete.
+GitHub findings use a normal structured Markdown issue body. Every provider payload carries equivalent preconditions, numbered reproduction steps, actual/expected behavior, browser/version, OS, viewport or screen size, environment/build, persona, evidence, and acceptance criteria. Azure Boards keeps that content in `System.Description`; `Bug` items additionally populate native **Repro Steps** and **System Info** fields. Before a Bug write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads every mapped field back and records exact content digests and verification evidence before calling the result complete.
+
+Screenshot and video evidence is attached when the provider path supports it. Each candidate receives an explicit `attached`, `unavailable`, or `failed` result so a silent upload failure cannot masquerade as complete evidence. Runs may make attachments required; the default is best effort because provider APIs and permissions differ.
+
+## Full-loop remediation
+
+Set remediation to `auto` only when the request explicitly authorizes source changes, branches, pushes, and draft pull requests. Authorized runs require automatic ticketing to an exact target and follow this progression:
+
+```text
+find issues -> surface findings -> create or reuse verified tickets
+            -> isolate root-cause fixes -> draft PRs -> independent browser retest
+            -> ready for review, or a selectable decision when unsafe/unresolved
+```
+
+One finding becomes one fix cluster unless direct evidence supports a shared root cause. Fixers work in `codex/qa-fix-<cluster-id>` worktrees from the bound base commit; the Lead alone validates commits, commits, pushes, creates PRs, and updates tickets. Repository commitlint, hooks, and contribution rules take precedence. Without them, commits use Conventional Commits with `Refs`, `QA-Run`, and `Tests` trailers.
+
+PRs begin as drafts. A digest-bound repository template wins when unambiguous; otherwise `qa-fix-pr/v1` renders Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist sections. Lead-owned commit results bind the actual SHA and parent to the validated message and patch. Provider read-back must match that commit plus the sealed title/body/base/head/draft manifest. A PR becomes ready only after repository checks and an independent regression agent—different from the Fixer—passes browser retesting and a second provider read-back proves ready state. Automatic merge, deployment, release, destructive migration, force-push, assignment, and pre-merge ticket closure remain outside the authority.
 
 ## Install
 
@@ -118,18 +136,20 @@ Every mutable application artifact created during discovery or specialist testin
 
 ## Deterministic harness
 
-The harness validates run records and phase transitions. It does not control the browser or publish tickets itself.
+The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
-safe discovery boundary -> source-tagged workflow map -> browser-qa/v3 plan
+safe discovery boundary -> source-tagged workflow map -> browser-qa/v4 plan
      -> role packets -> checkpointed specialist handoffs -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
-     -> verified ticket results (auto only) -> final report
+     -> verified ticket results (auto only)
+     -> remediation plan -> isolated fix handoffs -> deterministic draft PR manifest
+     -> provider read-back -> independent retest -> resolution results -> final report
 ```
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v3`; v1 and v2 artifacts are rejected rather than migrated silently. For an in-flight v2 run, preserve the old directory, start a new run directory, and regenerate artifacts from the v3 templates. Before any create, search by the deterministic exact tracking key and reuse a proven open exact-key ticket that was already created; never recreate it during the restart.
+The current harness accepts only `browser-qa/v4`; prior run directories remain immutable and restart from v4 templates. Before any create, search by the deterministic exact tracking key and reuse a proven open exact-key ticket that was already created; never recreate it during the restart.
 
 Start a run with absolute paths:
 

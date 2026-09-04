@@ -40,6 +40,14 @@
     "should_trigger": true
   },
   {
+    "query": "QA this staging flow end to end, create Azure Bugs with repro and system info, fix safe findings, open draft Azure Repos PRs, and browser-retest them.",
+    "should_trigger": true
+  },
+  {
+    "query": "Find browser regressions, file verified GitHub issues with screenshots, then carry each safe root cause through a draft fix PR and independent retest.",
+    "should_trigger": true
+  },
+  {
     "query": "Write Playwright component tests for the date picker and commit them to the repository; no interactive browser session is needed.",
     "should_trigger": false
   },
@@ -77,6 +85,10 @@
   },
   {
     "query": "Review the pull request diff for missing edge cases and suggest automated tests; don't launch the app.",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the TypeScript compile errors in this repository, commit the changes, and open a pull request; no browser QA or defect discovery is needed.",
     "should_trigger": false
   }
 ]

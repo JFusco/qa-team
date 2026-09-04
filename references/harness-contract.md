@@ -29,12 +29,23 @@ run/
 |-- ledger.json
 |-- ticket-manifest.json
 |-- ticket-results.json        # auto only
+|-- remediation-plan.json      # explicit full-loop only
+|-- decisions.json             # when remediation needs a choice
+|-- decision-results.json      # persisted user selections
+|-- fixes/
+|   `-- CLUSTER_ID.json
+|-- commit-results.json
+|-- pr-manifest.json
+|-- pr-results.json
+|-- retests/
+|   `-- CLUSTER_ID.json
+|-- resolution-results.json
 `-- report.json
 ```
 
-The Lead owns every file except the immutable specialist files under `handoffs/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or publish tickets.
+The Lead owns every file except immutable specialist files under `handoffs/`, `fixes/`, and `retests/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or write to providers.
 
-All documents use `schema_version: "browser-qa/v3"`. Version 1 and version 2 artifacts are rejected rather than normalized silently. If a v2 run is in flight, preserve its directory as historical evidence, start a new run directory, and regenerate the plan and every derived artifact from v3 templates. Before publishing from the restarted run, search by the same deterministic exact tracking keys and reuse any proven open exact-key ticket already created by the earlier run; never recreate it. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
+All documents use `schema_version: "browser-qa/v4"`. Prior run directories stay immutable and restart from v4 templates rather than being normalized silently. Stable finding and tracking-key inputs do not change. Before publishing from a restarted run, search by the same deterministic exact keys and reuse any proven open exact-key ticket; never recreate it. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
 
 ## Authoring sequence
 
@@ -97,7 +108,7 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" record-ticket --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" --tracker-scan "$QA_RUN_DIR/tracker-scan.json" --manifest "$QA_RUN_DIR/ticket-manifest.json" --results "$QA_RUN_DIR/ticket-results.json" --tracking-key "$TRACKING_KEY" --status created --external-id "$EXTERNAL_ID" --url "$TICKET_URL" --verified
    ```
 
-   Add one `--applied-label` or `--applied-tag` argument for every requested value. A result URL must resolve to the exact manifest target and external ID. For a created Azure work item, read all manifest `azure_fields` back from the work item, calculate the harness-format `sha256:` digest of each exact returned HTML string, and record every reference plus direct read-back evidence:
+   Add one `--applied-label` or `--applied-tag` argument for every requested value. Put one result per manifest screenshot/video candidate in a JSON array and pass it with `--attachments-file`; each result is `attached` with a verified provider URL or `unavailable`/`failed` with a reason. A result URL must resolve to the exact manifest target and external ID. For a created Azure work item, read all manifest `azure_fields` back from the work item, calculate the harness-format `sha256:` digest of each exact returned HTML string, and record every reference plus direct read-back evidence:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" record-ticket \
@@ -116,13 +127,44 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
 
    The verified field set and digests must exactly match the manifest. These arguments are invalid for GitHub, reused, partial, failed, or otherwise non-created results.
 
-9. Finalize after all scoped rows and ticket entries have explicit outcomes:
+9. For an explicitly authorized remediation run, build the sealed cluster plan only after ticket results are verified:
+
+   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" remediation-plan \
+     --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" \
+     --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" \
+     --tracker-scan "$QA_RUN_DIR/tracker-scan.json" \
+     --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+     --results "$QA_RUN_DIR/ticket-results.json" \
+     --out "$QA_RUN_DIR/remediation-plan.json"
+   ```
+
+   The plan produces safe clusters and decision cards. Emit cards with `decision-queue`; persist selected options in a validated `decision-results` artifact. Continue unaffected clusters while decisions are pending.
+
+10. Assign each cluster to an isolated Fixer worktree. Validate every `fix-handoff`, then have the Lead create conforming commits and record each exact SHA, parent, message digest, patch digest, and Git read-back evidence in `commit-results.json`. Build the deterministic draft PR manifest only from those bound commit results:
+
+   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" pr-manifest \
+     --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" \
+     --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" \
+     --tracker-scan "$QA_RUN_DIR/tracker-scan.json" \
+     --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+     --ticket-results "$QA_RUN_DIR/ticket-results.json" \
+     --remediation-plan "$QA_RUN_DIR/remediation-plan.json" \
+     --fix-handoffs-dir "$QA_RUN_DIR/fixes" \
+     --commit-results "$QA_RUN_DIR/commit-results.json" \
+     --out "$QA_RUN_DIR/pr-manifest.json"
+   ```
+
+   Use `record-pr` after provider creation/read-back. A created result proves the provider and canonical URL, base/head, full commit SHA, draft state, and exact title/body digests. Then validate one independent regression-role `retest-handoff` per PR. A failed fix or retest may cycle once; the second failure becomes a persisted decision. Record final draft/ready/held/failed state in `resolution-results.json`; tickets stay open.
+
+11. Finalize after all scoped rows, ticket entries, and authorized remediation clusters have explicit outcomes:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" finalize --plan "$QA_RUN_DIR/plan.json" --handoffs-dir "$QA_RUN_DIR/handoffs" --triage "$QA_RUN_DIR/triage.json" --ledger "$QA_RUN_DIR/ledger.json" --tracker-scan "$QA_RUN_DIR/tracker-scan.json" --manifest "$QA_RUN_DIR/ticket-manifest.json" --results "$QA_RUN_DIR/ticket-results.json" --out "$QA_RUN_DIR/report.json"
    ```
 
-   For `draft` and `off`, omit both `--tracker-scan` and `--results`.
+   For `draft`, `off`, and ticket-only runs, omit remediation arguments. Full-loop finalization additionally provides `--remediation-plan`, `--fix-handoffs-dir`, `--pr-manifest`, `--pr-results`, `--retest-handoffs-dir`, and `--resolution-results`.
 
 ## Plan contract
 
@@ -137,6 +179,7 @@ The plan contains an immutable `contract`, source-tagged `workflows`, and a `cov
 - `safety`: mutation policy, test-data namespace, forbidden actions, cleanup policy, and any explicit consequential-action authorization.
 - `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, or `blocked`), reasons, evidence, unknowns, and cleanup. Performed discovery also requires the mapper ID, timestamp, browser profile, and persona. Blocked discovery requires mapper/timestamp context and attempted-setup evidence; it keeps final completion incomplete.
 - `ticketing`: mode, one user-selected provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, and requested labels/tags. The target is one object, never a list; its `provider` is either `github` or `azure`, and provider-incompatible fields are rejected. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
+- `remediation`: `off` by default. `auto` requires separate authorization, authorized automatic ticketing, one exact GitHub or Azure Repos source repository and full base SHA, `pr-per-root-cause`, `safe-eligible`, one initial attempt plus at most one retry, `link-and-leave-open`, resolved commit policy, deterministic PR template contract, and preview/local verification policy.
 
 An `auto` plan is invalid without both an exact target for the provider selected by the user and an explicit authorization source. One plan cannot target both GitHub and Azure. Non-read-only production testing is invalid without an explicit safety authorization source.
 
@@ -238,13 +281,23 @@ The secret scan is a backstop, not proof that evidence is safe. The Lead remains
 
 ## Ticket manifest and results
 
-The manifest is the only publishing queue. It is sorted by severity and tracking key. Each entry contains the provider target, exact title, provider-formatted body, requested metadata, dedupe evidence, operation, gate reasons, and a retry policy. GitHub uses the required five-section Markdown issue body and no Azure fields. Azure uses the required six-section HTML description. When the selected Azure work-item type is `Bug`, `azure_fields` additionally maps that description to `System.Description`, detailed reproduction and actual/expected behavior to `Microsoft.VSTS.TCM.ReproSteps`, and resolved environment data to `Microsoft.VSTS.TCM.SystemInfo`. All forms render browser, version, OS, viewport, persona, owner role, modeled flags and test data, anchors, hypothesis, cleanup/retest guidance, and regression scope. Missing optional facts render as `Not recorded`.
+The manifest is the only publishing queue. It is sorted by severity and tracking key. Each entry contains the provider target, exact title, provider-formatted body, requested metadata, dedupe evidence, screenshot/video attachment candidates, operation, gate reasons, and retry policy. GitHub uses the required five-section Markdown issue body and no Azure fields. Every Azure type uses the required six-section HTML description in `System.Description`; Azure `Bug` additionally maps detailed reproduction/actual/expected behavior to `Microsoft.VSTS.TCM.ReproSteps` and environment data to `Microsoft.VSTS.TCM.SystemInfo`. All providers render preconditions, numbered steps, browser/version, OS, viewport/screen size, scale, persona, environment/build, flags/test data, evidence, acceptance criteria, and regression scope. Missing optional facts render as `Not recorded`.
 
 Ledgers are sealed to the canonical plan digest. Before scan planning, manifest generation, recording, or finalization, the harness rederives the ledger from the original immutable handoffs plus Lead triage and compares it byte-for-byte. Manifests are then sealed to the exact plan, canonical ledger, and tracker-scan digests. Validation, recording, and finalization rederive the canonical manifest and compare it byte-for-byte; a recomputed checksum alone cannot authorize changed evidence, sensitivity, or operations.
 
 Every write uses the tracking key as its idempotency key. Retry only a rate limit or transient failure, within `max_write_attempts`. If the outcome is uncertain, search the exact tracking key before retrying: record an open exact-key match as reused, retry once with the same key only after a confirmed no-match, and hold closed, title-only, or ambiguous results. A partial creation or verification mismatch is recorded as partial and must never cause a replacement ticket.
 
-Only the Lead processes `create` or `reuse` entries. `record-ticket` is idempotent for an identical result and exits with a conflict if the same tracking key is later associated with different content. A created/reused result is not complete until its URL and external ID are verified. A created Azure result has the additional exact-content gate: `verified_fields` must contain every manifest `azure_fields` reference with the digest of the exact HTML read back from Azure, and `field_verification_evidence` must identify the read-back proof. Missing, extra, or mismatched fields fail with `TICKET_FIELD_VERIFICATION_MISMATCH`; field verification data is rejected for every result other than a created Azure item.
+Only the Lead processes `create` or `reuse` entries. `record-ticket` is idempotent for an identical result and exits with a conflict if the same tracking key is later associated with different content. A created/reused result is not complete until its URL and external ID are verified. Every created result records one outcome for every attachment candidate. A `required` policy accepts only verified `attached` outcomes; `best-effort` accepts explicit unavailable/failed reasons. A created Azure result has the additional exact-content gate: `verified_fields` must contain every manifest `azure_fields` reference with the digest of the exact HTML read back from Azure, and `field_verification_evidence` must identify the read-back proof. Missing, extra, or mismatched fields fail with `TICKET_FIELD_VERIFICATION_MISMATCH`; field verification data is rejected for every result other than a created Azure item.
+
+## Remediation, PR, retest, and decisions
+
+`remediation-plan` is sealed to the exact plan, ledger, ticket manifest, ticket results, and source base. It admits only verified tickets, defaults to one cluster per finding, and permits shared clusters only through a Lead-recorded root-cause ID. Unsafe findings become decision cards rather than code tasks.
+
+Each `fix-handoff` proves the cluster/base/worktree, attempt number, root cause, changed paths, patch digest, test evidence, and commit-policy evidence. Repository commitlint and validator rules win; then hooks/contribution guidance; otherwise the Conventional Commits fallback requires a `fix` subject and `Refs:`, `QA-Run:`, and `Tests:` trailers. Fixers never perform Git or provider writes. Lead-owned `commit-results` binds the actual commit SHA and parent to the exact validated message and patch before a PR manifest can exist.
+
+`pr-manifest` renders each fixed cluster through a digest-bound repository template or exact `qa-fix-pr/v1`. The built-in template contains Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist in that order. `pr-results` proves exact provider read-back, draft state, and the bound commit SHA/message/patch. `retest-handoff` must come from a regression agent different from the Fixer, cover every acceptance criterion and adjacent regression case, and bind its evidence to the exact PR artifacts. `resolution-results` is ready only when post-promotion provider read-back proves ready state, ticket links pass, and the retest passes; its ticket state is always open.
+
+Decision queues contain the evidence-backed blocker, recommended option first, and at most two alternatives. `batch_size` is three. Answers are persisted against the sealed queue and do not silently rewrite the original plan; resume by generating newly bound artifacts after the selected authority or fact is available.
 
 ## Exit codes
 
@@ -272,4 +325,6 @@ General commands use:
 The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete.
 It also reports planned checkpoint totals by disposition. Blocked discovery or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.
 
-The report's `cleanup` object includes total artifacts, disposition counts, and the full discovery-plus-specialist artifact inventory. The `tickets` object carries more than aggregate counts: it includes the selected mode and target, an overall handoff status, one disposition per finding, verified URLs when available, and a deterministic `next_action`. Drafted findings also carry a reviewed Markdown or HTML `ticket_preview`, including detailed description and impact, system context, reproduction, actual and expected behavior, evidence, and acceptance criteria. A resolved draft target yields status `drafts-ready`, a provider-specific preview with `exact_for_filing: true`, and an explicit reply phrase for authorization. An unresolved draft whose only remaining gate is its target yields status `target-required`, a preliminary provider-neutral preview with `exact_for_filing: false`, and `next_action.kind: "select-ticket-target"`; it asks only for GitHub `owner/repo` or Azure organization/project. Any other held draft yields `drafts-incomplete` and `next_action.kind: "resolve-draft-blockers"`; it cannot produce a filing-authorization prompt until its content, evidence, privacy, triage, and duplicate gates pass. After target selection, regenerate the exact provider-specific preview and request write authorization separately. Human-facing summaries must render this as the final **Ticket status and next step** section so `draft`, `auto`, and `off` outcomes cannot be mistaken for one another.
+The report's `cleanup` object includes total artifacts, disposition counts, and the full discovery-plus-specialist artifact inventory. The `tickets` object carries more than aggregate counts: it includes the selected mode and target, an overall handoff status, one disposition per finding, verified URLs when available, and a deterministic `next_action`. Drafted findings also carry a reviewed Markdown or HTML `ticket_preview`, including detailed description and impact, system context, reproduction, actual and expected behavior, evidence, and acceptance criteria. A resolved draft target yields status `drafts-ready`, a provider-specific preview with `exact_for_filing: true`, and an explicit reply phrase for authorization. An unresolved draft whose only remaining gate is its target yields status `target-required`, a preliminary provider-neutral preview with `exact_for_filing: false`, and `next_action.kind: "select-ticket-target"`; it asks only for GitHub `owner/repo` or Azure organization/project. Any other held draft yields `drafts-incomplete` and `next_action.kind: "resolve-draft-blockers"`; it cannot produce a filing-authorization prompt until its content, evidence, privacy, triage, and duplicate gates pass. After target selection, regenerate the exact provider-specific preview and request write authorization separately.
+
+The `remediation` object is `not-requested`, `incomplete`, or `complete`. In full-loop runs it lists every decision and every cluster with finding keys, verified tickets, commit SHA, PR URL, retest status, and final resolution. Verified tickets change their deterministic next action to `continue-remediation`; no human prompt is required for safe eligible work. Human-facing summaries render **Ticket status and next step** and, when applicable, **Remediation status** so the progression cannot be mistaken for a ticket-only handoff.
