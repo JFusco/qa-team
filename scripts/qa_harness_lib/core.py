@@ -118,7 +118,7 @@ __all__ = [
     "verify_artifact_seal",
 ]
 
-SCHEMA_VERSION = "browser-qa/v7"
+SCHEMA_VERSION = "browser-qa/v8"
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"
@@ -258,7 +258,7 @@ STANDARD_VARIANT_KEYS = {
 TICKET_MODES = {"auto", "draft", "off"}
 
 
-DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked"}
+DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked", "intake-blocked"}
 
 
 EXPECTATION_SOURCE_VALUES = {"user-instruction", "requirement", "browser-observation", "unknown"}
@@ -730,7 +730,10 @@ def validate_top(value: Any, kind: str, path: str, *, required: Iterable[str], o
     obj = expect_object(value, path)
     expect_keys(obj, path, required={"schema_version", "kind", "run_id", *required}, optional=optional)
     if obj["schema_version"] != SCHEMA_VERSION:
-        fail(f"schema_version must be {SCHEMA_VERSION}", f"{path}.schema_version")
+        fail(
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"{path}.schema_version",
+        )
     if obj["kind"] != kind:
         fail(f"kind must be {kind}", f"{path}.kind")
     expect_stable_id(obj["run_id"], f"{path}.run_id")

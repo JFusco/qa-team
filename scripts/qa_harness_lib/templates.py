@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Callable, Iterable
 
 from .core import CAPTURE_SCHEMA_VERSION, CHROMIUM_VERSION, EXIT_USAGE, HarnessError, PLAYWRIGHT_VERSION, SCHEMA_VERSION, document_digest, finding_key
+from .intake import build_intake_template
 
 __all__ = [
     "build_template",
@@ -12,6 +13,8 @@ __all__ = [
 def build_template(kind: str, run_id: str) -> dict[str, Any]:
     """Return a minimal validator-shaped document for agent authoring."""
 
+    if kind == "intake":
+        return build_intake_template(run_id)
     if kind == "plan":
         return {
             "schema_version": SCHEMA_VERSION,
@@ -20,6 +23,20 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
             "model_capability_blocks": [],
             "contract": {
                 "objective": "Replace with the observable QA objective.",
+                "intake": build_intake_template(
+                    run_id,
+                    objective="Replace with the observable QA objective.",
+                    base_url="REPLACE_WITH_TARGET_URL",
+                    environment="REPLACE_WITH_ENVIRONMENT_NAME",
+                    environment_class="staging",
+                    allowed_origins=["REPLACE_WITH_ALLOWED_ORIGIN"],
+                    browser_profile_id="chrome-desktop",
+                    persona_id="default-user",
+                    mutation_policy="test-data-only",
+                    test_data_namespace="qa-example",
+                    forbidden_actions=["real-purchase", "real-recipient-message"],
+                    cleanup="required",
+                ),
                 "completion_tier": "targeted-regression",
                 "scope": [
                     {

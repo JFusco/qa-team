@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 from qa_harness_lib import cli as cli_module
-from scripts.tests.unit.test_qa_harness import remediation_plan_fixture
+from scripts.tests.unit.harness_plan_fixtures import remediation_plan_fixture
 
 
 CLUSTER_ID = "checkout-submit-idempotency"

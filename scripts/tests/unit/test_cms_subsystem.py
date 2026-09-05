@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Table-driven browser-qa/v7 CMS adapter and lifecycle tests."""
+"""Table-driven browser-qa/v8 CMS adapter and lifecycle tests."""
 
 from __future__ import annotations
 
@@ -14,12 +14,14 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
-from test_qa_harness import (
+from harness_plan_fixtures import (
     cms_plan_fixture,
     cms_publish_trace_fixture,
+    plan_fixture,
+)
+from harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
-    plan_fixture,
     provider_field_validation_fixture,
     triage_fixture,
 )
@@ -157,7 +159,7 @@ class CmsCatalogAndPlanTests(unittest.TestCase):
                 self.assertNotIn("publication-authorization-missing", projected["allowed_blocker_kinds"])
                 self.assertNotIn("publish-pending", projected["allowed_blocker_kinds"])
                 self.assertIn("terminal-publish-failure", projected["allowed_blocker_kinds"])
-                self.assertEqual("browser-qa/v7", first["schema_version"])
+                self.assertEqual(qh.SCHEMA_VERSION, first["schema_version"])
                 serialized = qh.canonical_json(projected)
                 for forbidden in ("source_provenance", "source_ids", "certifications", "https://docs", "https://www.contentstack.com"):
                     self.assertNotIn(forbidden, serialized)

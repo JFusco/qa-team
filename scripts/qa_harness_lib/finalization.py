@@ -5,11 +5,13 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .core import CHECKPOINT_STATUS_VALUES, CLEANUP_DISPOSITION_VALUES, FINAL_COVERAGE_VALUES, FINAL_FAIL, FINAL_INCOMPLETE, FINAL_PASS, FINAL_PASS_WITH_ISSUES, SCHEMA_VERSION, SPECIALIST_ROLE_VALUES, TICKET_RESULT_VALUES, canonical_json, document_digest, fail, verify_artifact_seal
-from .handoff import validate_ticket_results
+from .tracking import validate_ticket_results
 from .ledger import validate_ledger
 from .ticketing import summarize_ticket_handoff, validate_manifest
-from .remediation import build_decision_queue, latest_fix_handoffs, validate_commit_results, validate_decision_results, validate_fix_handoff, validate_pr_manifest, validate_pr_results, validate_remediation_plan, validate_resolution_results, validate_retest_handoff
+from .remediation import latest_fix_handoffs, validate_commit_results, validate_fix_handoff, validate_pr_manifest, validate_pr_results, validate_remediation_plan
+from .remediation_retest import build_decision_queue, validate_decision_results, validate_resolution_results, validate_retest_handoff
 from .routing import build_agent_packets
+from .intake import blocking_intake_questions
 
 __all__ = [
     "finalize_run",
@@ -75,10 +77,16 @@ def finalize_run(
     packet_by_agent = {
         packet["agent_id"]: packet for packet in agent_packets["packets"]
     }
+    blocked_by_agent = {
+        item["agent_id"]: item["blocked_cases"]
+        for item in agent_packets["blocked_assignments"]
+    }
     planned_agent_summaries = []
     for assignment in sorted(plan["agent_assignments"], key=lambda item: item["agent_id"]):
         agent_executions = executions_by_agent.get(assignment["agent_id"], [])
-        packet = packet_by_agent[assignment["agent_id"]]
+        packet = packet_by_agent.get(assignment["agent_id"])
+        blocked_cases = blocked_by_agent.get(assignment["agent_id"], [])
+        executable_case_ids = packet["case_ids"] if packet else []
         planned_agent_summaries.append(
             {
                 "agent_id": assignment["agent_id"],
@@ -86,10 +94,18 @@ def finalize_run(
                 "reasoning_effort": assignment["reasoning_effort"],
                 "roles": assignment["roles"],
                 "planned_case_ids": assignment["case_ids"],
+                "executable_case_ids": executable_case_ids,
+                "blocked_cases": blocked_cases,
                 "executed_case_ids": sorted({item["case_id"] for item in agent_executions}),
-                "status": "invoked" if agent_executions else "not-invoked",
-                "context_bytes": packet["context_bytes"],
-                "context_digest": packet["context_digest"],
+                "status": (
+                    "invoked"
+                    if agent_executions
+                    else "blocked-by-intake"
+                    if blocked_cases and not executable_case_ids
+                    else "not-invoked"
+                ),
+                "context_bytes": packet["context_bytes"] if packet else 0,
+                "context_digest": packet["context_digest"] if packet else None,
                 **(
                     {"escalation_of": assignment["escalation_of"]}
                     if "escalation_of" in assignment
@@ -97,9 +113,7 @@ def finalize_run(
                 ),
             }
         )
-    planned_roles = {
-        role for assignment in plan["agent_assignments"] for role in assignment["roles"]
-    }
+    planned_roles = {role for packet in agent_packets["packets"] for role in packet["roles"]}
     observed_executions = [
         execution
         for row in ledger["coverage"]
@@ -117,6 +131,10 @@ def finalize_run(
     discovery = plan["contract"]["discovery"]
     if discovery["status"] == "blocked":
         reason = f"discovery: blocked ({'; '.join(discovery['reasons'])})"
+        critical_gaps.append(reason)
+        residual.append(reason)
+    if discovery["status"] == "intake-blocked":
+        reason = f"discovery: blocked by intake ({'; '.join(discovery['reasons'])})"
         critical_gaps.append(reason)
         residual.append(reason)
     if discovery["cleanup"]["status"] in {"blocked", "pending"}:
@@ -145,10 +163,48 @@ def finalize_run(
         "fixer": "authorized remediation did not require a fixer",
         "independent-retest": "no remediated change required independent retest",
     }
+    intake = plan["contract"]["intake"]
+    intake_blocking = blocking_intake_questions(intake)
+    open_intake_questions = [
+        {
+            "question_id": question["question_id"],
+            "topic": question["topic"],
+            "prompt": question["prompt"],
+            "source": question["source"],
+            "impacts": question["impacts"],
+            "targets": question["targets"],
+            "gates": question["gates"],
+        }
+        for question in intake["questions"]
+        if question["status"] == "open"
+    ]
+    for question in open_intake_questions:
+        reason = f"intake question {question['question_id']}: unresolved"
+        critical_gaps.append(reason)
+        residual.append(reason)
+    for block in intake["blocked_work"]:
+        reason = f"intake blocked work {block['block_id']}: {block['description']}"
+        critical_gaps.append(reason)
+        residual.append(reason)
+    blocked_role_questions: dict[str, set[str]] = {
+        role: set(question_ids)
+        for role, question_ids in intake_blocking["roles"].items()
+    }
+    if intake_blocking["mapper"]:
+        blocked_role_questions["mapper"] = set(intake_blocking["mapper"])
+    for block in intake["blocked_work"]:
+        for role in block["role_ids"]:
+            blocked_role_questions.setdefault(role, set()).update(block["question_ids"])
+    blocked_roles = [
+        {"role": role, "question_ids": sorted(question_ids)}
+        for role, question_ids in sorted(blocked_role_questions.items())
+    ]
     all_logical_roles = {"mapper", *SPECIALIST_ROLE_VALUES, "fixer", "independent-retest"}
     skipped_roles = [
         {"role": role, "reason": role_reasons[role]}
-        for role in sorted(all_logical_roles - invoked_roles - planned_roles)
+        for role in sorted(
+            all_logical_roles - invoked_roles - planned_roles - set(blocked_role_questions)
+        )
     ]
 
     ticket_counts = {status: 0 for status in sorted(TICKET_RESULT_VALUES)}
@@ -471,6 +527,13 @@ def finalize_run(
             **ticket_summary,
         },
         "remediation": remediation_summary,
+        "intake": {
+            "status": intake["status"],
+            "revision": intake["revision"],
+            "complexity_signals": intake["complexity"]["signals"],
+            "open_questions": open_intake_questions,
+            "blocked_work": intake["blocked_work"],
+        },
         "orchestration": {
             "planned_agent_count": len(plan["agent_assignments"]),
             "invoked_agent_count": sum(
@@ -478,6 +541,7 @@ def finalize_run(
             ),
             "agents": planned_agent_summaries,
             "invoked_roles": sorted(invoked_roles),
+            "blocked_roles": blocked_roles,
             "skipped_roles": skipped_roles,
             "cost_proxy": agent_packets["cost_proxy"],
         },

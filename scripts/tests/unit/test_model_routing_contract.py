@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 
-from scripts.tests.unit.test_qa_harness import plan_fixture
+from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
 
 
 def capability_block(
@@ -137,6 +137,7 @@ class ModelRoutingContractTests(unittest.TestCase):
             model="gpt-5.4-mini",
             effort="low",
         )
+        refresh_plan_intake(routine)
         qh.validate_plan(routine)
 
         missing_block = copy.deepcopy(routine)

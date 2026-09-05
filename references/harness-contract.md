@@ -17,6 +17,8 @@ Keep one run in its own directory:
 
 ```text
 run/
+|-- intake.json
+|-- mapper-packet.json          # when discovery is required
 |-- plan.json
 |-- agent-packets.json
 |-- capture-specs/
@@ -49,7 +51,7 @@ run/
 
 The Lead owns every file except immutable specialist files under `handoffs/`, `fixes/`, and `retests/`. Give agents distinct filenames and test data. Never allow specialists to update a shared ledger or write to providers.
 
-Harness documents use `schema_version: "browser-qa/v7"`; capture specs and indexes remain `browser-qa-capture/v1`. v6 and older run directories stay immutable. Restart unfinished work from fresh v7 templates instead of normalizing it. CMS findings add `cms_adapter_id` to stable identity, and scan plans calculate both the v7 key and the identity-compatible legacy v6 key; legacy matches are held for Lead review. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
+Harness documents use `schema_version: "browser-qa/v8"`; capture specs and indexes remain `browser-qa-capture/v1`. v7 and older run directories stay immutable. Restart unfinished work from fresh v8 templates instead of normalizing them. CMS findings add `cms_adapter_id` to stable identity, and scan plans calculate both the v8 current key and the identity-compatible legacy v6 key; legacy matches are held for Lead review. IDs are lowercase stable slugs using letters, digits, `.`, `_`, `:`, or `-`. Do not put timestamps, build numbers, random data, prose, or ticket status in a stable ID.
 
 ## Authoring sequence
 
@@ -60,22 +62,31 @@ QA_SKILL_DIR="/absolute/path/to/qa-team"
 QA_RUN_DIR="/absolute/path/to/current-qa-run"
 ```
 
-1. Resolve the minimal safe discovery boundary: target and allowed origins, browser/persona, authentication, mutation limits, forbidden actions, test-data namespace, cleanup, and any supplied user or requirement sources. Generate a starting plan:
+1. Resolve discoverable facts and the minimum safe discovery boundary: target and allowed origins, browser/persona, authentication, mutation limits, forbidden actions, test-data namespace, cleanup, and supplied user or requirement sources. Generate and validate the sealed intake. Record `not-required` without questioning for a simple or fully specified complex run. Otherwise ask a Stage 1 batch of at most three related safety, access, expectation, or routing questions:
+
+   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" template --kind intake --run-id "$RUN_ID" --out "$QA_RUN_DIR/intake.json"
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" validate --kind intake --input "$QA_RUN_DIR/intake.json"
+   ```
+
+   For revision 2 and later, pass `--previous-intake "$QA_RUN_DIR/intake.previous.json"`; the validator requires a contiguous revision, an exact predecessor digest, retained question context, and immutable prior answers with their provenance. Use the same option with `mapper-packet` and `bind-intake` when the latest intake is not revision 1.
+
+2. When browser observation can resolve remaining workflow gaps, generate the Mapper packet. Open access or safety questions that gate the mapper reject this command; specialist-only and ticket-only questions do not. The packet carries the exact intake revision, minimum-safe discovery boundary, resolved Lead inputs with answer provenance, and full affected-target context for still-open non-mapper questions. Run the Mapper, encode its source-tagged graph, evidence, unknowns, and cleanup, then revise and reseal intake. The Lead may ask exactly one post-discovery batch of at most three genuine product decisions, each referencing Mapper evidence:
+
+   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" mapper-packet --intake "$QA_RUN_DIR/intake.json" --out "$QA_RUN_DIR/mapper-packet.json"
+   ```
+
+3. Generate the plan, fill target, ticket, scope, variant, workflow, coverage, and physical-agent assignment values, then bind the latest sealed intake. Use one coverage row per observable scenario and variant combination, with an ordered checkpoint path through its workflow graph and exactly one owner. Assign every case exactly once, validate all independence constraints, and validate the completed plan before specialist browser work:
 
    ```bash
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" template --kind plan --run-id "$RUN_ID" --out "$QA_RUN_DIR/plan.json"
-   ```
-
-2. Apply the risk-triggered discovery policy before final coverage. For an undocumented, gated, branching, stateful, form-based, or multi-step flow, run the Workflow Discovery/Mapper in the browser first and encode its source-tagged workflow graph, evidence, unknowns, and cleanup in the plan. For a simple fully specified flow, record `not-required` and the reason.
-
-3. Fill the remaining target, ticket, scope, variant, workflow, coverage, and physical-agent assignment values. Use one coverage row per observable scenario and variant combination, with an ordered checkpoint path through its workflow graph and exactly one owner. Assign every case exactly once, validate all independence constraints, and validate the completed plan before specialist browser work:
-
-   ```bash
+   python3 "$QA_SKILL_DIR/scripts/qa_harness.py" bind-intake --intake "$QA_RUN_DIR/intake.json" --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/plan.json"
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" validate --kind plan --input "$QA_RUN_DIR/plan.json"
    python3 "$QA_SKILL_DIR/scripts/qa_harness.py" agent-packets --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/agent-packets.json"
    ```
 
-4. Spawn only the planned physical agents with the exact packet model/effort and `fork_turns: "none"`. Each minimal packet contains only its assigned workflow subgraph, referenced profiles and personas, safety boundaries, capture specifications, applicable role guidance, and the exact Mini/low capability block when escalation was authorized. A CMS packet additionally contains only its selected executable adapter projection; catalog provenance, certificates, other vendors, and Markdown references are excluded. Packet bytes and invocation counts are deterministic context-cost proxies, not exact token totals. The specialist uses the interactive browser for exploration and structured console/network evidence. For every case with a `capture_spec_id`, materialize the matching declarative spec and run the pinned Playwright adapter into a new immutable output directory. Validate the generated index against both the plan and the actual PNG/sidecar files before referencing it from a handoff:
+4. Spawn only emitted physical-agent packets with the exact model/effort and `fork_turns: "none"`. Open questions omit only affected scopes, roles, or cases; scope-only blocked-work records gate every case in that scope. `blocked_assignments` and `blocked_work` preserve every omission with exact question IDs while independent packets continue. Each minimal packet contains only its executable workflow subgraph, referenced profiles and personas, safety boundaries, capture specifications, applicable role guidance, and the exact Mini/low capability block when escalation was authorized. A CMS packet additionally contains only its selected executable adapter projection; catalog provenance, certificates, other vendors, and Markdown references are excluded. Packet bytes and invocation counts are deterministic context-cost proxies, not exact token totals. The specialist uses the interactive browser for exploration and structured console/network evidence. For every case with a `capture_spec_id`, materialize the matching declarative spec and run the pinned Playwright adapter into a new immutable output directory. Validate the generated index against both the plan and the actual PNG/sidecar files before referencing it from a handoff:
 
    ```bash
    node "$QA_SKILL_DIR/scripts/playwright_capture.mjs" doctor --json
@@ -188,14 +199,15 @@ QA_RUN_DIR="/absolute/path/to/current-qa-run"
 The plan contains an immutable `contract`, source-tagged `workflows`, a `coverage` matrix, explicit physical `agent_assignments`, and an optional top-level `model_capability_blocks` collection.
 
 - `contract.objective`: observable run purpose.
+- `contract.intake`: the latest sealed v8 intake revision. It records the prior revision digest, complexity signals and rationale, minimum safe discovery boundary, bounded question batches, response kind and recommendation, status and answer provenance, affected scope/workflow/expectation/safety/variant/CMS/ticket/role/case targets, preliminary role assessments, and blocked work. Every open material question has an explicit mapper, role, case, or ticket gate. The plan cross-checks intake target, safety, profiles, personas, scope, workflows, cases, discovery evidence, role assessments, and ticket state before routing.
 - `completion_tier`: `focused`, `smoke`, `targeted-regression`, `adjacent-integration`, `broad-workflow-regression`, or `exhaustive`.
 - `scope`: named features, modules, workflows, or releases with includes, exclusions, and criticality.
 - `target`: base URL, explicit environment classification, build reference, full lowercase tested Git SHA, and allowed origins. The base URL origin must be present in `allowed_origins`.
 - `browser_profiles`: named browser, OS, and viewport contexts. Screenshot-enabled profiles additionally require pinned Chromium/version, exact OS platform/architecture, DPR, locale, timezone, and color scheme; screenshot-free exploratory runs may retain another browser profile.
 - `personas`: stable role IDs and sanitized test-account references. Screenshot-enabled personas additionally require an absolute authenticated Playwright storage-state path. Record the persona identity, never storage-state secrets.
-- `capture`: screenshot mode plus adapter, exact Playwright/Chromium versions, immutable initial/retest index paths, and declarative repro specs. Screenshot-enabled v7 plans require `screenshots: "required"`, `adapter: "playwright"`, Playwright `1.62.1`, Chromium `151.0.7922.34`, and at least one repro spec. A screenshot-free plan uses `screenshots: "not-required"`, no adapter/indexes/specs, and no screenshot evidence.
+- `capture`: screenshot mode plus adapter, exact Playwright/Chromium versions, immutable initial/retest index paths, and declarative repro specs. Screenshot-enabled v8 plans require `screenshots: "required"`, `adapter: "playwright"`, Playwright `1.62.1`, Chromium `151.0.7922.34`, and at least one repro spec. A screenshot-free plan uses `screenshots: "not-required"`, no adapter/indexes/specs, and no screenshot evidence.
 - `safety`: mutation policy, test-data namespace, forbidden actions, cleanup policy, and any explicit consequential-action authorization.
-- `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, or `blocked`), reasons, evidence, unknowns, and cleanup. Performed discovery requires the mapper agent ID, exact model and reasoning effort, timestamp, browser profile, and persona. Blocked discovery requires the mapper agent ID, exact model and effort, timestamp, and attempted-setup evidence; profile and persona are included only when they were reached. A block keeps final completion incomplete.
+- `discovery`: fixed `risk-triggered` policy, status (`performed`, `not-required`, `intake-blocked`, or `blocked`), reasons, evidence, unknowns, and cleanup. `intake-blocked` records an unanswered mapper gate without claiming an agent context or evidence. Performed discovery requires the mapper agent ID, exact model and reasoning effort, timestamp, browser profile, and persona. Blocked discovery requires the mapper agent ID, exact model and effort, timestamp, and attempted-setup evidence; profile and persona are included only when they were reached. A block keeps final completion incomplete.
 - `ticketing`: mode, one user-selected provider target when known, authorization source for `auto`, required evidence dimensions, `max_new_tickets`, optional `max_write_attempts`, required attachment policy, and requested labels/tags. The target is one object, never a list; its `provider` is either `github` or `azure`, and provider-incompatible fields are rejected. Screenshot-enabled runs require `attachment_policy: "required"`; automatic ticketing cannot use a screenshot-free capture contract. Set `max_new_tickets` explicitly; the generated template uses the conservative default `10`.
 - `remediation`: `off` by default. `auto` requires separate authorization, authorized automatic ticketing, one exact GitHub or Azure Repos source repository and full base SHA, `pr-per-root-cause`, `safe-eligible`, one initial attempt plus at most one retry, `link-and-leave-open`, resolved commit policy, deterministic PR template contract, and preview/local verification policy.
 - `cms_authoring`: required only for CMS-owned cases. Its strict discriminated object binds one catalog-resolved `platform` (product, exact version or `evergreen`, release marker, surface, tenant coordinates, and source-tagged identity evidence), allowlisted `cms_base_url`, ordered actor personas, optional workflow state contract, coordinate-complete content references, one exact-target publication perimeter, and optional technically read-only corroboration. Credentials are invalid. Every non-production CMS run selects authorized publication, required cleanup, and restoration with authorization source `cms-nonproduction-blanket-publish-grant`; a draft-only run boundary is rejected and no user prompt is required. This is blanket permission inside the resolved perimeter, not a command to publish. Draft-only case machines do not publish; `publish-propagation` activates the publish lifecycle. Pending publication remains a wait state, and execution continues only after terminal success.
@@ -308,7 +320,7 @@ Automatic filing requires all gates below:
 - `G021`: the failed workflow step still has an `unknown` expectation source.
 - `G022`: required provider-field validation did not prove the exact fields are writable HTML.
 - `G023`: a screenshot-enabled finding lacks qualifying assertion-backed Playwright evidence with a valid sidecar and matching local SHA-256.
-- `G024`: an existing exact-key ticket has not been proven to contain qualifying screenshot evidence that already satisfies v7.
+- `G024`: an existing exact-key ticket has not been proven to contain qualifying screenshot evidence that already satisfies v8.
 
 No match produces `create` until `max_new_tickets` is reached. One unambiguous open exact tracking-key match produces `reuse` only when the scan records the exact observed key and evidence location and proves both `screenshot_evidence_validation: passed` and the requested labels/tags are already satisfied. A title-only, closed, resolved, ambiguous, metadata-unverified, screenshot-evidence-unverified, provider-field-unverified, or unproven-key match produces `hold`; never reuse by title alone and never mutate an existing exact-key ticket to complete its evidence. `draft` produces complete provider-neutral Markdown previews without writing when a target has not been selected. That preview is not an exact future provider payload: after target selection, regenerate the manifest and show the exact GitHub or Azure payload before separately asking for filing authorization. Missing or nonterminal Lead triage keeps the run incomplete. `off` suppresses ticket output and stores no ticket-formatted body.
 
@@ -357,8 +369,8 @@ General commands use:
 30  incomplete or blocked
 ```
 
-The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if ticket publishing or cleanup is incomplete. Its `orchestration` section lists planned and invoked agents, invoked roles, skipped roles with deterministic reasons, packet bytes, and invocation counts. Intentionally skipping functional, regression, UX/accessibility, or CMS alone creates no completion gap when the plan assigns that role no case; discovery, evidence, triage, ticketing, cleanup, and remediation gates continue to apply normally.
-It also reports planned checkpoint totals by disposition. Blocked discovery or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.
+The report keeps `known_test_outcome` separate from `completion_status`. A confirmed product failure therefore remains visible even if intake, ticket publishing, or cleanup is incomplete. Its `intake` section preserves unresolved questions and blocked work; `orchestration.blocked_roles` names exact question IDs. The orchestration section also lists planned and invoked agents, invoked roles, skipped roles with deterministic reasons, packet bytes, and invocation counts. Intentionally skipping functional, regression, UX/accessibility, or CMS alone creates no completion gap when the plan assigns that role no case; intake, discovery, evidence, triage, ticketing, cleanup, and remediation gates continue to apply normally.
+It also reports planned checkpoint totals by disposition. Unresolved intake, blocked discovery, or any blocked, not-run, or product-decision checkpoint appears in incomplete reasons and residual risk.
 
 The report's `cleanup` object includes total artifacts, disposition counts, and the full discovery-plus-specialist artifact inventory. The `tickets` object carries more than aggregate counts: it includes the selected mode and target, an overall handoff status, one disposition per finding, verified URLs when available, and a deterministic `next_action`. Drafted findings also carry a reviewed Markdown or HTML `ticket_preview`, including detailed description and impact, system context, reproduction, actual and expected behavior, evidence, and acceptance criteria. A resolved draft target yields status `drafts-ready`, a provider-specific preview with `exact_for_filing: true`, and an explicit reply phrase for authorization. An unresolved draft whose only remaining gate is its target yields status `target-required`, a preliminary provider-neutral preview with `exact_for_filing: false`, and `next_action.kind: "select-ticket-target"`; it asks only for GitHub `owner/repo` or Azure organization/project. Any other held draft yields `drafts-incomplete` and `next_action.kind: "resolve-draft-blockers"`; it cannot produce a filing-authorization prompt until its content, evidence, privacy, triage, and duplicate gates pass. After target selection, regenerate the exact provider-specific preview and request write authorization separately.
 

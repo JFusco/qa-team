@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
@@ -13,14 +12,18 @@ from .cms import CMS_CATALOG_PATH, build_cms_certificate, cms_release_certificat
 from .targets import validate_ticket_target
 from .capture import validate_capture_index, validate_capture_index_files, validate_finding_identity, validate_manifest_capture_files
 from .plan import validate_plan
-from .handoff import validate_handoff, validate_ticket_results, validate_tracker_scan, validate_triage
+from .handoff import validate_handoff
+from .intake import bind_intake, build_mapper_packet, validate_intake
 from .templates import build_template
 from .routing import build_agent_packets
 from .ledger import load_handoffs, merge_run, validate_canonical_ledger
 from .scan import build_scan_plan
 from .ticketing import build_manifest, record_ticket_result, validate_manifest
+from .tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .finalization import finalize_run
-from .remediation import build_decision_queue, build_pr_manifest, build_remediation_plan, load_fix_handoffs, load_retest_handoffs, record_pr_result, validate_commit_results, validate_decision_results, validate_fix_handoff, validate_pr_manifest, validate_pr_results, validate_remediation_plan, validate_resolution_results, validate_retest_handoff
+from .remediation import build_pr_manifest, build_remediation_plan, load_fix_handoffs, record_pr_result, validate_commit_results, validate_fix_handoff, validate_pr_manifest, validate_pr_results, validate_remediation_plan
+from .remediation_retest import build_decision_queue, load_retest_handoffs, validate_decision_results, validate_resolution_results, validate_retest_handoff
+from .cli_authority import _effective_retest_artifacts_root, _read_retry_retests, load_ledger_authority, load_remediation_authority, parse_verified_field_arguments
 
 __all__ = [
     "add_common_input",
@@ -35,43 +38,18 @@ __all__ = [
 
 def validate_generated_envelope(value: Any, kind: str, run_id: str, path: str = "$") -> dict[str, Any]:
     obj = expect_object(value, path)
-    if obj.get("schema_version") != SCHEMA_VERSION or obj.get("kind") != kind or obj.get("run_id") != run_id:
+    if obj.get("schema_version") != SCHEMA_VERSION:
+        fail(
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"{path}.schema_version",
+        )
+    if obj.get("kind") != kind or obj.get("run_id") != run_id:
         fail(f"expected {kind} for run {run_id}", path)
     return obj
 
 
 def add_common_input(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--input", type=Path, required=True)
-
-
-def parse_verified_field_arguments(values: list[str]) -> list[dict[str, str]]:
-    """Parse repeatable REFERENCE_NAME=SHA256 read-back assertions."""
-
-    parsed: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for value in values:
-        reference_name, separator, content_digest = value.partition("=")
-        if not separator or not reference_name or not content_digest:
-            raise HarnessError(
-                EXIT_USAGE,
-                "USAGE_ERROR",
-                "--verified-field must be REFERENCE_NAME=sha256:<64 lowercase hex characters>",
-            )
-        if reference_name in seen:
-            raise HarnessError(
-                EXIT_USAGE,
-                "USAGE_ERROR",
-                f"duplicate --verified-field reference: {reference_name}",
-            )
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", content_digest):
-            raise HarnessError(
-                EXIT_USAGE,
-                "USAGE_ERROR",
-                "--verified-field must be REFERENCE_NAME=sha256:<64 lowercase hex characters>",
-            )
-        seen.add(reference_name)
-        parsed.append({"reference_name": reference_name, "content_digest": content_digest})
-    return sorted(parsed, key=lambda item: item["reference_name"])
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -83,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--kind",
         required=True,
         choices=(
-            "plan", "handoff", "triage", "tracker-scan", "ticket-results",
+            "intake", "plan", "handoff", "triage", "tracker-scan", "ticket-results",
             "fix-handoff", "commit-results", "pr-results", "retest-handoff", "decision-results",
             "resolution-results",
         ),
@@ -96,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--kind",
         required=True,
         choices=(
-            "plan", "capture-index", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest",
+            "intake", "plan", "capture-index", "handoff", "triage", "tracker-scan", "ledger", "ticket-manifest",
             "ticket-results", "remediation-plan", "fix-handoff", "pr-manifest",
             "commit-results", "pr-results", "retest-handoff", "decision-results", "resolution-results",
         ),
@@ -118,10 +96,28 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("--decision-queue", type=Path)
     validate_parser.add_argument("--artifacts-root", type=Path)
     validate_parser.add_argument("--run-id")
+    validate_parser.add_argument("--previous-intake", type=Path)
 
     packets_parser = sub.add_parser("agent-packets", help="generate minimal deterministic physical-agent packets")
     packets_parser.add_argument("--plan", type=Path, required=True)
     packets_parser.add_argument("--out", type=Path, required=True)
+
+    mapper_packet_parser = sub.add_parser(
+        "mapper-packet",
+        help="generate a minimal mapper packet after its intake questions are resolved",
+    )
+    mapper_packet_parser.add_argument("--intake", type=Path, required=True)
+    mapper_packet_parser.add_argument("--previous-intake", type=Path)
+    mapper_packet_parser.add_argument("--out", type=Path, required=True)
+
+    bind_intake_parser = sub.add_parser(
+        "bind-intake",
+        help="bind a validated sealed intake revision into a v8 plan",
+    )
+    bind_intake_parser.add_argument("--intake", type=Path, required=True)
+    bind_intake_parser.add_argument("--previous-intake", type=Path)
+    bind_intake_parser.add_argument("--plan", type=Path, required=True)
+    bind_intake_parser.add_argument("--out", type=Path, required=True)
 
     catalog_parser = sub.add_parser("cms-catalog-check", help="validate CMS profiles, provenance, and optional release certification")
     catalog_parser.add_argument("--catalog", type=Path, default=CMS_CATALOG_PATH)
@@ -294,69 +290,6 @@ def print_json(value: Any, *, stream: Any = sys.stdout) -> None:
     print(json.dumps(value, ensure_ascii=False, sort_keys=True), file=stream)
 
 
-def load_ledger_authority(args: argparse.Namespace, plan: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, Any] | None]:
-    if args.handoffs_dir is None:
-        raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--handoffs-dir is required for canonical ledger validation")
-    handoffs = load_handoffs(args.handoffs_dir, plan)
-    triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
-    return handoffs, triage
-
-
-def load_remediation_authority(
-    args: argparse.Namespace,
-    plan: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any], dict[str, Any], dict[str, Any]]:
-    required_paths = {
-        "ledger": getattr(args, "ledger", None),
-        "handoffs-dir": getattr(args, "handoffs_dir", None),
-        "manifest": getattr(args, "manifest", None),
-        "ticket-results": getattr(args, "ticket_results", None),
-        "remediation-plan": getattr(args, "remediation_plan", None),
-    }
-    missing = [f"--{name}" for name, value in required_paths.items() if value is None]
-    if missing:
-        raise HarnessError(
-            EXIT_USAGE,
-            "USAGE_ERROR",
-            f"canonical remediation validation requires {', '.join(missing)}",
-        )
-    handoffs, triage = load_ledger_authority(args, plan)
-    ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
-    scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
-    manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
-    ticket_results = validate_ticket_results(
-        read_json(args.ticket_results),
-        plan["run_id"],
-        "ticket-results:$",
-        expected_manifest_digest=document_digest(manifest),
-        manifest=manifest,
-    )
-    remediation_plan = validate_remediation_plan(
-        read_json(args.remediation_plan),
-        plan,
-        ledger,
-        manifest,
-        ticket_results,
-        scan,
-        "remediation-plan:$",
-    )
-    return ledger, scan, manifest, ticket_results, remediation_plan
-
-
-def _read_retry_retests(directory: Path | None) -> list[dict[str, Any]]:
-    if directory is None:
-        return []
-    if not directory.is_dir():
-        raise HarnessError(EXIT_USAGE, "USAGE_ERROR", f"not a retest handoff directory: {directory}")
-    return [expect_object(read_json(path), f"{path.name}:$") for path in sorted(directory.glob("*.json"))]
-
-
-def _effective_retest_artifacts_root(args: argparse.Namespace) -> Path | None:
-    explicit = getattr(args, "artifacts_root", None)
-    directory = getattr(args, "retest_handoffs_dir", None)
-    return explicit if explicit is not None else (directory.parent if directory is not None else None)
-
-
 def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
@@ -372,8 +305,17 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_OK
 
         if args.command == "validate":
+            if args.previous_intake is not None and args.kind != "intake":
+                raise HarnessError(
+                    EXIT_USAGE,
+                    "USAGE_ERROR",
+                    "--previous-intake is valid only with --kind intake",
+                )
             value = read_json(args.input)
-            if args.kind == "plan":
+            if args.kind == "intake":
+                previous_intake = read_json(args.previous_intake) if args.previous_intake else None
+                validate_intake(value, previous_intake=previous_intake)
+            elif args.kind == "plan":
                 validate_plan(value)
             elif args.kind == "capture-index":
                 if args.plan is None or args.artifacts_root is None:
@@ -544,11 +486,62 @@ def main(argv: list[str] | None = None) -> int:
             print_json({"ok": True, "command": "validate", "kind": args.kind, "input": str(args.input)})
             return EXIT_OK
 
+        if args.command == "mapper-packet":
+            previous_intake = read_json(args.previous_intake) if args.previous_intake else None
+            intake = validate_intake(
+                read_json(args.intake),
+                "intake:$",
+                previous_intake=previous_intake,
+            )
+            packet = build_mapper_packet(intake, previous_intake=previous_intake)
+            atomic_write_json(args.out, packet)
+            print_json(
+                {
+                    "ok": True,
+                    "command": "mapper-packet",
+                    "output": str(args.out),
+                    "agent_id": packet["agent_id"],
+                    "context_bytes": packet["context_bytes"],
+                }
+            )
+            return EXIT_OK
+
+        if args.command == "bind-intake":
+            previous_intake = read_json(args.previous_intake) if args.previous_intake else None
+            intake = validate_intake(
+                read_json(args.intake),
+                "intake:$",
+                previous_intake=previous_intake,
+            )
+            plan = bind_intake(
+                read_json(args.plan),
+                intake,
+                previous_intake=previous_intake,
+            )
+            atomic_write_json(args.out, plan)
+            print_json(
+                {
+                    "ok": True,
+                    "command": "bind-intake",
+                    "output": str(args.out),
+                    "intake_digest": intake["content_digest"],
+                }
+            )
+            return EXIT_OK
+
         if args.command == "agent-packets":
             plan = validate_plan(read_json(args.plan), "plan:$")
             packets = build_agent_packets(plan)
             atomic_write_json(args.out, packets)
-            print_json({"ok": True, "command": "agent-packets", "output": str(args.out), "packets": len(packets["packets"])})
+            print_json(
+                {
+                    "ok": True,
+                    "command": "agent-packets",
+                    "output": str(args.out),
+                    "packets": len(packets["packets"]),
+                    "blocked_cases": packets["cost_proxy"]["blocked_case_count"],
+                }
+            )
             return EXIT_OK
 
         if args.command == "cms-catalog-check":
