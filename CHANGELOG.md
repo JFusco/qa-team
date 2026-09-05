@@ -1,3 +1,10 @@
+## [1.2.0](https://github.com/JFusco/qa-team/compare/v1.1.0...v1.2.0) (2026-09-05)
+
+### Features
+
+* **qa-team:** Add intake validation and routing functionality ([60fb8f1](https://github.com/JFusco/qa-team/commit/60fb8f18c77339428a5e7b65ab2f68062b0f7449))
+* **qa-team:** harden adaptive intake and modularize harness ([c73093b](https://github.com/JFusco/qa-team/commit/c73093b8f13b238fdfee123840be7a2347537cf7)), closes [#18](https://github.com/JFusco/qa-team/issues/18)
+
 ## [1.1.0](https://github.com/JFusco/qa-team/compare/v1.0.0...v1.1.0) (2026-09-04)
 
 ### Features
