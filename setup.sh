@@ -185,7 +185,18 @@ done
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
-required_directories=("agents" "references" "scripts" "scripts/qa_harness_lib")
+required_directories=(
+  "agents"
+  "references"
+  "scripts"
+  "scripts/qa_harness_lib"
+  "scripts/qa_harness_lib/cli"
+  "scripts/qa_harness_lib/cms"
+  "scripts/qa_harness_lib/execution"
+  "scripts/qa_harness_lib/planning"
+  "scripts/qa_harness_lib/remediation"
+  "scripts/qa_harness_lib/tickets"
+)
 required_files=(
   "SKILL.md"
   "agents/openai.yaml"
@@ -207,29 +218,16 @@ required_files=(
   "scripts/playwright_capture.mjs"
   "scripts/qa_harness.py"
   "scripts/qa_harness_lib/__init__.py"
-  "scripts/qa_harness_lib/capture.py"
-  "scripts/qa_harness_lib/cli.py"
-  "scripts/qa_harness_lib/cli_authority.py"
-  "scripts/qa_harness_lib/cms.py"
-  "scripts/qa_harness_lib/cms_execution.py"
-  "scripts/qa_harness_lib/cms_catalog.json"
+  "scripts/qa_harness_lib/constants.py"
   "scripts/qa_harness_lib/core.py"
-  "scripts/qa_harness_lib/finalization.py"
   "scripts/qa_harness_lib/handoff.py"
-  "scripts/qa_harness_lib/intake.py"
-  "scripts/qa_harness_lib/intake_lineage.py"
-  "scripts/qa_harness_lib/ledger.py"
-  "scripts/qa_harness_lib/plan.py"
-  "scripts/qa_harness_lib/remediation.py"
-  "scripts/qa_harness_lib/remediation_retest.py"
-  "scripts/qa_harness_lib/remediation_support.py"
-  "scripts/qa_harness_lib/routing.py"
-  "scripts/qa_harness_lib/scan.py"
-  "scripts/qa_harness_lib/targets.py"
-  "scripts/qa_harness_lib/templates.py"
-  "scripts/qa_harness_lib/ticket_rendering.py"
-  "scripts/qa_harness_lib/ticketing.py"
-  "scripts/qa_harness_lib/tracking.py"
+  "scripts/qa_harness_lib/cli/__init__.py"
+  "scripts/qa_harness_lib/cms/__init__.py"
+  "scripts/qa_harness_lib/cms/catalog.json"
+  "scripts/qa_harness_lib/execution/__init__.py"
+  "scripts/qa_harness_lib/planning/__init__.py"
+  "scripts/qa_harness_lib/remediation/__init__.py"
+  "scripts/qa_harness_lib/tickets/__init__.py"
 )
 
 for relative_path in "${required_directories[@]}"; do

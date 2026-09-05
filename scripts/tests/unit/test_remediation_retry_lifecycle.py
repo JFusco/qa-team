@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
-from qa_harness_lib import cli as cli_module
+from qa_harness_lib.cli import authority as cli_authority_module
 from scripts.tests.unit.harness_plan_fixtures import remediation_plan_fixture
 
 
@@ -277,11 +277,11 @@ class RemediationRetryLifecycleTests(unittest.TestCase):
             "--retest-handoffs-dir", "/tmp/qa-run/retests", "--out", "report.json",
         ])
         self.assertEqual(
-            Path("/tmp/qa-run"), cli_module._effective_retest_artifacts_root(args)
+            Path("/tmp/qa-run"), cli_authority_module._effective_retest_artifacts_root(args)
         )
         args.artifacts_root = Path("/tmp/explicit-artifacts")
         self.assertEqual(
-            args.artifacts_root, cli_module._effective_retest_artifacts_root(args)
+            args.artifacts_root, cli_authority_module._effective_retest_artifacts_root(args)
         )
 
     def test_update_status_and_provider_identity_are_attempt_specific(self) -> None:

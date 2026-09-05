@@ -34,30 +34,6 @@ RUNTIME_FILES = (
     "pnpm-lock.yaml",
     "scripts/playwright_capture.mjs",
     "scripts/qa_harness.py",
-    "scripts/qa_harness_lib/__init__.py",
-    "scripts/qa_harness_lib/capture.py",
-    "scripts/qa_harness_lib/cli.py",
-    "scripts/qa_harness_lib/cli_authority.py",
-    "scripts/qa_harness_lib/cms.py",
-    "scripts/qa_harness_lib/cms_execution.py",
-    "scripts/qa_harness_lib/cms_catalog.json",
-    "scripts/qa_harness_lib/core.py",
-    "scripts/qa_harness_lib/finalization.py",
-    "scripts/qa_harness_lib/handoff.py",
-    "scripts/qa_harness_lib/intake.py",
-    "scripts/qa_harness_lib/intake_lineage.py",
-    "scripts/qa_harness_lib/ledger.py",
-    "scripts/qa_harness_lib/plan.py",
-    "scripts/qa_harness_lib/remediation.py",
-    "scripts/qa_harness_lib/remediation_retest.py",
-    "scripts/qa_harness_lib/remediation_support.py",
-    "scripts/qa_harness_lib/routing.py",
-    "scripts/qa_harness_lib/scan.py",
-    "scripts/qa_harness_lib/targets.py",
-    "scripts/qa_harness_lib/templates.py",
-    "scripts/qa_harness_lib/ticket_rendering.py",
-    "scripts/qa_harness_lib/ticketing.py",
-    "scripts/qa_harness_lib/tracking.py",
 )
 
 
@@ -134,6 +110,10 @@ class SetupScriptTests(unittest.TestCase):
         checkout.mkdir(parents=True)
         copied_setup = checkout / "setup.sh"
         shutil.copy2(SETUP, copied_setup)
+        shutil.copytree(
+            ROOT / "scripts" / "qa_harness_lib",
+            checkout / "scripts" / "qa_harness_lib",
+        )
         for relative in RUNTIME_FILES:
             source = ROOT / relative
             destination = checkout / relative

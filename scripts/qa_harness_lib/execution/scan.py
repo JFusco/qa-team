@@ -3,8 +3,18 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
-from .core import EXIT_GATE, HarnessError, SCHEMA_VERSION, canonical_text, document_digest, finding_key, required_provider_fields, seal_artifact, tracking_key
-from .cms import cms_legacy_finding_identity
+from ..core import (
+    EXIT_GATE,
+    HarnessError,
+    SCHEMA_VERSION,
+    canonical_text,
+    document_digest,
+    finding_key,
+    required_provider_fields,
+    seal_artifact,
+    tracking_key,
+)
+from ..cms.contract import cms_legacy_finding_identity
 from .ledger import validate_ledger
 
 __all__ = [

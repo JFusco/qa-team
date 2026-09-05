@@ -4,10 +4,47 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
-from .core import CHECKPOINT_STATUS_VALUES, CONFIDENCE_RANK, EXIT_MERGE_CONFLICT, EXIT_VALIDATION, FINAL_COVERAGE_VALUES, HarnessError, REPRODUCTION_RANK, SCHEMA_VERSION, SENSITIVITY_RANK, SEVERITY_RANK, STATUS_VALUES, canonical_json, canonical_text, derive_disposition, digest, document_digest, evidence_dimension, expect_bool, expect_digest, expect_enum, expect_id_list, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_string_list, fail, finding_key, has_secret, read_json, seal_artifact, summarize_checkpoints, unique_sorted, validate_cleanup, verify_artifact_seal
+from ..core import (
+    CHECKPOINT_STATUS_VALUES,
+    CONFIDENCE_RANK,
+    EXIT_MERGE_CONFLICT,
+    EXIT_VALIDATION,
+    FINAL_COVERAGE_VALUES,
+    HarnessError,
+    REPRODUCTION_RANK,
+    SCHEMA_VERSION,
+    SENSITIVITY_RANK,
+    SEVERITY_RANK,
+    STATUS_VALUES,
+    canonical_json,
+    canonical_text,
+    derive_disposition,
+    digest,
+    document_digest,
+    evidence_dimension,
+    expect_bool,
+    expect_digest,
+    expect_enum,
+    expect_id_list,
+    expect_keys,
+    expect_list,
+    expect_object,
+    expect_stable_id,
+    expect_string,
+    expect_string_list,
+    fail,
+    finding_key,
+    has_secret,
+    read_json,
+    seal_artifact,
+    summarize_checkpoints,
+    unique_sorted,
+    validate_cleanup,
+    verify_artifact_seal,
+)
 from .capture import validate_finding_identity
 from .handoff import validate_handoff
-from .tracking import validate_triage
+from ..tickets.tracking import validate_triage
 
 __all__ = [
     "load_handoffs",
@@ -25,7 +62,9 @@ def load_handoffs(directory: Path, plan: dict[str, Any]) -> list[tuple[str, dict
     return [(path.name, validate_handoff(read_json(path), plan, f"{path.name}:$")) for path in paths]
 
 
-def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], triage: dict[str, Any] | None) -> dict[str, Any]:
+def _merge_handoff_content(
+    plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]]
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, tuple[str, dict[str, Any]]]]:
     executions: dict[str, dict[str, Any]] = {}
     evidence: dict[str, dict[str, Any]] = {}
     candidates: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -80,6 +119,12 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 )
             candidates[candidate_key] = (filename, candidate)
 
+    return executions, evidence, candidates
+
+
+def _merge_coverage(
+    plan: dict[str, Any], executions: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
     coverage_results: list[dict[str, Any]] = []
     for case in sorted(plan["coverage"], key=lambda item: item["case_id"]):
         case_executions = sorted(
@@ -105,6 +150,12 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
             }
         )
 
+    return coverage_results
+
+
+def _validate_triage(
+    candidates: dict[str, tuple[str, dict[str, Any]]], triage: dict[str, Any] | None
+) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     triage_map = {item["finding_key"]: item for item in (triage or {}).get("decisions", [])}
     grouped: dict[str, list[dict[str, Any]]] = {}
     for _, candidate in candidates.values():
@@ -162,6 +213,13 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 details={"finding_key": decision_key},
             )
 
+    return triage_map, grouped
+
+
+def _merge_findings(
+    grouped: dict[str, list[dict[str, Any]]], triage_map: dict[str, dict[str, Any]],
+    evidence: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
     merged_findings: list[dict[str, Any]] = []
     for key in sorted(grouped):
         group = sorted(grouped[key], key=lambda item: (item["source_agent"], item["candidate_id"]))
@@ -285,6 +343,10 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
             }
         )
 
+    return merged_findings
+
+
+def _probable_duplicates(merged_findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     similarity_groups: dict[str, list[str]] = {}
     for item in merged_findings:
         identity = dict(item["identity"])
@@ -297,6 +359,15 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
         if len(keys) > 1
     ]
 
+    return probable_duplicates
+
+
+def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], triage: dict[str, Any] | None) -> dict[str, Any]:
+    executions, evidence, candidates = _merge_handoff_content(plan, handoffs)
+    coverage_results = _merge_coverage(plan, executions)
+    triage_map, grouped = _validate_triage(candidates, triage)
+    merged_findings = _merge_findings(grouped, triage_map, evidence)
+    probable_duplicates = _probable_duplicates(merged_findings)
     return seal_artifact({
         "schema_version": SCHEMA_VERSION,
         "kind": "ledger",
@@ -328,6 +399,7 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
             for filename, handoff in sorted(handoffs, key=lambda item: item[0])
         ],
     })
+
 
 
 def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:

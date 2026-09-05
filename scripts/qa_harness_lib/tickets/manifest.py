@@ -6,10 +6,50 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 from urllib.parse import unquote
 
-from .core import EXIT_TICKET_CONFLICT, HarnessError, RISK_VALUES, SCHEMA_VERSION, SEVERITY_RANK, TICKET_RESULT_VALUES, canonical_json, canonical_text, digest, document_digest, expect_bool, expect_digest, expect_enum, expect_int, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_string_list, fail, finding_key, has_secret, required_provider_fields, seal_artifact, tracking_key, verify_artifact_seal
-from .cms import cms_legacy_finding_identity
-from .ledger import validate_ledger
-from .ticket_rendering import display_json_value, html_list, html_text, md_bullets, md_escape, md_numbered, render_azure_bug_repro_steps_html, render_azure_bug_system_info_html, render_ticket_body, render_ticket_html, ticket_context
+from ..core import (
+    EXIT_TICKET_CONFLICT,
+    HarnessError,
+    RISK_VALUES,
+    SCHEMA_VERSION,
+    SEVERITY_RANK,
+    TICKET_RESULT_VALUES,
+    canonical_json,
+    canonical_text,
+    digest,
+    document_digest,
+    expect_bool,
+    expect_digest,
+    expect_enum,
+    expect_int,
+    expect_keys,
+    expect_list,
+    expect_object,
+    expect_stable_id,
+    expect_string,
+    expect_string_list,
+    fail,
+    finding_key,
+    has_secret,
+    required_provider_fields,
+    seal_artifact,
+    tracking_key,
+    verify_artifact_seal,
+)
+from ..cms.contract import cms_legacy_finding_identity
+from ..execution.ledger import validate_ledger
+from .rendering import (
+    display_json_value,
+    html_list,
+    html_text,
+    md_bullets,
+    md_escape,
+    md_numbered,
+    render_azure_bug_repro_steps_html,
+    render_azure_bug_system_info_html,
+    render_ticket_body,
+    render_ticket_html,
+    ticket_context,
+)
 from .tracking import validate_ticket_results, validate_tracker_scan
 
 __all__ = [
@@ -21,12 +61,10 @@ __all__ = [
     "md_bullets",
     "md_escape",
     "md_numbered",
-    "record_ticket_result",
     "render_azure_bug_repro_steps_html",
     "render_azure_bug_system_info_html",
     "render_ticket_body",
     "render_ticket_html",
-    "summarize_ticket_handoff",
     "ticket_context",
     "validate_manifest",
 ]
@@ -108,6 +146,53 @@ def gate_reasons(
         ):
             reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
     return sorted(set(reasons))
+
+
+def _select_ticket_operation(
+    disposition: str | None,
+    mode: str,
+    reasons: list[str],
+    search: dict[str, Any] | None,
+    current_matches: list[dict[str, Any]],
+    legacy_matches: list[dict[str, Any]],
+    title_only_matches: list[dict[str, Any]],
+    open_matches: list[dict[str, Any]],
+    closed_matches: list[dict[str, Any]],
+) -> tuple[str, list[str], dict[str, Any] | None]:
+    if disposition in {"duplicate", "not-a-defect"} or mode == "off":
+        reasons = [] if disposition in {"duplicate", "not-a-defect"} else ["TICKETING_OFF"]
+        return "suppress", reasons, None
+    if mode == "draft":
+        blockers = [reason for reason in reasons if reason != "G008_TARGET_UNRESOLVED"]
+        return ("hold" if blockers else "draft"), reasons, None
+    if not reasons:
+        if legacy_matches:
+            reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
+            return "hold", reasons, None
+        if len(open_matches) == 1 and len(current_matches) == 1:
+            return "reuse", reasons, open_matches[0]
+        if closed_matches:
+            reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
+        elif len(current_matches) > 1:
+            reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
+        elif title_only_matches:
+            reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
+        elif current_matches:
+            reasons.append("G019_TRACKER_STATE_UNRESOLVED")
+        else:
+            return "create", reasons, None
+        return "hold", reasons, None
+    if search and legacy_matches:
+        reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
+    elif search and len(current_matches) > 1:
+        reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
+    elif search and closed_matches:
+        reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
+    elif search and title_only_matches:
+        reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
+    elif search and current_matches and not open_matches and not closed_matches:
+        reasons.append("G019_TRACKER_STATE_UNRESOLVED")
+    return "hold", reasons, None
 
 
 def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str, Any] | None) -> dict[str, Any]:
@@ -198,54 +283,21 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
             and open_matches[0].get("screenshot_evidence_validation") != "passed"
         ):
             reasons.append("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED")
-        operation = "hold"
-        matched_url = None
-        matched_external_id = None
-        matched_observed_tracking_key = None
-        matched_key_evidence = None
-        if disposition in {"duplicate", "not-a-defect"} or mode == "off":
-            operation = "suppress"
-            reasons = [] if disposition in {"duplicate", "not-a-defect"} else ["TICKETING_OFF"]
-        elif mode == "draft":
-            # A missing destination is expected for a provider-neutral draft, but
-            # every content, evidence, privacy, triage, and duplicate gate must
-            # pass before the finalizer may offer that draft for publication.
-            draft_blockers = [reason for reason in reasons if reason != "G008_TARGET_UNRESOLVED"]
-            operation = "hold" if draft_blockers else "draft"
-        elif not reasons:
-            if legacy_key_matches:
-                operation = "hold"
-                reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-            elif len(open_matches) == 1 and len(current_key_matches) == 1:
-                operation = "reuse"
-                matched_url = open_matches[0]["url"]
-                matched_external_id = open_matches[0]["external_id"]
-                matched_observed_tracking_key = open_matches[0]["observed_tracking_key"]
-                matched_key_evidence = open_matches[0]["key_evidence"]
-            elif closed_matches:
-                operation = "hold"
-                reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
-            elif len(current_key_matches) > 1:
-                operation = "hold"
-                reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
-            elif title_only_matches:
-                operation = "hold"
-                reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
-            elif key_matches:
-                operation = "hold"
-                reasons.append("G019_TRACKER_STATE_UNRESOLVED")
-            else:
-                operation = "create"
-        elif search and legacy_key_matches:
-            reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-        elif search and len(current_key_matches) > 1:
-            reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
-        elif search and closed_matches:
-            reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
-        elif search and title_only_matches:
-            reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
-        elif search and key_matches and not open_matches and not closed_matches:
-            reasons.append("G019_TRACKER_STATE_UNRESOLVED")
+        operation, reasons, matched = _select_ticket_operation(
+            disposition,
+            mode,
+            reasons,
+            search,
+            current_key_matches,
+            legacy_key_matches,
+            title_only_matches,
+            open_matches,
+            closed_matches,
+        )
+        matched_url = matched.get("url") if matched else None
+        matched_external_id = matched.get("external_id") if matched else None
+        matched_observed_tracking_key = matched.get("observed_tracking_key") if matched else None
+        matched_key_evidence = matched.get("key_evidence") if matched else None
         severity = decision.get("severity", finding["severity_proposals"][0])
         if mode == "off":
             body_markdown = None
@@ -390,6 +442,152 @@ def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str,
     })
 
 
+def _validate_decision_card(value: Any, path: str) -> None:
+    if value is None:
+        return
+    card = expect_object(value, path)
+    expect_keys(card, path, required={"blocker", "question", "recommended_option", "options"})
+    expect_enum(
+        card["blocker"], path + ".blocker", {"capture-failed", "existing-evidence-unverified"}
+    )
+    expect_string(card["question"], path + ".question")
+    option_ids: set[str] = set()
+    for index, raw_option in enumerate(expect_list(card["options"], path + ".options", nonempty=True)):
+        option_path = f"{path}.options[{index}]"
+        option = expect_object(raw_option, option_path)
+        expect_keys(option, option_path, required={"option_id", "label", "description"})
+        option_id = expect_stable_id(option["option_id"], option_path + ".option_id")
+        if option_id in option_ids:
+            fail("duplicate decision-card option", option_path + ".option_id")
+        option_ids.add(option_id)
+        expect_string(option["label"], option_path + ".label")
+        expect_string(option["description"], option_path + ".description")
+    recommendation = expect_stable_id(card["recommended_option"], path + ".recommended_option")
+    if recommendation not in option_ids:
+        fail("recommended decision-card option is unavailable", path + ".recommended_option")
+    if any("without-evidence" in option_id or "file" in option_id for option_id in option_ids):
+        fail("decision cards must not offer filing without evidence", path + ".options")
+
+
+def _validate_attachments(value: Any, path: str) -> list[dict[str, Any]]:
+    attachments = expect_list(value, path)
+    seen: set[str] = set()
+    capture_fields = {"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"}
+    for index, raw_attachment in enumerate(attachments):
+        item_path = f"{path}[{index}]"
+        attachment = expect_object(raw_attachment, item_path)
+        expect_keys(
+            attachment,
+            item_path,
+            required={"evidence_id", "kind", "path"},
+            optional=capture_fields,
+        )
+        evidence_id = expect_stable_id(attachment["evidence_id"], item_path + ".evidence_id")
+        if evidence_id in seen:
+            fail("duplicate attachment evidence", item_path + ".evidence_id")
+        seen.add(evidence_id)
+        kind = expect_enum(attachment["kind"], item_path + ".kind", {"screenshot", "video"})
+        evidence_path = expect_string(attachment["path"], item_path + ".path")
+        parsed = PurePosixPath(evidence_path)
+        if parsed.is_absolute() or ".." in parsed.parts:
+            fail("attachment path must stay inside the run directory", item_path + ".path")
+        if kind == "video":
+            if capture_fields & set(attachment):
+                fail("video attachments must not claim Playwright screenshot metadata", item_path)
+            continue
+        missing = sorted(capture_fields - set(attachment))
+        if missing:
+            fail("screenshot attachments require Playwright integrity metadata", item_path, details=missing)
+        expect_stable_id(attachment["checkpoint_id"], item_path + ".checkpoint_id")
+        expect_digest(attachment["capture_index_digest"], item_path + ".capture_index_digest")
+        expect_digest(attachment["sha256"], item_path + ".sha256")
+        sidecar_path = expect_string(attachment["sidecar_path"], item_path + ".sidecar_path")
+        if sidecar_path != f"{evidence_path}.json":
+            fail("screenshot attachment sidecar path must equal image path plus .json", item_path + ".sidecar_path")
+    return attachments
+
+
+def _validate_provider_body(
+    entry: dict[str, Any], manifest: dict[str, Any], provider: str, path: str
+) -> str:
+    if manifest["mode"] == "off":
+        if entry["body_markdown"] is not None or entry["body_html"] is not None or entry["azure_fields"] is not None:
+            fail("ticketing off must not retain a provider-formatted body", path)
+        return ""
+    if provider in {"github", "unresolved"}:
+        if provider == "unresolved" and manifest["mode"] != "draft":
+            if entry["body_markdown"] is not None or entry["body_html"] is not None or entry["azure_fields"] is not None:
+                fail("unresolved non-draft target must not contain provider body", path)
+            return ""
+        body = expect_string(entry["body_markdown"], path + ".body_markdown")
+        if entry["body_html"] is not None:
+            fail(("GitHub manifest entry" if provider == "github" else "unresolved draft") + " must not contain body_html", path + ".body_html")
+        if entry["azure_fields"] is not None:
+            fail(("GitHub manifest entry" if provider == "github" else "unresolved draft") + " must not contain Azure fields", path + ".azure_fields")
+        headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
+        expected = ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]
+        if headings != expected:
+            fail(("GitHub" if provider == "github" else "unresolved draft") + " body must contain the exact five H2 sections", path + ".body_markdown")
+        return body
+    body = expect_string(entry["body_html"], path + ".body_html")
+    if entry["body_markdown"] is not None:
+        fail("Azure manifest entry must not contain body_markdown", path + ".body_markdown")
+    headings = re.findall(r"<h2>([^<]+)</h2>", body)
+    expected = ["Summary", "Context", "Details", "Expected Outcome", "Acceptance Criteria", "Additional Notes"]
+    if headings != expected:
+        fail("Azure body must contain the exact six H2 elements", path + ".body_html")
+    fields = expect_object(entry["azure_fields"], path + ".azure_fields")
+    expected_fields = {"System.Description"}
+    if canonical_text(manifest["target"]["work_item_type"]).casefold() == "bug":
+        expected_fields.update({"Microsoft.VSTS.TCM.ReproSteps", "Microsoft.VSTS.TCM.SystemInfo"})
+    if set(fields) != expected_fields:
+        fail("Azure fields do not match the selected work-item type", path + ".azure_fields", details={"expected": sorted(expected_fields), "received": sorted(fields)})
+    if fields["System.Description"] != body:
+        fail("Azure System.Description must match body_html", path + ".azure_fields.System.Description")
+    for field_name, field_body in fields.items():
+        expect_string(field_body, f"{path}.azure_fields.{field_name}")
+    if "Microsoft.VSTS.TCM.ReproSteps" in fields:
+        repro = re.findall(r"<h3>([^<]+)</h3>", fields["Microsoft.VSTS.TCM.ReproSteps"])
+        if repro != ["Detailed finding", "Preconditions", "Steps to reproduce", "Evidence", "Acceptance criteria", "Actual behavior", "Expected results"]:
+            fail("Azure Bug Repro Steps field has an invalid section structure", path + ".azure_fields.Microsoft.VSTS.TCM.ReproSteps")
+        system = re.findall(r"<h3>([^<]+)</h3>", fields["Microsoft.VSTS.TCM.SystemInfo"])
+        if system != ["Test environment"]:
+            fail("Azure Bug System Info field has an invalid section structure", path + ".azure_fields.Microsoft.VSTS.TCM.SystemInfo")
+    return body
+
+
+def _validate_dedupe(entry: dict[str, Any], operation: str, expected: str, path: str) -> None:
+    retry = expect_object(entry["retry_policy"], path + ".retry_policy")
+    if retry.get("idempotency_key") != expected:
+        fail("retry idempotency key does not match tracking key", path + ".retry_policy.idempotency_key")
+    dedupe = expect_object(entry["dedupe"], path + ".dedupe")
+    expect_keys(
+        dedupe,
+        path + ".dedupe",
+        required={
+            "query",
+            "search_performed",
+            "exact_key_match_count",
+            "title_only_match_count",
+            "matched_url",
+            "matched_external_id",
+            "matched_observed_tracking_key",
+            "matched_key_evidence",
+        },
+    )
+    required = {
+        "matched_url": "reuse entry requires a matched URL",
+        "matched_external_id": "reuse entry requires a matched external ID",
+        "matched_key_evidence": "reuse entry requires key evidence",
+    }
+    if operation == "reuse":
+        for field, message in required.items():
+            if not dedupe.get(field):
+                fail(message, f"{path}.dedupe.{field}")
+        if dedupe.get("matched_observed_tracking_key") != expected:
+            fail("reuse entry requires exact observed tracking-key proof", path + ".dedupe.matched_observed_tracking_key")
+
+
 def validate_manifest(
     value: Any,
     plan: dict[str, Any],
@@ -500,71 +698,9 @@ def validate_manifest(
         if operation in {"create", "reuse"} and reasons:
             fail("eligible entries must not have gate reasons", f"{item_path}.reason_codes")
         severity = expect_enum(entry["severity"], f"{item_path}.severity", RISK_VALUES)
-        decision_card = entry["decision_card"]
-        if decision_card is not None:
-            card = expect_object(decision_card, f"{item_path}.decision_card")
-            expect_keys(
-                card,
-                f"{item_path}.decision_card",
-                required={"blocker", "question", "recommended_option", "options"},
-            )
-            expect_enum(
-                card["blocker"],
-                f"{item_path}.decision_card.blocker",
-                {"capture-failed", "existing-evidence-unverified"},
-            )
-            expect_string(card["question"], f"{item_path}.decision_card.question")
-            option_ids: set[str] = set()
-            for option_index, raw_option in enumerate(
-                expect_list(card["options"], f"{item_path}.decision_card.options", nonempty=True)
-            ):
-                option_path = f"{item_path}.decision_card.options[{option_index}]"
-                option = expect_object(raw_option, option_path)
-                expect_keys(option, option_path, required={"option_id", "label", "description"})
-                option_id = expect_stable_id(option["option_id"], f"{option_path}.option_id")
-                if option_id in option_ids:
-                    fail("duplicate decision-card option", f"{option_path}.option_id")
-                option_ids.add(option_id)
-                expect_string(option["label"], f"{option_path}.label")
-                expect_string(option["description"], f"{option_path}.description")
-            if expect_stable_id(card["recommended_option"], f"{item_path}.decision_card.recommended_option") not in option_ids:
-                fail("recommended decision-card option is unavailable", f"{item_path}.decision_card.recommended_option")
-            if any("without-evidence" in option_id or "file" in option_id for option_id in option_ids):
-                fail("decision cards must not offer filing without evidence", f"{item_path}.decision_card.options")
+        _validate_decision_card(entry["decision_card"], f"{item_path}.decision_card")
         finding = finding_map[finding_key_value]
-        attachments = expect_list(entry["attachments"], f"{item_path}.attachments")
-        seen_attachment_ids: set[str] = set()
-        for attachment_index, raw_attachment in enumerate(attachments):
-            attachment_path = f"{item_path}.attachments[{attachment_index}]"
-            attachment = expect_object(raw_attachment, attachment_path)
-            expect_keys(
-                attachment,
-                attachment_path,
-                required={"evidence_id", "kind", "path"},
-                optional={"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"},
-            )
-            evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
-            if evidence_id in seen_attachment_ids:
-                fail("duplicate attachment evidence", f"{attachment_path}.evidence_id")
-            seen_attachment_ids.add(evidence_id)
-            attachment_kind = expect_enum(attachment["kind"], f"{attachment_path}.kind", {"screenshot", "video"})
-            evidence_path = expect_string(attachment["path"], f"{attachment_path}.path")
-            parsed_evidence_path = PurePosixPath(evidence_path)
-            if parsed_evidence_path.is_absolute() or ".." in parsed_evidence_path.parts:
-                fail("attachment path must stay inside the run directory", f"{attachment_path}.path")
-            capture_fields = {"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"}
-            if attachment_kind == "screenshot":
-                missing_capture_fields = sorted(capture_fields - set(attachment))
-                if missing_capture_fields:
-                    fail("screenshot attachments require Playwright integrity metadata", attachment_path, details=missing_capture_fields)
-                expect_stable_id(attachment["checkpoint_id"], f"{attachment_path}.checkpoint_id")
-                expect_digest(attachment["capture_index_digest"], f"{attachment_path}.capture_index_digest")
-                expect_digest(attachment["sha256"], f"{attachment_path}.sha256")
-                sidecar_path = expect_string(attachment["sidecar_path"], f"{attachment_path}.sidecar_path")
-                if sidecar_path != f"{evidence_path}.json":
-                    fail("screenshot attachment sidecar path must equal image path plus .json", f"{attachment_path}.sidecar_path")
-            elif capture_fields & set(attachment):
-                fail("video attachments must not claim Playwright screenshot metadata", attachment_path)
+        attachments = _validate_attachments(entry["attachments"], f"{item_path}.attachments")
         if (
             operation == "create"
             and plan["contract"]["capture"]["screenshots"] == "required"
@@ -575,94 +711,7 @@ def validate_manifest(
         expected_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
         if entry["title"] != expected_title:
             fail("manifest title does not match canonical provider title", f"{item_path}.title")
-        if manifest["mode"] == "off":
-            if (
-                entry["body_markdown"] is not None
-                or entry["body_html"] is not None
-                or entry["azure_fields"] is not None
-            ):
-                fail("ticketing off must not retain a provider-formatted body", item_path)
-            body = ""
-        elif provider == "github":
-            body = expect_string(entry["body_markdown"], f"{item_path}.body_markdown")
-            if entry["body_html"] is not None:
-                fail("GitHub manifest entry must not contain body_html", f"{item_path}.body_html")
-            if entry["azure_fields"] is not None:
-                fail("GitHub manifest entry must not contain Azure fields", f"{item_path}.azure_fields")
-            headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
-            if headings != ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]:
-                fail("GitHub body must contain the exact five H2 sections", f"{item_path}.body_markdown")
-        elif provider == "azure":
-            body = expect_string(entry["body_html"], f"{item_path}.body_html")
-            if entry["body_markdown"] is not None:
-                fail("Azure manifest entry must not contain body_markdown", f"{item_path}.body_markdown")
-            headings = re.findall(r"<h2>([^<]+)</h2>", body)
-            if headings != ["Summary", "Context", "Details", "Expected Outcome", "Acceptance Criteria", "Additional Notes"]:
-                fail("Azure body must contain the exact six H2 elements", f"{item_path}.body_html")
-            azure_fields = expect_object(entry["azure_fields"], f"{item_path}.azure_fields")
-            expected_azure_fields = {"System.Description"}
-            if canonical_text(target["work_item_type"]).casefold() == "bug":
-                expected_azure_fields.update(
-                    {
-                        "Microsoft.VSTS.TCM.ReproSteps",
-                        "Microsoft.VSTS.TCM.SystemInfo",
-                    }
-                )
-            if set(azure_fields) != expected_azure_fields:
-                fail(
-                    "Azure fields do not match the selected work-item type",
-                    f"{item_path}.azure_fields",
-                    details={"expected": sorted(expected_azure_fields), "received": sorted(azure_fields)},
-                )
-            if azure_fields["System.Description"] != body:
-                fail("Azure System.Description must match body_html", f"{item_path}.azure_fields.System.Description")
-            for field_name, field_body in azure_fields.items():
-                expect_string(field_body, f"{item_path}.azure_fields.{field_name}")
-            if canonical_text(target["work_item_type"]).casefold() == "bug":
-                repro_headings = re.findall(
-                    r"<h3>([^<]+)</h3>",
-                    azure_fields["Microsoft.VSTS.TCM.ReproSteps"],
-                )
-                if repro_headings != [
-                    "Detailed finding",
-                    "Preconditions",
-                    "Steps to reproduce",
-                    "Evidence",
-                    "Acceptance criteria",
-                    "Actual behavior",
-                    "Expected results",
-                ]:
-                    fail(
-                        "Azure Bug Repro Steps field has an invalid section structure",
-                        f"{item_path}.azure_fields.Microsoft.VSTS.TCM.ReproSteps",
-                    )
-                system_headings = re.findall(
-                    r"<h3>([^<]+)</h3>",
-                    azure_fields["Microsoft.VSTS.TCM.SystemInfo"],
-                )
-                if system_headings != ["Test environment"]:
-                    fail(
-                        "Azure Bug System Info field has an invalid section structure",
-                        f"{item_path}.azure_fields.Microsoft.VSTS.TCM.SystemInfo",
-                    )
-        else:
-            if manifest["mode"] == "draft":
-                body = expect_string(entry["body_markdown"], f"{item_path}.body_markdown")
-                if entry["body_html"] is not None:
-                    fail("unresolved draft must not contain body_html", f"{item_path}.body_html")
-                if entry["azure_fields"] is not None:
-                    fail("unresolved draft must not contain Azure fields", f"{item_path}.azure_fields")
-                headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
-                if headings != ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]:
-                    fail("unresolved draft body must contain the exact five H2 sections", f"{item_path}.body_markdown")
-            else:
-                if (
-                    entry["body_markdown"] is not None
-                    or entry["body_html"] is not None
-                    or entry["azure_fields"] is not None
-                ):
-                    fail("unresolved non-draft target must not contain provider body", item_path)
-                body = ""
+        body = _validate_provider_body(entry, manifest, provider, item_path)
         if operation in {"create", "reuse"} and has_secret(
             {
                 "title": entry["title"],
@@ -673,32 +722,7 @@ def validate_manifest(
             }
         ):
             fail("eligible ticket content contains a secret-like value", item_path)
-        retry = expect_object(entry["retry_policy"], f"{item_path}.retry_policy")
-        if retry.get("idempotency_key") != expected_tracking:
-            fail("retry idempotency key does not match tracking key", f"{item_path}.retry_policy.idempotency_key")
-        dedupe = expect_object(entry["dedupe"], f"{item_path}.dedupe")
-        expect_keys(
-            dedupe,
-            f"{item_path}.dedupe",
-            required={
-                "query",
-                "search_performed",
-                "exact_key_match_count",
-                "title_only_match_count",
-                "matched_url",
-                "matched_external_id",
-                "matched_observed_tracking_key",
-                "matched_key_evidence",
-            },
-        )
-        if operation == "reuse" and not dedupe.get("matched_url"):
-            fail("reuse entry requires a matched URL", f"{item_path}.dedupe.matched_url")
-        if operation == "reuse" and not dedupe.get("matched_external_id"):
-            fail("reuse entry requires a matched external ID", f"{item_path}.dedupe.matched_external_id")
-        if operation == "reuse" and dedupe.get("matched_observed_tracking_key") != expected_tracking:
-            fail("reuse entry requires exact observed tracking-key proof", f"{item_path}.dedupe.matched_observed_tracking_key")
-        if operation == "reuse" and not dedupe.get("matched_key_evidence"):
-            fail("reuse entry requires key evidence", f"{item_path}.dedupe.matched_key_evidence")
+        _validate_dedupe(entry, operation, expected_tracking, item_path)
         if expect_int(entry["sequence"], f"{item_path}.sequence", minimum=1) != index + 1:
             fail("manifest sequence must be contiguous", f"{item_path}.sequence")
         expected_order.append((SEVERITY_RANK[severity], expected_tracking))
@@ -720,226 +744,3 @@ def validate_manifest(
             path,
         )
     return manifest
-
-
-def record_ticket_result(
-    plan: dict[str, Any],
-    ledger: dict[str, Any],
-    manifest: dict[str, Any],
-    scan: dict[str, Any] | None,
-    results: dict[str, Any] | None,
-    record: dict[str, Any],
-) -> tuple[dict[str, Any], str]:
-    validate_ledger(ledger, plan, "ledger:$")
-    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
-    candidate = {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "ticket-results",
-        "run_id": manifest["run_id"],
-        "manifest_digest": document_digest(manifest),
-        "results": [record],
-    }
-    validate_ticket_results(
-        candidate,
-        manifest["run_id"],
-        "record:$",
-        expected_manifest_digest=document_digest(manifest),
-        manifest=manifest,
-        conflict=True,
-    )
-    current = results or {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "ticket-results",
-        "run_id": manifest["run_id"],
-        "manifest_digest": document_digest(manifest),
-        "results": [],
-    }
-    validate_ticket_results(
-        current,
-        manifest["run_id"],
-        expected_manifest_digest=document_digest(manifest),
-        manifest=manifest,
-        conflict=True,
-    )
-    existing = next((item for item in current["results"] if item["tracking_key"] == record["tracking_key"]), None)
-    if existing is not None:
-        if canonical_json(existing) != canonical_json(record):
-            raise HarnessError(
-                EXIT_TICKET_CONFLICT,
-                "TICKET_RESULT_CONFLICT",
-                "tracking key already has a different result",
-                details={"tracking_key": record["tracking_key"], "existing": existing, "received": record},
-            )
-        return current, "unchanged"
-    current["results"].append(record)
-    current["results"].sort(key=lambda item: item["tracking_key"])
-    validate_ticket_results(
-        current,
-        manifest["run_id"],
-        expected_manifest_digest=document_digest(manifest),
-        manifest=manifest,
-        conflict=True,
-    )
-    return current, "created"
-
-
-def summarize_ticket_handoff(
-    manifest: dict[str, Any],
-    result_map: dict[str, dict[str, Any]],
-) -> dict[str, Any]:
-    dispositions = {status: 0 for status in sorted(TICKET_RESULT_VALUES | {"pending"})}
-    findings: list[dict[str, Any]] = []
-    for entry in manifest["entries"]:
-        result = result_map.get(entry["tracking_key"])
-        disposition = result["status"] if result else {
-            "draft": "drafted",
-            "hold": "held",
-            "suppress": "suppressed",
-        }.get(entry["operation"], "pending")
-        dispositions[disposition] += 1
-        item = {
-            "finding_key": entry["finding_key"],
-            "tracking_key": entry["tracking_key"],
-            "title": entry["title"],
-            "severity": entry["severity"],
-            "operation": entry["operation"],
-            "disposition": disposition,
-            "reason_codes": entry["reason_codes"],
-        }
-        if result and result.get("url"):
-            item["url"] = result["url"]
-            item["external_id"] = result["external_id"]
-        if result and result.get("message"):
-            item["message"] = result["message"]
-        if result and result.get("verified_fields"):
-            item["verified_fields"] = sorted(
-                field["reference_name"] for field in result["verified_fields"]
-            )
-            item["field_verification_evidence"] = result["field_verification_evidence"]
-        if disposition == "drafted":
-            if entry.get("body_markdown"):
-                item["ticket_preview"] = {
-                    "format": "markdown",
-                    "body": entry["body_markdown"],
-                    "provider": (manifest["target"] or {}).get("provider", "unresolved"),
-                    "exact_for_filing": manifest["target"] is not None,
-                }
-            elif entry.get("body_html"):
-                item["ticket_preview"] = {
-                    "format": "html",
-                    "body": entry["body_html"],
-                    "provider": "azure",
-                    "exact_for_filing": True,
-                }
-            if entry.get("azure_fields"):
-                item["ticket_preview"]["fields"] = entry["azure_fields"]
-        findings.append(item)
-
-    mode = manifest["mode"]
-    target = manifest["target"]
-    if target and target["provider"] == "github":
-        target_label = f"GitHub {target['owner']}/{target['repo']}"
-    elif target:
-        target_label = (
-            f"Azure Boards {target['organization']}/{target['project']} "
-            f"({target['work_item_type']})"
-        )
-    else:
-        target_label = None
-
-    if not findings:
-        status = "no-findings"
-        next_action = {
-            "kind": "none",
-            "required": False,
-            "instruction": "No validated finding requires a bug ticket.",
-        }
-    elif mode == "draft":
-        if dispositions["held"] or dispositions["pending"]:
-            status = "drafts-incomplete"
-            next_action = {
-                "kind": "resolve-draft-blockers",
-                "required": True,
-                "instruction": (
-                    "No external tickets were created, and no filing authorization is requested. "
-                    "Resolve every held or pending finding using its reason codes, regenerate the "
-                    "ticket previews, and review them before authorizing any write."
-                ),
-            }
-        elif dispositions["drafted"] and target_label:
-            status = "drafts-ready"
-            draft_count = dispositions["drafted"]
-            instruction = (
-                f"No external tickets were created. Review the exact provider-specific previews. "
-                f"If they are correct, reply: \"Create these {draft_count} "
-                f"{'ticket' if draft_count == 1 else 'tickets'} in {target_label}.\""
-            )
-            next_action = {
-                "kind": "authorize-auto-publishing",
-                "required": True,
-                "instruction": instruction,
-            }
-        elif dispositions["drafted"]:
-            status = "target-required"
-            next_action = {
-                "kind": "select-ticket-target",
-                "required": True,
-                "instruction": (
-                    "No external tickets were created. Choose exactly one GitHub owner/repo or Azure "
-                    "organization/project for Bug work items. QA will then regenerate an exact "
-                    "provider-specific preview before requesting separate filing authorization."
-                ),
-            }
-        else:
-            status = "no-tickets-needed"
-            next_action = {
-                "kind": "none",
-                "required": False,
-                "instruction": "No remaining finding requires a new bug ticket.",
-            }
-    elif mode == "off":
-        status = "ticketing-off"
-        next_action = {
-            "kind": "choose-ticket-policy",
-            "required": False,
-            "instruction": (
-                "Ticketing was off, so no drafts or external tickets were created. Start a draft "
-                "or explicitly authorized auto-ticketing step with one exact tracker target if tickets are wanted."
-            ),
-        }
-    elif any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
-        status = "publishing-incomplete"
-        next_action = {
-            "kind": "resolve-publishing-blockers",
-            "required": True,
-            "instruction": (
-                "Ticket publishing is incomplete. Resolve each pending, held, failed, or partial "
-                "finding using its reason codes before retrying or closing the run."
-            ),
-        }
-    elif dispositions["created"] or dispositions["reused"]:
-        status = "published"
-        next_action = {
-            "kind": "track-and-retest",
-            "required": False,
-            "instruction": (
-                "Ticket publishing is complete. Track the linked issues and run a focused retest "
-                "after fixes are available."
-            ),
-        }
-    else:
-        status = "no-tickets-needed"
-        next_action = {
-            "kind": "none",
-            "required": False,
-            "instruction": "No remaining finding requires a new bug ticket.",
-        }
-
-    return {
-        "mode": mode,
-        "target": target,
-        "status": status,
-        "by_disposition": dispositions,
-        "findings": findings,
-        "next_action": next_action,
-    }

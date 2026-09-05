@@ -239,9 +239,16 @@ SKILL.md                    Skill entrypoint and orchestration rules
 agents/openai.yaml          Codex-facing skill metadata
 references/                 Role, browser, regression, UX, and ticket guidance
 scripts/qa_harness.py       Thin direct/package-compatible public entry point for the harness
-scripts/qa_harness_lib/     Domain modules for planning, routing, handoffs, tickets, remediation, and finalization
+scripts/qa_harness_lib/     Python harness package; public API remains at the package root
+  cli/                      Argument parsing, authority loading, validation, and command dispatch
+  planning/                 Adaptive intake, contracts, coverage, templates, and agent routing
+  execution/                Capture, specialist handoffs, ledger merge, and finalization
+  cms/                      Adapter catalog, authoring contract, execution trace, and certification
+  tickets/                  Targets, rendering, manifests, result tracking, and summaries
+  remediation/              Fix workflow, PR contracts, retry state, and independent retest
+  core.py / constants.py    Shared validation primitives and stable schema constants
 scripts/playwright_capture.mjs  Assertion-backed locator screenshot adapter
-scripts/tests/unit/         Harness, installer, and Git-hook unit tests
+scripts/tests/unit/         Harness, installer, architecture-budget, and Git-hook unit tests
 scripts/validate_skill.py   Skill structure validation
 setup.sh                    Codex/Claude global-skill installer
 evals/                      Workflow and trigger evaluations
