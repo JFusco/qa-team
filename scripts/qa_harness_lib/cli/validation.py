@@ -43,6 +43,16 @@ from ..remediation.retest import (
 )
 from ..tickets.manifest import validate_manifest
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
+from ..memory import validate_console_observations, validate_memory_artifact
+
+MEMORY_ARTIFACT_KINDS = {
+    "memory-query",
+    "memory-results",
+    "memory-selection",
+    "memory-candidates",
+    "memory-promotion",
+    "memory-catalog",
+}
 
 
 def validate_generated_envelope(
@@ -211,6 +221,32 @@ def validate_artifact(args: Any) -> None:
             "--previous-intake is valid only with --kind intake",
         )
     value = read_json(args.input)
+    if args.kind == "console-observations":
+        require_arguments(args, ("plan",), args.kind)
+        plan = validate_plan(read_json(args.plan), "plan:$")
+        validate_console_observations(value, plan=plan)
+        return
+    if args.kind in MEMORY_ARTIFACT_KINDS:
+        context: dict[str, Any] = {}
+        if args.kind == "memory-results":
+            require_arguments(args, ("memory_query",), args.kind)
+            context["query"] = validate_memory_artifact(
+                read_json(args.memory_query), "memory-query"
+            )
+        elif args.kind == "memory-selection":
+            require_arguments(args, ("plan", "memory_results"), args.kind)
+            context["plan"] = validate_plan(read_json(args.plan), "plan:$")
+            context["results"] = validate_memory_artifact(
+                read_json(args.memory_results), "memory-results"
+            )
+        elif args.kind == "memory-candidates" and args.plan:
+            context["plan"] = validate_plan(read_json(args.plan), "plan:$")
+        elif args.kind == "memory-promotion" and args.memory_candidates:
+            context["candidates"] = validate_memory_artifact(
+                read_json(args.memory_candidates), "memory-candidates"
+            )
+        validate_memory_artifact(value, args.kind, **context)
+        return
     if args.kind == "intake":
         previous = read_json(args.previous_intake) if args.previous_intake else None
         validate_intake(value, previous_intake=previous)

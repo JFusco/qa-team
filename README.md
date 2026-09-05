@@ -14,6 +14,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Correlates visible behavior with redacted console and network evidence.
 - Captures ticket screenshots through pinned Playwright, using explicit assertions, locator-only framing, animation suppression, redaction masks, integrity sidecars, and sealed capture indexes.
 - Produces deterministic run artifacts, finding identities, ticket manifests, and final verdicts.
+- Optionally retains bounded, evidence-backed workflow, defect, flake, regression-edge, and console memory across runs in an explicitly initialized local namespace.
 - Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
 - Resolves human CMS authoring against one executable adapter catalog, then gives a dedicated worker only the selected profile, exact tenant boundary, generated lifecycle, and read-only corroboration allowlist.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
@@ -138,18 +139,140 @@ The Lead asks only when a recognized complexity signal coexists with a material 
 
 Every mutable application artifact created during discovery or specialist testing is inventoried with its stable ID, kind, ownership, disposition, and cleanup evidence. Temporary application drafts and test records owned by the current QA run are discarded during cleanup after evidence capture unless you explicitly ask to keep them or they have a documented investigation purpose. Pre-existing, shared, or ambiguously owned data is never deleted. Sanitized ticket drafts under the run directory are report artifacts, not application cleanup targets, and remain available so you can review or authorize them.
 
+## Cross-run QA memory
+
+Cross-run memory is optional. It preserves small, sealed metadata and structured console observations that can help a later run prioritize known workflows, validated defect paths, flaky transitions, and areas that have regressed together. Historical records remain advisory: they can add or prioritize coverage, but they cannot establish current expected behavior, satisfy a checkpoint, suppress new evidence, inherit write authority, or count as a current pass.
+
+Memory has two explicit coordinates:
+
+- `QA_MEMORY_DIR`, an absolute local storage root chosen by the caller;
+- a lowercase stable namespace ID bound at initialization to one application, environment class, and optional tenant.
+
+The harness does not read `QA_MEMORY_DIR` or infer a namespace automatically. The shell variables below are conveniences and must be passed on every applicable command. Keep namespaces separate across applications, environments, and tenants.
+
+```bash
+export QA_MEMORY_DIR=/absolute/path/to/qa-memory
+export QA_MEMORY_NAMESPACE=storefront-staging
+
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-init \
+  --memory-dir "$QA_MEMORY_DIR" \
+  --namespace-id "$QA_MEMORY_NAMESPACE" \
+  --application storefront \
+  --environment-class staging \
+  --tenant shop-staging
+```
+
+Initialization creates `$QA_MEMORY_DIR/$QA_MEMORY_NAMESPACE/catalog.json`, immutable revisions under `records/MEMORY_ID/RECORD_DIGEST.json`, content-addressed safe excerpts under `objects/sha256/DIGEST.json`, immutable promotion audits under `promotions/SOURCE_DIGEST/RECEIPT_DIGEST.json`, and a rebuildable `index.sqlite3`. The sealed JSON catalog, revisions, objects, and promotion audits are authoritative; SQLite/FTS is only an index. Retrieval hard-fails when the query's application, environment class, or tenant does not match the initialized namespace.
+
+For a future run, query after intake, retrieve a bounded catalog snapshot, and bind it to the exact v8 plan before generating agent packets:
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-query \
+  --intake "$QA_RUN_DIR/intake.json" \
+  --memory-dir "$QA_MEMORY_DIR" \
+  --namespace-id "$QA_MEMORY_NAMESPACE" \
+  --selector scope_id=checkout \
+  --out "$QA_RUN_DIR/memory-query.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-retrieve \
+  --query "$QA_RUN_DIR/memory-query.json" \
+  --memory-dir "$QA_MEMORY_DIR" \
+  --out "$QA_RUN_DIR/memory-results.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-bind \
+  --plan "$QA_RUN_DIR/plan.json" \
+  --results "$QA_RUN_DIR/memory-results.json" \
+  --out "$QA_RUN_DIR/memory-selection.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
+  agent-packets --plan "$QA_RUN_DIR/plan.json" \
+  --memory-selection "$QA_RUN_DIR/memory-selection.json" \
+  --out "$QA_RUN_DIR/agent-packets.json"
+```
+
+`memory-query` defaults to at most 10 records per kind, 40 total records, and 65,536 canonical serialized bytes; callers may lower those bounds with `--per-kind-limit`, `--total-limit`, and `--max-bytes`. The byte budget has a 2,048-byte minimum so the sealed `no-memory` envelope always fits. Retrieval first excludes namespace-incompatible, inactive, expired, and revoked records, deduplicates by stable memory ID, then orders by score, last observation, and memory ID. The Lead reviews the bound selection, and workers receive only records relevant to their assigned cases and roles.
+
+Pass the same selection to finalization so the report records exactly which history informed the run:
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" finalize \
+  --plan "$QA_RUN_DIR/plan.json" \
+  --ledger "$QA_RUN_DIR/ledger.json" \
+  --handoffs-dir "$QA_RUN_DIR/handoffs" \
+  --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+  --memory-selection "$QA_RUN_DIR/memory-selection.json" \
+  --out "$QA_RUN_DIR/report.json"
+```
+
+After finalization, derive promotion candidates from the canonical v8 artifacts. Candidate generation loads the initialized namespace descriptor rather than inferring one from the plan:
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-candidates \
+  --memory-dir "$QA_MEMORY_DIR" \
+  --namespace-id "$QA_MEMORY_NAMESPACE" \
+  --plan "$QA_RUN_DIR/plan.json" \
+  --ledger "$QA_RUN_DIR/ledger.json" \
+  --handoffs-dir "$QA_RUN_DIR/handoffs" \
+  --triage "$QA_RUN_DIR/triage.json" \
+  --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+  --report "$QA_RUN_DIR/report.json" \
+  --observations-dir "$QA_RUN_DIR/console-observations" \
+  --out "$QA_RUN_DIR/memory-candidates.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-promote \
+  --candidates "$QA_RUN_DIR/memory-candidates.json" \
+  --memory-dir "$QA_MEMORY_DIR" \
+  --plan "$QA_RUN_DIR/plan.json" \
+  --ledger "$QA_RUN_DIR/ledger.json" \
+  --handoffs-dir "$QA_RUN_DIR/handoffs" \
+  --triage "$QA_RUN_DIR/triage.json" \
+  --manifest "$QA_RUN_DIR/ticket-manifest.json" \
+  --report "$QA_RUN_DIR/report.json" \
+  --observations-dir "$QA_RUN_DIR/console-observations" \
+  --approve CANDIDATE_ID \
+  --approval-file "$QA_RUN_DIR/memory-approvals.json" \
+  --expected-catalog-digest CATALOG_DIGEST \
+  --out "$QA_RUN_DIR/memory-promotion.json"
+```
+
+`--triage` and `--observations-dir` are included only when those artifacts exist. Both memory commands must also repeat every optional authority argument used for `finalize`: `--tracker-scan`, `--results`, `--remediation-plan`, `--fix-handoffs-dir`, `--commit-results`, `--pr-manifest`, `--pr-results`, `--retest-handoffs-dir`, `--artifacts-root`, `--resolution-results`, `--decision-queue`, `--decision-results`, and `--memory-selection`, as applicable. The harness rederives the complete final report from those inputs and rejects any missing, substituted, or hand-edited report before candidate generation. Promotion then reloads the same canonical sources and requires the submitted candidate set to match a fresh deterministic derivation before any catalog write. Use repeated `--approve` IDs for observational workflows. A known-console approval additionally requires `--approval-file`, a JSON mapping from its exact candidate ID to `owner`, `rationale`, `valid_from`, `valid_until`, `occurrence_range`, and the exact compatible `context`; a bare ID only aggregates non-retrievable support. A workflow can auto-promote only when every retained prerequisite, step, and transition is sourced from a requirement or user instruction. A `finding-history` candidate auto-promotes only when Lead validation, confirmed expected behavior, reviewed current evidence, and safety/redaction gates all pass. Non-sensitive `flaky-path` and `regression-edge` support metrics auto-aggregate, but a flaky path activates only after at least three distinct finalized runs contain both pass and fail outcomes, and a statistical regression edge only after at least three distinct joint-failure runs; an evidence-backed shared-root-cause edge may activate immediately. A workflow containing browser-observation or unknown sources and every `known-console-noise` classification require exact candidate-ID approval and may be held. Known-console memory additionally needs at least three distinct clean finalized runs with no correlated console/network failure before it becomes retrievable. Review sensitivity, redaction, provenance, compatibility, and expiry before approval. Repeated observations with the same stable memory ID merge into one record rather than creating duplicates. Passing `--expected-catalog-digest` enforces stale-writer rejection; namespace locking prevents concurrent writers from overwriting one another when that optional precondition is omitted.
+
+Use `memory-inspect` to review the catalog or one exact record, `memory-forget` with the record and catalog digests to revoke one revision and leave a tombstone, and `memory-prune` to remove expired memory objects:
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-inspect \
+  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-forget \
+  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE" \
+  --memory-id MEMORY_ID --expected-digest RECORD_DIGEST \
+  --expected-catalog-digest CATALOG_DIGEST \
+  --out "$QA_RUN_DIR/memory-forget.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-prune \
+  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE" \
+  --expected-catalog-digest CATALOG_DIGEST \
+  --out "$QA_RUN_DIR/memory-prune.json"
+```
+
+These commands operate only below the supplied namespace and never delete `QA_RUN_DIR`, application records, tracker artifacts, or provider state.
+
+The first release uses exactly five memory kinds: `workflow`, `finding-history`, `flaky-path`, `regression-edge`, and `known-console-noise`. It retains workflows and regression edges for 180 days, finding history for 365 days, flaky paths for 90 days and at most the latest 20 finalized runs, and console candidates or approved known-noise fingerprints for 30 days. Console memory contains only a redacted excerpt of at most 240 characters, a deterministic level/message/source fingerprint, triggering-action and case context, occurrence information, provenance, and expiry. An exact compatible match annotates fresh current-run console evidence as known noise; it never filters the message from evidence. Changed level, text, stack/source, route, state, count, case/action/checkpoint, browser/persona, environment, expiry, or revocation remains unexplained output. Remembered defects still require a live tracker scan before an existing ticket can be reused.
+
+The catalog must never contain credentials, tokens, cookies, authorization headers, authenticated storage state, personal/customer data, raw request or response bodies, mutable application artifacts, or ticket/remediation authorization. Keep the memory root outside source control, restrict it to the QA operators who need it, and do not use a directory writable by untrusted processes. The threat model treats cross-tenant bleed as a descriptor error, poisoned or prompt-like text as untrusted advisory data, secret leakage as a redaction and promotion failure, concurrent mutation as a compare-and-swap conflict, and stale history as expired or revoked—not as current truth. The first release stores no screenshot or video blobs, related paths or content digests, defines no visual baselines, and performs no pixel diff. Existing Playwright captures stay in their v8 run directories under the existing integrity and cleanup rules.
+
+The implementation's attacker-controlled-artifact review, resolved findings, and residual trust boundary are recorded in [Cross-run QA memory adversarial review](references/memory-adversarial-review.md).
+
+With no explicit memory directory and namespace, omit every memory command. The v8 plan, browser execution, ticketing, cleanup, and final verdict behave exactly as before. Screenshot retention and pixel comparison, cross-tenant learning, external synchronization, and direct memory fields in canonical plans are deferred; existing `browser-qa/v8` artifacts remain unchanged rather than becoming an implicit v9 contract.
+
 ## Deterministic harness
 
 The harness validates run records and phase transitions. It does not control the browser, modify source code, or write to providers itself.
 
 ```text
 adaptive intake -> mapper -> follow-up decisions -> browser-qa/v8 plan
+     -> optional memory query -> bounded retrieval -> plan binding
      -> minimal agent packets -> asserted Playwright captures -> checkpointed specialist handoffs
      -> capture integrity validation -> merge and Lead triage
      -> tracker scan (auto only) -> ticket manifest
      -> verified ticket results (auto only)
      -> remediation plan -> isolated fix handoffs -> deterministic draft PR manifest
      -> provider read-back -> independent retest -> resolution results -> final report
+     -> optional memory candidates -> safe aggregation + reviewed promotion -> namespace catalog
 ```
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
@@ -246,6 +369,7 @@ scripts/qa_harness_lib/     Python harness package; public API remains at the pa
   cms/                      Adapter catalog, authoring contract, execution trace, and certification
   tickets/                  Targets, rendering, manifests, result tracking, and summaries
   remediation/              Fix workflow, PR contracts, retry state, and independent retest
+  memory/                   Cross-run namespace, retrieval, binding, candidate, promotion, and lifecycle contracts
   core.py / constants.py    Shared validation primitives and stable schema constants
 scripts/playwright_capture.mjs  Assertion-backed locator screenshot adapter
 scripts/tests/unit/         Harness, installer, architecture-budget, and Git-hook unit tests

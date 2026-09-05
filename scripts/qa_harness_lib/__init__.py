@@ -3,6 +3,7 @@
 from . import cli as _cli
 from . import cms as _cms
 from . import core as _core
+from . import memory as _memory
 from . import remediation as _remediation
 from .execution import capture as _capture
 from .execution import finalization as _finalization
@@ -22,6 +23,7 @@ from .tickets import tracking as _tracking
 from .cli import *
 from .cms import *
 from .core import *
+from .memory import *
 from .execution.capture import *
 from .execution.finalization import *
 from .execution.handoff import *
@@ -43,6 +45,7 @@ __all__ = list(
     dict.fromkeys(
         [
             *_core.__all__,
+            *_memory.__all__,
             *_targets.__all__,
             *_capture.__all__,
             *_cms.__all__,

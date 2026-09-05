@@ -78,12 +78,13 @@ def _summarize_agents(
     fix_handoffs: list[tuple[str, dict[str, Any]]] | None,
     retest_handoffs: list[dict[str, Any]] | None,
     critical_gaps: list[str], residual: list[str],
+    memory_selection: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], set[str], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     executions_by_agent: dict[str, list[dict[str, Any]]] = {}
     for row in ledger["coverage"]:
         for execution in row["executions"]:
             executions_by_agent.setdefault(execution["source_agent"], []).append(execution)
-    agent_packets = build_agent_packets(plan)
+    agent_packets = build_agent_packets(plan, memory_selection)
     packet_by_agent = {
         packet["agent_id"]: packet for packet in agent_packets["packets"]
     }
@@ -584,6 +585,7 @@ def finalize_run(
     resolution_results: dict[str, Any] | None = None,
     decision_queue: dict[str, Any] | None = None,
     decision_results: dict[str, Any] | None = None,
+    memory_selection: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], int]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
@@ -600,7 +602,15 @@ def finalize_run(
     (
         planned_agent_summaries, invoked_roles, blocked_roles, skipped_roles,
         agent_packets, open_intake_questions, intake, discovery,
-    ) = _summarize_agents(plan, ledger, fix_handoffs, retest_handoffs, critical_gaps, residual)
+    ) = _summarize_agents(
+        plan,
+        ledger,
+        fix_handoffs,
+        retest_handoffs,
+        critical_gaps,
+        residual,
+        memory_selection,
+    )
     (
         ticket_counts, ticket_incomplete, finding_incomplete, cleanup_gaps,
         cleanup_artifacts, cleanup_by_disposition, cleanup_incomplete,
@@ -675,4 +685,21 @@ def finalize_run(
         "incomplete_reasons": incomplete_reasons,
         "residual_risk": sorted(set(residual)),
     }
+    if memory_selection is not None:
+        report["memory"] = {
+            "status": memory_selection.get("status", "bound"),
+            "selection_digest": memory_selection["content_digest"],
+            "namespace": memory_selection["namespace"],
+            "authority": "advisory-only",
+            "satisfies_current_run_evidence": False,
+            "selected_cases": sum(
+                bool(item.get("memories"))
+                for item in memory_selection.get("selections", [])
+            ),
+            "selected_records": sum(
+                len(item.get("memories", []))
+                for item in memory_selection.get("selections", [])
+            ),
+            "lead_only_records": len(memory_selection.get("lead_only_matches", [])),
+        }
     return report, exit_code

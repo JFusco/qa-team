@@ -23,6 +23,7 @@ EXPECTED_FILES = {
     "cli/__init__.py",
     "cli/authority.py",
     "cli/commands.py",
+    "cli/memory_commands.py",
     "cli/parser.py",
     "cli/validation.py",
     "cms/__init__.py",
@@ -36,6 +37,16 @@ EXPECTED_FILES = {
     "execution/handoff.py",
     "execution/ledger.py",
     "execution/scan.py",
+    "memory/__init__.py",
+    "memory/artifacts.py",
+    "memory/candidates.py",
+    "memory/constants.py",
+    "memory/operations.py",
+    "memory/records.py",
+    "memory/retrieval.py",
+    "memory/security.py",
+    "memory/store.py",
+    "memory/templates.py",
     "planning/__init__.py",
     "planning/agents.py",
     "planning/cases.py",
@@ -120,7 +131,7 @@ class HarnessArchitectureTests(unittest.TestCase):
         relative = {path.relative_to(HARNESS_PACKAGE).as_posix() for path in paths}
         self.assertEqual(EXPECTED_FILES, relative)
         self.assertEqual(
-            {"cli", "cms", "execution", "planning", "remediation", "tickets"},
+            {"cli", "cms", "execution", "memory", "planning", "remediation", "tickets"},
             {path.name for path in HARNESS_PACKAGE.iterdir() if path.is_dir() and path.name != "__pycache__"},
         )
         for path in paths:

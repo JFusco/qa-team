@@ -8,6 +8,7 @@ from ..execution.capture import validate_finding_identity, validate_manifest_cap
 from .authority import (
     _effective_retest_artifacts_root,
     _read_retry_retests,
+    load_finalization_authority,
     load_ledger_authority,
     load_remediation_authority,
     parse_verified_field_arguments,
@@ -37,7 +38,6 @@ from ..core import (
     read_json,
     tracking_key,
 )
-from ..execution.finalization import finalize_run
 from ..execution.handoff import validate_handoff
 from ..planning.intake import bind_intake, build_mapper_packet, validate_intake
 from ..execution.ledger import load_handoffs, merge_run, validate_canonical_ledger
@@ -62,6 +62,8 @@ from ..planning.templates import build_template
 from ..tickets.manifest import build_manifest, validate_manifest
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
+from .memory_commands import MEMORY_COMMANDS
+from ..memory import validate_memory_artifact
 
 Emit = Callable[[Any], None]
 
@@ -86,7 +88,16 @@ def _validate(args: Any, emit: Emit) -> int:
 def _mapper_packet(args: Any, emit: Emit) -> int:
     previous = read_json(args.previous_intake) if args.previous_intake else None
     intake = validate_intake(read_json(args.intake), "intake:$", previous_intake=previous)
-    packet = build_mapper_packet(intake, previous_intake=previous)
+    memory_results = (
+        validate_memory_artifact(
+            read_json(args.memory_results), "memory-results", intake=intake
+        )
+        if args.memory_results
+        else None
+    )
+    packet = build_mapper_packet(
+        intake, previous_intake=previous, memory_results=memory_results
+    )
     atomic_write_json(args.out, packet)
     emit(
         {
@@ -117,7 +128,15 @@ def _bind_intake(args: Any, emit: Emit) -> int:
 
 
 def _agent_packets(args: Any, emit: Emit) -> int:
-    packets = build_agent_packets(validate_plan(read_json(args.plan), "plan:$"))
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    memory_selection = (
+        validate_memory_artifact(
+            read_json(args.memory_selection), "memory-selection", plan=plan
+        )
+        if args.memory_selection
+        else None
+    )
+    packets = build_agent_packets(plan, memory_selection)
     atomic_write_json(args.out, packets)
     emit(
         {
@@ -483,105 +502,9 @@ def _decision_queue(args: Any, emit: Emit) -> int:
 
 
 def _finalize(args: Any, emit: Emit) -> int:
-    plan, _, _, ledger, scan = _ledger_context(args)
-    manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
-    results = (
-        validate_ticket_results(
-            read_json(args.results),
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
-        )
-        if args.results
-        else None
-    )
-    remediation = (
-        validate_remediation_plan(
-            read_json(args.remediation_plan),
-            plan,
-            ledger,
-            manifest,
-            results,
-            scan,
-            "remediation-plan:$",
-        )
-        if args.remediation_plan
-        else None
-    )
-    fix_handoffs: list[Any] = []
-    if args.fix_handoffs_dir:
-        if remediation is None:
-            raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--fix-handoffs-dir requires --remediation-plan")
-        fix_handoffs = load_fix_handoffs(args.fix_handoffs_dir, plan, remediation)
-    pr_manifest = pr_results = commit_results = None
-    retries = _read_retry_retests(args.retest_handoffs_dir)
-    if args.pr_manifest:
-        if remediation is None or not fix_handoffs:
-            raise HarnessError(
-                EXIT_USAGE,
-                "USAGE_ERROR",
-                "--pr-manifest requires --remediation-plan and --fix-handoffs-dir",
-            )
-        require_arguments(args, ("commit_results",), "pr-manifest")
-        commit_results = validate_commit_results(
-            read_json(args.commit_results),
-            plan,
-            remediation,
-            fix_handoffs,
-            "commit-results:$",
-            retest_handoffs=retries,
-        )
-        raw_results = read_json(args.pr_results) if args.pr_results else None
-        pr_manifest = validate_pr_manifest(
-            read_json(args.pr_manifest),
-            plan,
-            remediation,
-            fix_handoffs,
-            commit_results,
-            "pr-manifest:$",
-            retest_handoffs=retries,
-            pr_results=raw_results,
-            artifacts_root=_effective_retest_artifacts_root(args),
-        )
-    if args.pr_results:
-        if pr_manifest is None:
-            raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--pr-results requires --pr-manifest")
-        pr_results = validate_pr_results(read_json(args.pr_results), plan, pr_manifest, "pr-results:$")
-    retests: list[dict[str, Any]] = []
-    if args.retest_handoffs_dir:
-        if remediation is None or pr_manifest is None or pr_results is None:
-            raise HarnessError(
-                EXIT_USAGE,
-                "USAGE_ERROR",
-                "--retest-handoffs-dir requires remediation plan, PR manifest, and PR results",
-            )
-        retests = load_retest_handoffs(
-            args.retest_handoffs_dir,
-            plan,
-            remediation,
-            pr_manifest,
-            pr_results,
-            artifacts_root=_effective_retest_artifacts_root(args),
-            fix_handoffs=fix_handoffs,
-        )
-    report, exit_code = finalize_run(
-        plan,
-        ledger,
-        manifest,
-        results,
-        scan,
-        remediation_plan=remediation,
-        pr_manifest=pr_manifest,
-        pr_results=pr_results,
-        fix_handoffs=fix_handoffs,
-        commit_results=commit_results,
-        retest_handoffs=retests,
-        retest_artifacts_root=_effective_retest_artifacts_root(args),
-        resolution_results=read_json(args.resolution_results) if args.resolution_results else None,
-        decision_queue=read_json(args.decision_queue) if args.decision_queue else None,
-        decision_results=read_json(args.decision_results) if args.decision_results else None,
-    )
+    authority = load_finalization_authority(args)
+    report = authority["report"]
+    exit_code = authority["exit_code"]
     atomic_write_json(args.out, report)
     emit(
         {
@@ -614,6 +537,7 @@ COMMANDS = {
     "record-pr": _record_pr,
     "decision-queue": _decision_queue,
     "finalize": _finalize,
+    **MEMORY_COMMANDS,
 }
 
 

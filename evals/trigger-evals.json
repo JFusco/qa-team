@@ -48,6 +48,14 @@
     "should_trigger": true
   },
   {
+    "query": "Use the QA team to regression-test staging checkout and consult our explicit checkout-staging QA memory namespace for historically flaky paths, related regressions, and approved console noise.",
+    "should_trigger": true
+  },
+  {
+    "query": "Inspect the checkout-staging QA memory catalog, show the provenance for one stale console fingerprint, and forget that exact record without deleting any QA run artifacts.",
+    "should_trigger": true
+  },
+  {
     "query": "Write Playwright component tests for the date picker and commit them to the repository; no interactive browser session is needed.",
     "should_trigger": false
   },
@@ -89,6 +97,14 @@
   },
   {
     "query": "Fix the TypeScript compile errors in this repository, commit the changes, and open a pull request; no browser QA or defect discovery is needed.",
+    "should_trigger": false
+  },
+  {
+    "query": "Design a general-purpose long-term memory database for our customer-support chatbot, including embeddings and conversation summaries.",
+    "should_trigger": false
+  },
+  {
+    "query": "Use ChatGPT Memory to remember my preferred programming language and response style across chats.",
     "should_trigger": false
   }
 ]

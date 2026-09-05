@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 from ..cms.catalog import CMS_CATALOG_PATH
 from ..core import (
@@ -16,6 +17,23 @@ __all__ = [
     "add_common_input",
     "build_parser",
 ]
+
+MEMORY_ARTIFACT_KINDS = (
+    "memory-query", "memory-results", "memory-selection", "memory-candidates",
+    "memory-promotion", "memory-catalog", "console-observations",
+)
+TEMPLATE_KINDS = (
+    "intake", "plan", "handoff", "triage", "tracker-scan", "ticket-results",
+    "fix-handoff", "commit-results", "pr-results", "retest-handoff",
+    "decision-results", "resolution-results", *MEMORY_ARTIFACT_KINDS,
+)
+VALIDATION_KINDS = (
+    "intake", "plan", "capture-index", "handoff", "triage", "tracker-scan",
+    "ledger", "ticket-manifest", "ticket-results", "remediation-plan",
+    "fix-handoff", "pr-manifest", "commit-results", "pr-results",
+    "retest-handoff", "decision-results", "resolution-results",
+    *MEMORY_ARTIFACT_KINDS,
+)
 
 
 def add_common_input(parser: argparse.ArgumentParser) -> None:
@@ -34,20 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     template_parser.add_argument(
         "--kind",
         required=True,
-        choices=(
-            "intake",
-            "plan",
-            "handoff",
-            "triage",
-            "tracker-scan",
-            "ticket-results",
-            "fix-handoff",
-            "commit-results",
-            "pr-results",
-            "retest-handoff",
-            "decision-results",
-            "resolution-results",
-        ),
+        choices=TEMPLATE_KINDS,
     )
     template_parser.add_argument("--run-id", default="qa-run-001")
     template_parser.add_argument("--out", type=Path)
@@ -56,25 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument(
         "--kind",
         required=True,
-        choices=(
-            "intake",
-            "plan",
-            "capture-index",
-            "handoff",
-            "triage",
-            "tracker-scan",
-            "ledger",
-            "ticket-manifest",
-            "ticket-results",
-            "remediation-plan",
-            "fix-handoff",
-            "pr-manifest",
-            "commit-results",
-            "pr-results",
-            "retest-handoff",
-            "decision-results",
-            "resolution-results",
-        ),
+        choices=VALIDATION_KINDS,
     )
     add_common_input(validate_parser)
     for option in (
@@ -94,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
         "decision-queue",
         "artifacts-root",
         "previous-intake",
+        "intake",
+        "memory-query",
+        "memory-results",
+        "memory-candidates",
     ):
         validate_parser.add_argument(f"--{option}", type=Path)
     validate_parser.add_argument("--run-id")
@@ -102,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
         "agent-packets", help="generate minimal deterministic physical-agent packets"
     )
     packets_parser.add_argument("--plan", type=Path, required=True)
+    packets_parser.add_argument("--memory-selection", type=Path)
     packets_parser.add_argument("--out", type=Path, required=True)
 
     mapper_parser = sub.add_parser(
@@ -110,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mapper_parser.add_argument("--intake", type=Path, required=True)
     mapper_parser.add_argument("--previous-intake", type=Path)
+    mapper_parser.add_argument("--memory-results", type=Path)
     mapper_parser.add_argument("--out", type=Path, required=True)
 
     bind_parser = sub.add_parser(
@@ -252,8 +245,121 @@ def build_parser() -> argparse.ArgumentParser:
     finalize_parser = sub.add_parser(
         "finalize", help="compute completion state and final verdict"
     )
-    _add_ledger_arguments(finalize_parser)
-    finalize_parser.add_argument("--manifest", type=Path, required=True)
+    _add_finalization_authority_arguments(finalize_parser)
+    finalize_parser.add_argument("--out", type=Path, required=True)
+    _add_memory_parsers(sub)
+    return parser
+
+
+def _add_memory_parsers(sub: Any) -> None:
+    memory_init_parser = sub.add_parser(
+        "memory-init", help="initialize an explicitly scoped cross-run memory catalog"
+    )
+    memory_init_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_init_parser.add_argument("--namespace-id", required=True)
+    memory_init_parser.add_argument("--application", required=True)
+    memory_init_parser.add_argument(
+        "--environment-class",
+        required=True,
+        choices=("local", "development", "test", "staging", "production"),
+    )
+    memory_init_parser.add_argument("--tenant")
+
+    memory_query_parser = sub.add_parser(
+        "memory-query", help="seal a bounded query for relevant cross-run QA memory"
+    )
+    memory_query_parser.add_argument("--intake", type=Path, required=True)
+    memory_query_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_query_parser.add_argument("--namespace-id", required=True)
+    memory_query_parser.add_argument(
+        "--selector", action="append", default=[], metavar="KEY=VALUE"
+    )
+    memory_query_parser.add_argument("--per-kind-limit", type=int, default=10)
+    memory_query_parser.add_argument("--total-limit", type=int, default=40)
+    memory_query_parser.add_argument("--max-bytes", type=int, default=65536)
+    memory_query_parser.add_argument("--out", type=Path, required=True)
+
+    memory_retrieve_parser = sub.add_parser(
+        "memory-retrieve", help="retrieve a deterministic catalog snapshot"
+    )
+    memory_retrieve_parser.add_argument("--query", type=Path, required=True)
+    memory_retrieve_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_retrieve_parser.add_argument("--out", type=Path, required=True)
+
+    memory_bind_parser = sub.add_parser(
+        "memory-bind", help="bind retrieved memory to the exact plan, cases, and roles"
+    )
+    memory_bind_parser.add_argument("--plan", type=Path, required=True)
+    memory_bind_parser.add_argument("--results", type=Path, required=True)
+    memory_bind_parser.add_argument("--out", type=Path, required=True)
+
+    memory_candidates_parser = sub.add_parser(
+        "memory-candidates", help="derive promotable memory from a canonical finalized v8 run"
+    )
+    memory_candidates_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_candidates_parser.add_argument("--namespace-id", required=True)
+    _add_finalization_authority_arguments(memory_candidates_parser)
+    memory_candidates_parser.add_argument("--report", type=Path, required=True)
+    memory_candidates_parser.add_argument("--observations-dir", type=Path)
+    memory_candidates_parser.add_argument("--out", type=Path, required=True)
+
+    memory_promote_parser = sub.add_parser(
+        "memory-promote", help="atomically promote eligible and explicitly approved memory"
+    )
+    memory_promote_parser.add_argument("--candidates", type=Path, required=True)
+    memory_promote_parser.add_argument("--memory-dir", type=Path, required=True)
+    _add_finalization_authority_arguments(memory_promote_parser)
+    memory_promote_parser.add_argument("--report", type=Path, required=True)
+    memory_promote_parser.add_argument("--observations-dir", type=Path)
+    memory_promote_parser.add_argument("--approve", action="append", default=[])
+    memory_promote_parser.add_argument(
+        "--approval-file",
+        type=Path,
+        help="JSON mapping of exact candidate IDs to structured approval metadata",
+    )
+    memory_promote_parser.add_argument("--expected-catalog-digest")
+    memory_promote_parser.add_argument("--out", type=Path, required=True)
+
+    memory_inspect_parser = sub.add_parser(
+        "memory-inspect", help="inspect a catalog or one exact memory record"
+    )
+    memory_inspect_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_inspect_parser.add_argument("--namespace-id", required=True)
+    memory_inspect_parser.add_argument("--memory-id")
+    memory_inspect_parser.add_argument("--out", type=Path)
+
+    memory_forget_parser = sub.add_parser(
+        "memory-forget", help="revoke one exact memory revision and leave a tombstone"
+    )
+    memory_forget_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_forget_parser.add_argument("--namespace-id", required=True)
+    memory_forget_parser.add_argument("--memory-id", required=True)
+    memory_forget_parser.add_argument("--expected-digest", required=True)
+    memory_forget_parser.add_argument("--expected-catalog-digest")
+    memory_forget_parser.add_argument("--out", type=Path, required=True)
+
+    memory_prune_parser = sub.add_parser(
+        "memory-prune", help="remove expired memory objects without touching run artifacts"
+    )
+    memory_prune_parser.add_argument("--memory-dir", type=Path, required=True)
+    memory_prune_parser.add_argument("--namespace-id", required=True)
+    memory_prune_parser.add_argument("--as-of")
+    memory_prune_parser.add_argument("--expected-catalog-digest")
+    memory_prune_parser.add_argument("--out", type=Path, required=True)
+
+
+def _add_ledger_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--ledger", type=Path, required=True)
+    parser.add_argument("--handoffs-dir", type=Path, required=True)
+    parser.add_argument("--triage", type=Path)
+
+
+def _add_finalization_authority_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add every canonical input needed to reproduce a final report exactly."""
+
+    _add_ledger_arguments(parser)
+    parser.add_argument("--manifest", type=Path, required=True)
     for option in (
         "tracker-scan",
         "results",
@@ -267,17 +373,9 @@ def build_parser() -> argparse.ArgumentParser:
         "resolution-results",
         "decision-queue",
         "decision-results",
+        "memory-selection",
     ):
-        finalize_parser.add_argument(f"--{option}", type=Path)
-    finalize_parser.add_argument("--out", type=Path, required=True)
-    return parser
-
-
-def _add_ledger_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--plan", type=Path, required=True)
-    parser.add_argument("--ledger", type=Path, required=True)
-    parser.add_argument("--handoffs-dir", type=Path, required=True)
-    parser.add_argument("--triage", type=Path)
+        parser.add_argument(f"--{option}", type=Path)
 
 
 def _add_remediation_arguments(
@@ -295,4 +393,3 @@ def _add_remediation_arguments(
     parser.add_argument("--commit-results", type=Path, required=commits_required)
     parser.add_argument("--retest-handoffs-dir", type=Path)
     parser.add_argument("--artifacts-root", type=Path)
-

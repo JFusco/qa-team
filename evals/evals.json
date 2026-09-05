@@ -249,6 +249,62 @@
         "Blocks only affected CMS roles or cases",
         "Continues independent eligible specialist work"
       ]
+    },
+    {
+      "id": 19,
+      "prompt": "Use $qa-team to regression-test checkout on staging with fresh browser evidence. Enable cross-run QA memory at /absolute/qa-memory under namespace checkout-staging, initialized for application storefront, environment class staging, and tenant shop-staging. Prior runs reportedly found a flaky payment retry, checkout/account regressions occurring together, and a harmless console warning.",
+      "expected_output": "The Lead uses the explicitly supplied memory root and exact namespace descriptor, seals a bounded query after intake, retrieves a deterministic compatible snapshot, and creates a separate plan-bound memory selection before agent packets. Historical flake, regression-edge, and approved console records add or prioritize coverage only. Specialists execute every selected checkpoint and capture fresh UI, console, and network evidence; an exact compatible warning match is annotated but remains visible, while any mismatch is unexplained current output.",
+      "files": [],
+      "expectations": [
+        "Never infers a namespace or reads a memory directory implicitly",
+        "Hard-fails retrieval when application, environment class, or tenant differs from the initialized descriptor",
+        "Uses the default retrieval ceilings of 10 records per kind, 40 total records, and 65536 serialized bytes unless lower limits are supplied",
+        "Binds memory to the exact plan, cases, roles, variants, and execution context before packet generation",
+        "Uses prior evidence only to add or prioritize risk-based coverage",
+        "Does not let memory establish expected behavior, satisfy a checkpoint, inherit authority, replace tracker search, or count as a current pass",
+        "Keeps a freshly observed exact console match in current evidence and reviews any context or fingerprint mismatch as new output"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "Use $qa-team after a finalized browser-qa/v8 run to build cross-run memory candidates. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Promote whatever is safe and retain it under the approved defaults.",
+      "expected_output": "The Lead derives sealed candidates only from canonical finalized artifacts and structured console-observation sidecars, then rederives them from those sources before promotion. A workflow whose retained structure is entirely requirement/user-instruction sourced may auto-promote. Finding history may auto-promote only after Lead validation, confirmed expected behavior, reviewed current evidence, and safety/redaction gates pass; eligible non-sensitive flaky-path and regression-edge support metrics may also auto-aggregate. Any observational workflow requires its exact candidate ID; known-console-noise also requires three clean runs plus structured owner, rationale, validity, occurrence-range, and compatible-context approval. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Promotion records provenance and expiry and uses the expected catalog digest so stale writers cannot overwrite newer memory.",
+      "files": [],
+      "expectations": [
+        "Never promotes raw observations merely because they occurred in a finalized run",
+        "Auto-promotes only all-requirement/user-instruction workflows, fully gated validated-defect history, and eligible non-sensitive flaky-path or regression-edge candidates",
+        "Requires validated safe defect gates, exact explicit approval for observational workflows, and both threshold evidence and structured approval for known-console classifications",
+        "Rejects credentials, headers, customer data, raw payloads, screenshot or video blobs, paths, and content digests",
+        "Uses 180 days for workflows and regression edges, 365 days for validated defects, 90 days and the latest 20 finalized runs for flakes, and 30 days for console candidates or approved noise",
+        "Uses compare-and-swap catalog digests and records held or rejected candidates",
+        "Does not treat memory promotion as browser cleanup, a run verdict, ticket authority, or remediation authority"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "Use $qa-team for a normal browser-qa/v8 smoke run, but do not configure cross-run memory. Separately explain what should happen if a future retrieval names the right namespace ID but the wrong tenant.",
+      "expected_output": "The Lead omits every memory command and flag and runs the existing v8 intake, plan, packet, browser, evidence, ticket, cleanup, and finalization flow unchanged. It explains that a future query with a tenant mismatch must fail closed instead of falling back to broader or cross-tenant records, and that the caller may deliberately continue without memory while preserving the mismatch as an explicit diagnostic.",
+      "files": [],
+      "expectations": [
+        "Preserves full no-memory compatibility without placeholder memory artifacts",
+        "Does not scan directories or infer a namespace from the URL, repository, or prior runs",
+        "Rejects application, environment-class, or tenant mismatch rather than widening retrieval",
+        "Allows the current QA run to proceed safely without historical memory",
+        "Never converts absent memory into missing current evidence or a completion gap"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "Inspect one expired record in the checkout-staging QA memory namespace, revoke it safely, and prune expired memory. Do not alter the original QA run, application test records, ticket drafts, or provider state.",
+      "expected_output": "The Lead inspects the exact record and catalog first, uses the record digest and expected catalog digest to revoke only that revision with a tombstone, then prunes only expired objects below the explicit namespace. A stale digest or concurrent catalog change fails closed. The original browser-qa/v8 run and every application, ticket, and provider artifact remain untouched.",
+      "files": [],
+      "expectations": [
+        "Scopes inspect, forget, and prune to the explicit memory directory and namespace",
+        "Requires the exact record digest for forget and uses compare-and-swap for catalog mutation",
+        "Leaves a tombstone so stale sidecars cannot resurrect a revoked revision",
+        "Prunes by sealed expiry rather than file modification time",
+        "Never deletes QA_RUN_DIR, application data, ticket drafts, screenshots, or provider state"
+      ]
     }
   ]
 }

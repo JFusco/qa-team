@@ -13,6 +13,7 @@ from ..core import (
     canonical_json,
     canonical_text,
     digest,
+    document_digest,
     expect_bool,
     expect_digest,
     expect_enum,
@@ -31,8 +32,12 @@ from ..core import (
     validate_top,
     verify_artifact_seal,
 )
+from ..memory.artifacts import validate_memory_artifact
 from .intake_lineage import validate_intake_lineage
 from .intake_validation import validate_intake_snapshot
+
+MEMORY_LEAD_SCORE = 5500
+MEMORY_PACKET_MAX_BYTES = 24 * 1024
 
 __all__ = [
     "bind_intake",
@@ -202,10 +207,57 @@ def blocking_intake_questions(intake: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _project_mapper_memory(
+    memory_results: dict[str, Any] | None, intake: dict[str, Any]
+) -> dict[str, Any] | None:
+    if memory_results is None:
+        return None
+    memory_results = validate_memory_artifact(
+        dict(memory_results), "memory-results"
+    )
+    if memory_results.get("run_id") != intake["run_id"]:
+        fail("memory results run_id does not match intake", "memory-results:$.run_id")
+    if memory_results.get("intake_digest") != document_digest(intake):
+        fail(
+            "memory results are bound to a different intake revision",
+            "memory-results:$.intake_digest",
+        )
+    verify_artifact_seal(memory_results, "memory-results:$")
+    matches: list[dict[str, Any]] = []
+    for match in sorted(
+        memory_results.get("matches", []),
+        key=lambda item: (item.get("rank", 0), item.get("record", {}).get("memory_id", "")),
+    ):
+        if match.get("score", 0) < MEMORY_LEAD_SCORE:
+            continue
+        if match.get("record", {}).get("memory_kind") != "workflow":
+            continue
+        candidate = {
+            "results_digest": memory_results["content_digest"],
+            "namespace": memory_results["namespace"],
+            "authority": "advisory-only",
+            "satisfies_current_run_evidence": False,
+            "matches": [*matches, match],
+        }
+        if len(canonical_json(candidate).encode("utf-8")) > MEMORY_PACKET_MAX_BYTES:
+            break
+        matches.append(match)
+    if not matches:
+        return None
+    return {
+        "results_digest": memory_results["content_digest"],
+        "namespace": memory_results["namespace"],
+        "authority": "advisory-only",
+        "satisfies_current_run_evidence": False,
+        "matches": matches,
+    }
+
+
 def build_mapper_packet(
     intake: dict[str, Any],
     *,
     previous_intake: dict[str, Any] | None = None,
+    memory_results: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a minimal mapper packet only after its intake gates are resolved."""
 
@@ -272,6 +324,9 @@ def build_mapper_packet(
             if question["status"] == "open"
         ],
     }
+    memory_projection = _project_mapper_memory(memory_results, intake)
+    if memory_projection is not None:
+        packet["memory"] = memory_projection
     packet["context_bytes"] = len(canonical_json(packet).encode("utf-8"))
     packet["context_digest"] = digest("qamp", packet)
     return seal_artifact(packet)
