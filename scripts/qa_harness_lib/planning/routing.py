@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
-from .core import ROLES, SCHEMA_VERSION, canonical_json, digest
-from .cms import project_cms_contract
+from ..core import ROLES, SCHEMA_VERSION, canonical_json, digest
+from ..cms.contract import project_cms_contract
 from .intake import blocking_intake_questions
 
 __all__ = [

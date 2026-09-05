@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 import qa_harness_lib.cli as cli_module
+from qa_harness_lib.cli import validation as cli_validation_module
 from scripts.tests.unit.harness_plan_fixtures import remediation_plan_fixture
 from scripts.tests.unit.harness_result_fixtures import capture_index_fixture
 
@@ -374,18 +375,18 @@ class RetestCaptureBindingTests(unittest.TestCase):
             str(artifacts_root),
         ]
         with (
-            mock.patch.object(cli_module, "read_json", return_value={}),
-            mock.patch.object(cli_module, "validate_plan", return_value=self.plan),
+            mock.patch.object(cli_validation_module, "read_json", return_value={}),
+            mock.patch.object(cli_validation_module, "validate_plan", return_value=self.plan),
             mock.patch.object(
-                cli_module,
+                cli_validation_module,
                 "load_remediation_authority",
                 return_value=({}, None, {}, {}, self.remediation_plan),
             ),
-            mock.patch.object(cli_module, "load_fix_handoffs", return_value=[]),
-            mock.patch.object(cli_module, "validate_commit_results", return_value={}),
-            mock.patch.object(cli_module, "validate_pr_manifest", return_value=self.pr_manifest),
-            mock.patch.object(cli_module, "validate_pr_results", return_value=self.pr_results),
-            mock.patch.object(cli_module, "validate_retest_handoff", return_value={}) as validator,
+            mock.patch.object(cli_validation_module, "load_fix_handoffs", return_value=[]),
+            mock.patch.object(cli_validation_module, "validate_commit_results", return_value={}),
+            mock.patch.object(cli_validation_module, "validate_pr_manifest", return_value=self.pr_manifest),
+            mock.patch.object(cli_validation_module, "validate_pr_results", return_value=self.pr_results),
+            mock.patch.object(cli_validation_module, "validate_retest_handoff", return_value={}) as validator,
             mock.patch.object(cli_module, "print_json"),
             contextlib.redirect_stdout(io.StringIO()),
         ):

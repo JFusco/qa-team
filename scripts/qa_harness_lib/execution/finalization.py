@@ -4,48 +4,49 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from .core import CHECKPOINT_STATUS_VALUES, CLEANUP_DISPOSITION_VALUES, FINAL_COVERAGE_VALUES, FINAL_FAIL, FINAL_INCOMPLETE, FINAL_PASS, FINAL_PASS_WITH_ISSUES, SCHEMA_VERSION, SPECIALIST_ROLE_VALUES, TICKET_RESULT_VALUES, canonical_json, document_digest, fail, verify_artifact_seal
-from .tracking import validate_ticket_results
+from ..core import (
+    CHECKPOINT_STATUS_VALUES,
+    CLEANUP_DISPOSITION_VALUES,
+    FINAL_COVERAGE_VALUES,
+    FINAL_FAIL,
+    FINAL_INCOMPLETE,
+    FINAL_PASS,
+    FINAL_PASS_WITH_ISSUES,
+    SCHEMA_VERSION,
+    SPECIALIST_ROLE_VALUES,
+    TICKET_RESULT_VALUES,
+    canonical_json,
+    document_digest,
+    fail,
+    verify_artifact_seal,
+)
+from ..tickets.tracking import validate_ticket_results
 from .ledger import validate_ledger
-from .ticketing import summarize_ticket_handoff, validate_manifest
-from .remediation import latest_fix_handoffs, validate_commit_results, validate_fix_handoff, validate_pr_manifest, validate_pr_results, validate_remediation_plan
-from .remediation_retest import build_decision_queue, validate_decision_results, validate_resolution_results, validate_retest_handoff
-from .routing import build_agent_packets
-from .intake import blocking_intake_questions
+from ..tickets.manifest import validate_manifest
+from ..tickets.summary import summarize_ticket_handoff
+from ..remediation.pr import validate_pr_manifest, validate_pr_results
+from ..remediation.support import latest_fix_handoffs
+from ..remediation.workflow import (
+    validate_commit_results,
+    validate_fix_handoff,
+    validate_remediation_plan,
+)
+from ..remediation.retest import (
+    build_decision_queue,
+    validate_decision_results,
+    validate_resolution_results,
+    validate_retest_handoff,
+)
+from ..planning.routing import build_agent_packets
+from ..planning.intake import blocking_intake_questions
 
 __all__ = [
     "finalize_run",
 ]
 
-def finalize_run(
-    plan: dict[str, Any],
-    ledger: dict[str, Any],
-    manifest: dict[str, Any],
-    results: dict[str, Any] | None,
-    scan: dict[str, Any] | None = None,
-    *,
-    remediation_plan: dict[str, Any] | None = None,
-    pr_manifest: dict[str, Any] | None = None,
-    pr_results: dict[str, Any] | None = None,
-    fix_handoffs: list[tuple[str, dict[str, Any]]] | None = None,
-    commit_results: dict[str, Any] | None = None,
-    retest_handoffs: list[dict[str, Any]] | None = None,
-    retest_artifacts_root: Path | None = None,
-    resolution_results: dict[str, Any] | None = None,
-    decision_queue: dict[str, Any] | None = None,
-    decision_results: dict[str, Any] | None = None,
-) -> tuple[dict[str, Any], int]:
-    validate_ledger(ledger, plan, "ledger:$")
-    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
-    if results is not None:
-        validate_ticket_results(
-            results,
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
-        )
-    result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
+def _summarize_coverage(
+    plan: dict[str, Any], ledger: dict[str, Any]
+) -> tuple[dict[str, int], dict[str, int], list[str], list[str]]:
     coverage_counts = {status: 0 for status in sorted(FINAL_COVERAGE_VALUES)}
     checkpoint_counts = {status: 0 for status in sorted(CHECKPOINT_STATUS_VALUES)}
     critical_gaps: list[str] = []
@@ -69,6 +70,15 @@ def finalize_run(
         if blocked_attempts and row["disposition"] != "blocked":
             residual.append(f"{case_id}: blocked attempts retained ({', '.join(sorted(blocked_attempts))})")
 
+    return coverage_counts, checkpoint_counts, critical_gaps, residual
+
+
+def _summarize_agents(
+    plan: dict[str, Any], ledger: dict[str, Any],
+    fix_handoffs: list[tuple[str, dict[str, Any]]] | None,
+    retest_handoffs: list[dict[str, Any]] | None,
+    critical_gaps: list[str], residual: list[str],
+) -> tuple[list[dict[str, Any]], set[str], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     executions_by_agent: dict[str, list[dict[str, Any]]] = {}
     for row in ledger["coverage"]:
         for execution in row["executions"]:
@@ -207,6 +217,23 @@ def finalize_run(
         )
     ]
 
+    return (
+        planned_agent_summaries,
+        invoked_roles,
+        blocked_roles,
+        skipped_roles,
+        agent_packets,
+        open_intake_questions,
+        intake,
+        discovery,
+    )
+
+
+def _summarize_tickets_findings_cleanup(
+    plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
+    result_map: dict[str, dict[str, Any]], discovery: dict[str, Any],
+    residual: list[str],
+) -> tuple[dict[str, int], list[str], list[str], list[str], list[dict[str, Any]], dict[str, int], list[str]]:
     ticket_counts = {status: 0 for status in sorted(TICKET_RESULT_VALUES)}
     ticket_incomplete: list[str] = []
     for entry in manifest["entries"]:
@@ -283,6 +310,30 @@ def finalize_run(
     if cleanup_gaps and plan["contract"]["safety"]["cleanup"] == "best-effort":
         residual.extend(cleanup_gaps)
 
+    return (
+        ticket_counts,
+        ticket_incomplete,
+        finding_incomplete,
+        cleanup_gaps,
+        cleanup_artifacts,
+        cleanup_by_disposition,
+        cleanup_incomplete,
+    )
+
+
+def _summarize_remediation(
+    plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
+    results: dict[str, Any] | None, scan: dict[str, Any] | None,
+    remediation_plan: dict[str, Any] | None,
+    pr_manifest: dict[str, Any] | None, pr_results: dict[str, Any] | None,
+    fix_handoffs: list[tuple[str, dict[str, Any]]] | None,
+    commit_results: dict[str, Any] | None,
+    retest_handoffs: list[dict[str, Any]] | None,
+    retest_artifacts_root: Path | None,
+    resolution_results: dict[str, Any] | None,
+    decision_queue: dict[str, Any] | None,
+    decision_results: dict[str, Any] | None,
+) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
     remediation_contract = plan["contract"]["remediation"]
     remediation_incomplete: list[str] = []
     remediation_summary: dict[str, Any] = {
@@ -455,6 +506,14 @@ def finalize_run(
                 )
             remediation_summary["status"] = "complete" if not remediation_incomplete else "incomplete"
 
+    return remediation_contract, remediation_incomplete, remediation_summary
+
+
+def _derive_outcome(
+    ledger: dict[str, Any], residual: list[str], critical_gaps: list[str],
+    ticket_incomplete: list[str], finding_incomplete: list[str],
+    cleanup_incomplete: list[str], remediation_incomplete: list[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str, list[str], str, str, int]:
     known_failure = any(row["disposition"] == "fail" and row["case"]["critical"] for row in ledger["coverage"])
     validated_findings = [item for item in ledger["findings"] if (item.get("triage") or {}).get("disposition") == "validated"]
     severe_findings = [
@@ -497,6 +556,67 @@ def finalize_run(
         exit_code = FINAL_PASS_WITH_ISSUES
     else:
         exit_code = FINAL_FAIL
+    return (
+        validated_findings,
+        severe_findings,
+        known_test_outcome,
+        incomplete_reasons,
+        completion_status,
+        verdict,
+        exit_code,
+    )
+
+
+def finalize_run(
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    results: dict[str, Any] | None,
+    scan: dict[str, Any] | None = None,
+    *,
+    remediation_plan: dict[str, Any] | None = None,
+    pr_manifest: dict[str, Any] | None = None,
+    pr_results: dict[str, Any] | None = None,
+    fix_handoffs: list[tuple[str, dict[str, Any]]] | None = None,
+    commit_results: dict[str, Any] | None = None,
+    retest_handoffs: list[dict[str, Any]] | None = None,
+    retest_artifacts_root: Path | None = None,
+    resolution_results: dict[str, Any] | None = None,
+    decision_queue: dict[str, Any] | None = None,
+    decision_results: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], int]:
+    validate_ledger(ledger, plan, "ledger:$")
+    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
+    if results is not None:
+        validate_ticket_results(
+            results,
+            plan["run_id"],
+            "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest),
+            manifest=manifest,
+        )
+    result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
+    coverage_counts, checkpoint_counts, critical_gaps, residual = _summarize_coverage(plan, ledger)
+    (
+        planned_agent_summaries, invoked_roles, blocked_roles, skipped_roles,
+        agent_packets, open_intake_questions, intake, discovery,
+    ) = _summarize_agents(plan, ledger, fix_handoffs, retest_handoffs, critical_gaps, residual)
+    (
+        ticket_counts, ticket_incomplete, finding_incomplete, cleanup_gaps,
+        cleanup_artifacts, cleanup_by_disposition, cleanup_incomplete,
+    ) = _summarize_tickets_findings_cleanup(plan, ledger, manifest, result_map, discovery, residual)
+    remediation_contract, remediation_incomplete, remediation_summary = _summarize_remediation(
+        plan, ledger, manifest, results, scan, remediation_plan, pr_manifest, pr_results,
+        fix_handoffs, commit_results, retest_handoffs, retest_artifacts_root,
+        resolution_results, decision_queue, decision_results,
+    )
+    (
+        validated_findings, severe_findings, known_test_outcome, incomplete_reasons,
+        completion_status, verdict, exit_code,
+    ) = _derive_outcome(
+        ledger, residual, critical_gaps, ticket_incomplete, finding_incomplete,
+        cleanup_incomplete, remediation_incomplete,
+    )
     ticket_summary = summarize_ticket_handoff(manifest, result_map)
     if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published":
         ticket_summary["next_action"] = {

@@ -4,7 +4,34 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .core import CAPTURE_FILENAME_RE, EXIT_TICKET_CONFLICT, EXIT_VALIDATION, HarnessError, RESULTS_BY_OPERATION, RISK_VALUES, TICKET_RESULT_VALUES, TRIAGE_VALUES, canonical_text, document_digest, expect_bool, expect_digest, expect_enum, expect_id_list, expect_keys, expect_list, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, expect_url, fail, has_secret, required_provider_fields, validate_top
+from ..core import (
+    CAPTURE_FILENAME_RE,
+    EXIT_TICKET_CONFLICT,
+    EXIT_VALIDATION,
+    HarnessError,
+    RESULTS_BY_OPERATION,
+    RISK_VALUES,
+    TICKET_RESULT_VALUES,
+    TRIAGE_VALUES,
+    canonical_text,
+    document_digest,
+    expect_bool,
+    expect_digest,
+    expect_enum,
+    expect_id_list,
+    expect_keys,
+    expect_list,
+    expect_object,
+    expect_shell_safe_argument,
+    expect_stable_id,
+    expect_string,
+    expect_string_list,
+    expect_url,
+    fail,
+    has_secret,
+    required_provider_fields,
+    validate_top,
+)
 from .targets import ticket_url_matches_target
 
 __all__ = ["validate_ticket_record_against_manifest", "validate_ticket_results", "validate_tracker_scan", "validate_triage"]
@@ -82,6 +109,154 @@ def validate_triage(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
         if "notes" in item and item["notes"] is not None:
             expect_string(item["notes"], f"{item_path}.notes")
     return triage
+
+
+def _validate_tracker_match(
+    raw_match: Any,
+    match_index: int,
+    search: dict[str, Any],
+    legacy_key: str | None,
+    plan: dict[str, Any],
+    path: str,
+) -> None:
+    item = search
+    item_path = path
+    key = search["tracking_key"]
+    match_path = f"{item_path}.matches[{match_index}]"
+    match = expect_object(raw_match, match_path)
+    expect_keys(
+        match,
+        match_path,
+        required={
+            "url",
+            "external_id",
+            "state",
+            "title",
+            "key_match",
+            "legacy_key_match",
+            "title_match",
+            "observed_tracking_key",
+            "key_evidence",
+            "screenshot_evidence_validation",
+            "screenshot_evidence",
+        },
+        optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes"},
+    )
+    match_url = expect_url(match["url"], f"{match_path}.url")
+    external_id = expect_string(match["external_id"], f"{match_path}.external_id")
+    target = plan["contract"]["ticketing"].get("target")
+    if target and not ticket_url_matches_target(match_url, external_id, target):
+        fail("tracker match URL does not belong to the planned target", f"{match_path}.url")
+    expect_enum(match["state"], f"{match_path}.state", {"open", "closed", "resolved", "unknown"})
+    match_title = expect_string(match["title"], f"{match_path}.title")
+    key_match = expect_bool(match["key_match"], f"{match_path}.key_match")
+    legacy_key_match = expect_bool(
+        match["legacy_key_match"], f"{match_path}.legacy_key_match"
+    )
+    if legacy_key_match and legacy_key is None:
+        fail(
+            "legacy_key_match requires a planned legacy tracking key",
+            f"{match_path}.legacy_key_match",
+        )
+    if key_match and legacy_key_match:
+        fail(
+            "one tracker match cannot claim both current and legacy keys",
+            match_path,
+        )
+    title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
+    screenshot_validation = expect_enum(
+        match["screenshot_evidence_validation"],
+        f"{match_path}.screenshot_evidence_validation",
+        {"passed", "not-required", "failed"},
+    )
+    screenshot_evidence = expect_list(
+        match["screenshot_evidence"],
+        f"{match_path}.screenshot_evidence",
+    )
+    for evidence_index, raw_evidence in enumerate(screenshot_evidence):
+        evidence_path = f"{match_path}.screenshot_evidence[{evidence_index}]"
+        evidence = expect_object(raw_evidence, evidence_path)
+        expect_keys(
+            evidence,
+            evidence_path,
+            required={"filename", "url", "sha256", "remote_sha256", "verification_evidence"},
+        )
+        filename = expect_string(evidence["filename"], f"{evidence_path}.filename")
+        if not CAPTURE_FILENAME_RE.fullmatch(filename):
+            fail("existing screenshot filename must follow the capture convention", f"{evidence_path}.filename")
+        expect_url(evidence["url"], f"{evidence_path}.url")
+        local_digest = expect_digest(evidence["sha256"], f"{evidence_path}.sha256")
+        remote_digest = expect_digest(evidence["remote_sha256"], f"{evidence_path}.remote_sha256")
+        if local_digest != remote_digest:
+            fail("existing screenshot remote digest does not match its recorded digest", evidence_path)
+        expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
+    if "screenshot_evidence_notes" in match:
+        expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
+    capture_required = plan["contract"]["capture"]["screenshots"] == "required"
+    if capture_required and screenshot_validation == "not-required":
+        fail(
+            "existing-ticket screenshot evidence must be checked for screenshot-required runs",
+            f"{match_path}.screenshot_evidence_validation",
+        )
+    if screenshot_validation == "passed" and not screenshot_evidence:
+        fail(
+            "passed screenshot evidence validation requires a digest-verified attachment",
+            f"{match_path}.screenshot_evidence",
+        )
+    if screenshot_validation != "passed" and screenshot_evidence:
+        fail(
+            "only passed screenshot evidence validation may list qualifying attachments",
+            f"{match_path}.screenshot_evidence",
+        )
+    if screenshot_validation == "failed" and not match.get("screenshot_evidence_notes"):
+        fail(
+            "failed screenshot evidence validation requires diagnostic notes",
+            f"{match_path}.screenshot_evidence_notes",
+        )
+    if not capture_required and screenshot_validation != "not-required":
+        fail(
+            "existing-ticket screenshot evidence must be not-required for screenshot-free runs",
+            f"{match_path}.screenshot_evidence_validation",
+        )
+    if title_match != (canonical_text(match_title) == canonical_text(item["exact_title"])):
+        fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
+    observed_key = match["observed_tracking_key"]
+    key_evidence = match["key_evidence"]
+    if key_match or legacy_key_match:
+        expected_observed_key = key if key_match else legacy_key
+        if expect_string(observed_key, f"{match_path}.observed_tracking_key") != expected_observed_key:
+            fail("observed tracking key must equal the matched current or legacy key", f"{match_path}.observed_tracking_key")
+        expect_string(key_evidence, f"{match_path}.key_evidence")
+    else:
+        if observed_key is not None:
+            observed_key = expect_string(observed_key, f"{match_path}.observed_tracking_key")
+            if not re.fullmatch(r"qa-v1-[0-9a-f]{24}", observed_key):
+                fail("invalid observed tracking key", f"{match_path}.observed_tracking_key")
+            if observed_key in {key, legacy_key}:
+                fail("the matching current or legacy key flag must be true", f"{match_path}.key_match")
+        if key_evidence is not None:
+            expect_string(key_evidence, f"{match_path}.key_evidence")
+    if "requested_metadata_satisfied" in match:
+        expect_bool(match["requested_metadata_satisfied"], f"{match_path}.requested_metadata_satisfied")
+    if "observed_metadata" in match:
+        metadata = expect_object(match["observed_metadata"], f"{match_path}.observed_metadata")
+        expect_keys(metadata, f"{match_path}.observed_metadata", required={"labels", "tags"})
+        expect_string_list(metadata["labels"], f"{match_path}.observed_metadata.labels")
+        expect_string_list(metadata["tags"], f"{match_path}.observed_metadata.tags")
+    if match.get("requested_metadata_satisfied") is True:
+        if "observed_metadata" not in match:
+            fail(
+                "requested_metadata_satisfied requires observed_metadata",
+                f"{match_path}.observed_metadata",
+            )
+        observed = match["observed_metadata"]
+        requested_labels = set(plan["contract"]["ticketing"].get("requested_labels", []))
+        requested_tags = set(plan["contract"]["ticketing"].get("requested_tags", []))
+        if requested_labels - set(observed["labels"]) or requested_tags - set(observed["tags"]):
+            fail(
+                "observed metadata does not satisfy requested tracker metadata",
+                f"{match_path}.requested_metadata_satisfied",
+            )
 
 
 def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
@@ -211,141 +386,7 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
         expect_string(item["exact_title"], f"{item_path}.exact_title")
         expect_enum(item["metadata_validation"], f"{item_path}.metadata_validation", {"passed", "not-required", "failed"})
         for match_index, raw_match in enumerate(expect_list(item["matches"], f"{item_path}.matches")):
-            match_path = f"{item_path}.matches[{match_index}]"
-            match = expect_object(raw_match, match_path)
-            expect_keys(
-                match,
-                match_path,
-                required={
-                    "url",
-                    "external_id",
-                    "state",
-                    "title",
-                    "key_match",
-                    "legacy_key_match",
-                    "title_match",
-                    "observed_tracking_key",
-                    "key_evidence",
-                    "screenshot_evidence_validation",
-                    "screenshot_evidence",
-                },
-                optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes"},
-            )
-            match_url = expect_url(match["url"], f"{match_path}.url")
-            external_id = expect_string(match["external_id"], f"{match_path}.external_id")
-            target = plan["contract"]["ticketing"].get("target")
-            if target and not ticket_url_matches_target(match_url, external_id, target):
-                fail("tracker match URL does not belong to the planned target", f"{match_path}.url")
-            expect_enum(match["state"], f"{match_path}.state", {"open", "closed", "resolved", "unknown"})
-            match_title = expect_string(match["title"], f"{match_path}.title")
-            key_match = expect_bool(match["key_match"], f"{match_path}.key_match")
-            legacy_key_match = expect_bool(
-                match["legacy_key_match"], f"{match_path}.legacy_key_match"
-            )
-            if legacy_key_match and legacy_key is None:
-                fail(
-                    "legacy_key_match requires a planned legacy tracking key",
-                    f"{match_path}.legacy_key_match",
-                )
-            if key_match and legacy_key_match:
-                fail(
-                    "one tracker match cannot claim both current and legacy keys",
-                    match_path,
-                )
-            title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
-            screenshot_validation = expect_enum(
-                match["screenshot_evidence_validation"],
-                f"{match_path}.screenshot_evidence_validation",
-                {"passed", "not-required", "failed"},
-            )
-            screenshot_evidence = expect_list(
-                match["screenshot_evidence"],
-                f"{match_path}.screenshot_evidence",
-            )
-            for evidence_index, raw_evidence in enumerate(screenshot_evidence):
-                evidence_path = f"{match_path}.screenshot_evidence[{evidence_index}]"
-                evidence = expect_object(raw_evidence, evidence_path)
-                expect_keys(
-                    evidence,
-                    evidence_path,
-                    required={"filename", "url", "sha256", "remote_sha256", "verification_evidence"},
-                )
-                filename = expect_string(evidence["filename"], f"{evidence_path}.filename")
-                if not CAPTURE_FILENAME_RE.fullmatch(filename):
-                    fail("existing screenshot filename must follow the capture convention", f"{evidence_path}.filename")
-                expect_url(evidence["url"], f"{evidence_path}.url")
-                local_digest = expect_digest(evidence["sha256"], f"{evidence_path}.sha256")
-                remote_digest = expect_digest(evidence["remote_sha256"], f"{evidence_path}.remote_sha256")
-                if local_digest != remote_digest:
-                    fail("existing screenshot remote digest does not match its recorded digest", evidence_path)
-                expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
-            if "screenshot_evidence_notes" in match:
-                expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
-            capture_required = plan["contract"]["capture"]["screenshots"] == "required"
-            if capture_required and screenshot_validation == "not-required":
-                fail(
-                    "existing-ticket screenshot evidence must be checked for screenshot-required runs",
-                    f"{match_path}.screenshot_evidence_validation",
-                )
-            if screenshot_validation == "passed" and not screenshot_evidence:
-                fail(
-                    "passed screenshot evidence validation requires a digest-verified attachment",
-                    f"{match_path}.screenshot_evidence",
-                )
-            if screenshot_validation != "passed" and screenshot_evidence:
-                fail(
-                    "only passed screenshot evidence validation may list qualifying attachments",
-                    f"{match_path}.screenshot_evidence",
-                )
-            if screenshot_validation == "failed" and not match.get("screenshot_evidence_notes"):
-                fail(
-                    "failed screenshot evidence validation requires diagnostic notes",
-                    f"{match_path}.screenshot_evidence_notes",
-                )
-            if not capture_required and screenshot_validation != "not-required":
-                fail(
-                    "existing-ticket screenshot evidence must be not-required for screenshot-free runs",
-                    f"{match_path}.screenshot_evidence_validation",
-                )
-            if title_match != (canonical_text(match_title) == canonical_text(item["exact_title"])):
-                fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
-            observed_key = match["observed_tracking_key"]
-            key_evidence = match["key_evidence"]
-            if key_match or legacy_key_match:
-                expected_observed_key = key if key_match else legacy_key
-                if expect_string(observed_key, f"{match_path}.observed_tracking_key") != expected_observed_key:
-                    fail("observed tracking key must equal the matched current or legacy key", f"{match_path}.observed_tracking_key")
-                expect_string(key_evidence, f"{match_path}.key_evidence")
-            else:
-                if observed_key is not None:
-                    observed_key = expect_string(observed_key, f"{match_path}.observed_tracking_key")
-                    if not re.fullmatch(r"qa-v1-[0-9a-f]{24}", observed_key):
-                        fail("invalid observed tracking key", f"{match_path}.observed_tracking_key")
-                    if observed_key in {key, legacy_key}:
-                        fail("the matching current or legacy key flag must be true", f"{match_path}.key_match")
-                if key_evidence is not None:
-                    expect_string(key_evidence, f"{match_path}.key_evidence")
-            if "requested_metadata_satisfied" in match:
-                expect_bool(match["requested_metadata_satisfied"], f"{match_path}.requested_metadata_satisfied")
-            if "observed_metadata" in match:
-                metadata = expect_object(match["observed_metadata"], f"{match_path}.observed_metadata")
-                expect_keys(metadata, f"{match_path}.observed_metadata", required={"labels", "tags"})
-                expect_string_list(metadata["labels"], f"{match_path}.observed_metadata.labels")
-                expect_string_list(metadata["tags"], f"{match_path}.observed_metadata.tags")
-            if match.get("requested_metadata_satisfied") is True:
-                if "observed_metadata" not in match:
-                    fail(
-                        "requested_metadata_satisfied requires observed_metadata",
-                        f"{match_path}.observed_metadata",
-                    )
-                observed = match["observed_metadata"]
-                requested_labels = set(plan["contract"]["ticketing"].get("requested_labels", []))
-                requested_tags = set(plan["contract"]["ticketing"].get("requested_tags", []))
-                if requested_labels - set(observed["labels"]) or requested_tags - set(observed["tags"]):
-                    fail(
-                        "observed metadata does not satisfy requested tracker metadata",
-                        f"{match_path}.requested_metadata_satisfied",
-                    )
+            _validate_tracker_match(raw_match, match_index, item, legacy_key, plan, item_path)
     return scan
 
 

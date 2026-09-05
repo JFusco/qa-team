@@ -6,7 +6,7 @@ import re
 from typing import Any, Iterable
 from urllib.parse import urlsplit
 
-from .core import canonical_json, canonical_text
+from ..core import canonical_json, canonical_text
 
 __all__ = [
     "display_json_value",

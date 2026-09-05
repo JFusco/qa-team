@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from .core import EXIT_MERGE_CONFLICT, HarnessError, digest, fail
+from ..core import EXIT_MERGE_CONFLICT, HarnessError, digest, fail
 
 __all__ = ["latest_fix_handoffs", "remediation_decision", "validate_retry_lifecycle"]
 

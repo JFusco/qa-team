@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .core import canonical_json, fail
+from ..core import canonical_json, fail
 
 __all__ = ["validate_intake_lineage"]
 

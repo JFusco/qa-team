@@ -10,7 +10,27 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
-from .core import CAPTURE_FILENAME_RE, CAPTURE_SCHEMA_VERSION, CHROMIUM_VERSION, GIT_SHA_RE, PLAYWRIGHT_VERSION, RFC3339_RE, canonical_json, document_digest, expect_bool, expect_digest, expect_enum, expect_int, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, expect_url, fail
+from ..core import (
+    CAPTURE_FILENAME_RE,
+    CAPTURE_SCHEMA_VERSION,
+    CHROMIUM_VERSION,
+    GIT_SHA_RE,
+    PLAYWRIGHT_VERSION,
+    RFC3339_RE,
+    canonical_json,
+    document_digest,
+    expect_bool,
+    expect_digest,
+    expect_enum,
+    expect_int,
+    expect_keys,
+    expect_list,
+    expect_object,
+    expect_stable_id,
+    expect_string,
+    expect_url,
+    fail,
+)
 
 __all__ = [
     "CaptureTargetBinding",
@@ -235,44 +255,9 @@ def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
     return mode, spec_ids
 
 
-def validate_capture_index(
-    value: Any,
-    path: str,
-    *,
-    plan: dict[str, Any] | None = None,
-    expected_phase: str | None = None,
-    target_binding: CaptureTargetBinding | None = None,
-) -> dict[str, Any]:
-    index = expect_object(value, path)
-    expect_keys(
-        index,
-        path,
-        required={
-            "schema_version",
-            "kind",
-            "run_id",
-            "phase",
-            "case_id",
-            "browser_profile_id",
-            "repro_spec_id",
-            "status",
-            "adapter",
-            "playwright_version",
-            "browser_engine",
-            "browser_version",
-            "os",
-            "viewport",
-            "device_scale_factor",
-            "locale",
-            "timezone_id",
-            "color_scheme",
-            "persona_id",
-            "git_sha",
-            "captures",
-            "failure",
-            "content_digest",
-        },
-    )
+def _validate_capture_runtime(
+    index: dict[str, Any], path: str, expected_phase: str | None
+) -> tuple[str, str, str, str, str, dict[str, Any]]:
     if index["schema_version"] != CAPTURE_SCHEMA_VERSION or index["kind"] != "capture-index":
         fail(f"expected a {CAPTURE_SCHEMA_VERSION} capture-index", path)
     expect_stable_id(index["run_id"], f"{path}.run_id")
@@ -300,9 +285,10 @@ def validate_capture_index(
     expect_keys(viewport, f"{path}.viewport", required={"width", "height"})
     expect_int(viewport["width"], f"{path}.viewport.width", minimum=1)
     expect_int(viewport["height"], f"{path}.viewport.height", minimum=1)
-    if isinstance(index["device_scale_factor"], bool) or not isinstance(index["device_scale_factor"], (int, float)):
+    scale = index["device_scale_factor"]
+    if isinstance(scale, bool) or not isinstance(scale, (int, float)):
         fail("expected a number", f"{path}.device_scale_factor")
-    if index["device_scale_factor"] <= 0 or index["device_scale_factor"] > 4:
+    if scale <= 0 or scale > 4:
         fail("device_scale_factor must be greater than 0 and at most 4", f"{path}.device_scale_factor")
     expect_string(index["locale"], f"{path}.locale")
     expect_string(index["timezone_id"], f"{path}.timezone_id")
@@ -311,86 +297,67 @@ def validate_capture_index(
     git_sha = expect_string(index["git_sha"], f"{path}.git_sha")
     if not GIT_SHA_RE.fullmatch(git_sha):
         fail("git_sha must be a full lowercase commit SHA", f"{path}.git_sha")
+    return phase, case_id, profile_id, repro_spec_id, status, index_os
 
-    resolved_binding: CaptureTargetBinding | None = None
+
+def _resolve_capture_binding(
+    phase: str,
+    plan: dict[str, Any] | None,
+    target_binding: CaptureTargetBinding | None,
+    path: str,
+) -> CaptureTargetBinding | None:
     if phase == "initial":
         if target_binding is not None:
-            fail(
-                "initial capture authority is derived only from the plan target",
-                f"{path}.phase",
+            fail("initial capture authority is derived only from the plan target", f"{path}.phase")
+        if plan is None:
+            return None
+        origins = frozenset(
+            canonical_http_origin(
+                origin, f"{path}.plan.contract.target.allowed_origins[{index}]"
             )
-        if plan is not None:
-            resolved_binding = CaptureTargetBinding(
-                phase="initial",
-                git_sha=plan["contract"]["target"]["git_sha"],
-                allowed_origins=frozenset(
-                    canonical_http_origin(
-                        origin,
-                        f"{path}.plan.contract.target.allowed_origins[{origin_index}]",
-                    )
-                    for origin_index, origin in enumerate(
-                        plan["contract"]["target"]["allowed_origins"]
-                    )
-                ),
-            )
-    else:
-        if target_binding is None:
-            fail(
-                "retest capture indexes require an explicit verified PR target binding",
-                f"{path}.phase",
-            )
-        if not isinstance(target_binding, CaptureTargetBinding):
-            fail("expected a CaptureTargetBinding", f"{path}.target_binding")
-        if target_binding.phase != "retest":
-            fail("capture target binding phase does not match the index", f"{path}.target_binding.phase")
-        if not GIT_SHA_RE.fullmatch(target_binding.git_sha):
-            fail(
-                "capture target binding git_sha must be a full lowercase commit SHA",
-                f"{path}.target_binding.git_sha",
-            )
-        if not isinstance(target_binding.allowed_origins, frozenset) or not target_binding.allowed_origins:
-            fail("capture target binding requires at least one allowed origin", f"{path}.target_binding.allowed_origins")
-        binding_origins = [
-            expect_string(origin, f"{path}.target_binding.allowed_origins[{origin_index}]")
-            for origin_index, origin in enumerate(target_binding.allowed_origins)
-        ]
-        normalized_binding_origins: set[str] = set()
-        for origin_index, origin in enumerate(sorted(binding_origins)):
-            origin_path = f"{path}.target_binding.allowed_origins[{origin_index}]"
-            parsed_origin = urlsplit(expect_string(origin, origin_path))
-            if parsed_origin.path not in {"", "/"} or parsed_origin.query or parsed_origin.fragment:
-                fail("capture target bindings require origins without path, query, or fragment", origin_path)
-            normalized_binding_origins.add(canonical_http_origin(origin, origin_path))
-        resolved_binding = CaptureTargetBinding(
-            phase="retest",
-            git_sha=target_binding.git_sha,
-            allowed_origins=frozenset(normalized_binding_origins),
+            for index, origin in enumerate(plan["contract"]["target"]["allowed_origins"])
         )
+        return CaptureTargetBinding(
+            phase="initial", git_sha=plan["contract"]["target"]["git_sha"], allowed_origins=origins
+        )
+    if target_binding is None:
+        fail("retest capture indexes require an explicit verified PR target binding", f"{path}.phase")
+    if not isinstance(target_binding, CaptureTargetBinding):
+        fail("expected a CaptureTargetBinding", f"{path}.target_binding")
+    if target_binding.phase != "retest":
+        fail("capture target binding phase does not match the index", f"{path}.target_binding.phase")
+    if not GIT_SHA_RE.fullmatch(target_binding.git_sha):
+        fail("capture target binding git_sha must be a full lowercase commit SHA", f"{path}.target_binding.git_sha")
+    if not isinstance(target_binding.allowed_origins, frozenset) or not target_binding.allowed_origins:
+        fail("capture target binding requires at least one allowed origin", f"{path}.target_binding.allowed_origins")
+    normalized: set[str] = set()
+    for index, origin in enumerate(sorted(target_binding.allowed_origins)):
+        origin_path = f"{path}.target_binding.allowed_origins[{index}]"
+        parsed = urlsplit(expect_string(origin, origin_path))
+        if parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+            fail("capture target bindings require origins without path, query, or fragment", origin_path)
+        normalized.add(canonical_http_origin(origin, origin_path))
+    return CaptureTargetBinding(
+        phase="retest", git_sha=target_binding.git_sha, allowed_origins=frozenset(normalized)
+    )
 
-    captures = expect_list(index["captures"], f"{path}.captures")
+
+def _validate_capture_records(
+    value: Any, path: str
+) -> tuple[list[dict[str, Any]], set[str], int]:
+    captures = expect_list(value, f"{path}.captures")
     checkpoint_ids: set[str] = set()
     filenames: set[str] = set()
     successful = 0
-    for capture_index, raw_capture in enumerate(captures):
-        capture_path = f"{path}.captures[{capture_index}]"
+    for index, raw_capture in enumerate(captures):
+        capture_path = f"{path}.captures[{index}]"
         capture = expect_object(raw_capture, capture_path)
         capture_status = expect_enum(capture.get("status"), f"{capture_path}.status", {"succeeded", "failed"})
         if capture_status == "succeeded":
-            expect_keys(
-                capture,
-                capture_path,
-                required={
-                    "checkpoint_id",
-                    "status",
-                    "filename",
-                    "image_path",
-                    "sidecar_path",
-                    "sha256",
-                    "sidecar_digest",
-                    "url",
-                    "local_integrity_verified",
-                },
-            )
+            expect_keys(capture, capture_path, required={
+                "checkpoint_id", "status", "filename", "image_path", "sidecar_path",
+                "sha256", "sidecar_digest", "url", "local_integrity_verified",
+            })
             successful += 1
             expect_url(capture["url"], f"{capture_path}.url")
             if expect_bool(capture["local_integrity_verified"], f"{capture_path}.local_integrity_verified") is not True:
@@ -418,99 +385,110 @@ def validate_capture_index(
             fail("duplicate capture checkpoint or filename", capture_path)
         checkpoint_ids.add(checkpoint_id)
         filenames.add(filename)
+    return captures, checkpoint_ids, successful
 
+
+def _validate_capture_completion(
+    index: dict[str, Any], captures: list[dict[str, Any]], successful: int, path: str
+) -> None:
+    status = index["status"]
     failure = index["failure"]
     if status == "completed":
         if failure is not None or successful == 0 or any(item["status"] != "succeeded" for item in captures):
             fail("completed capture indexes require at least one successful checkpoint and no failure", path)
-    else:
-        failure_obj = expect_object(failure, f"{path}.failure")
-        expect_keys(
-            failure_obj,
-            f"{path}.failure",
-            required={"step_index", "step_kind", "code", "message"},
-            optional={"path", "details"},
-        )
-        expect_int(failure_obj["step_index"], f"{path}.failure.step_index", minimum=0)
-        expect_enum(failure_obj["step_kind"], f"{path}.failure.step_kind", {"action", "checkpoint"})
-        expect_string(failure_obj["code"], f"{path}.failure.code")
-        expect_string(failure_obj["message"], f"{path}.failure.message")
+        return
+    failure_obj = expect_object(failure, f"{path}.failure")
+    expect_keys(failure_obj, f"{path}.failure", required={"step_index", "step_kind", "code", "message"}, optional={"path", "details"})
+    expect_int(failure_obj["step_index"], f"{path}.failure.step_index", minimum=0)
+    expect_enum(failure_obj["step_kind"], f"{path}.failure.step_kind", {"action", "checkpoint"})
+    expect_string(failure_obj["code"], f"{path}.failure.code")
+    expect_string(failure_obj["message"], f"{path}.failure.message")
 
+
+def _validate_capture_plan_context(
+    index: dict[str, Any], plan: dict[str, Any], checkpoint_ids: set[str], path: str
+) -> None:
+    if index["run_id"] != plan["run_id"]:
+        fail("capture index run_id does not match plan", f"{path}.run_id")
+    case_map = {item["case_id"]: item for item in plan["coverage"]}
+    case_id = index["case_id"]
+    if case_id not in case_map:
+        fail("capture index references an unknown case_id", f"{path}.case_id")
+    case = case_map[case_id]
+    if index["browser_profile_id"] != case["variants"]["browser_profile"]:
+        fail("capture index browser profile does not match the case", f"{path}.browser_profile_id")
+    if index["persona_id"] != case["variants"]["persona"]:
+        fail("capture index persona does not match the case", f"{path}.persona_id")
+    if index["repro_spec_id"] != case.get("capture_spec_id"):
+        fail("capture index repro spec does not match the case", f"{path}.repro_spec_id")
+    profile = {item["profile_id"]: item for item in plan["contract"]["browser_profiles"]}[index["browser_profile_id"]]
+    expected_runtime = {
+        "browser_version": profile["version"], "viewport": profile["viewport"],
+        "device_scale_factor": profile["device_scale_factor"], "locale": profile["locale"],
+        "timezone_id": profile["timezone_id"], "color_scheme": profile["color_scheme"],
+    }
+    for field, expected in expected_runtime.items():
+        if index[field] != expected:
+            fail("capture index context differs from the pinned browser profile", f"{path}.{field}")
+    index_os = index["os"]
+    if index_os["platform"] != profile["os"]["platform"] or index_os["arch"] != profile["os"]["arch"]:
+        fail("capture index OS differs from the pinned browser profile", f"{path}.os")
+    repro_map = {item["spec_id"]: item for item in plan["contract"]["capture"].get("repro_specs", [])}
+    expected = {
+        item["checkpoint_id"]: item
+        for item in repro_map[index["repro_spec_id"]]["steps"]
+        if item["kind"] == "checkpoint"
+    }
+    for capture_index, capture in enumerate(index["captures"]):
+        checkpoint = expected.get(capture["checkpoint_id"])
+        if checkpoint is None or checkpoint["filename"] != capture["filename"]:
+            fail("capture index checkpoint is not declared by the plan", f"{path}.captures[{capture_index}]")
+    if index["status"] == "completed" and checkpoint_ids != set(expected):
+        fail("completed capture index must contain every planned checkpoint exactly once", f"{path}.captures", details={"expected": sorted(expected), "received": sorted(checkpoint_ids)})
+
+
+def _validate_capture_binding(
+    index: dict[str, Any], binding: CaptureTargetBinding | None, path: str
+) -> None:
+    if binding is None:
+        return
+    if index["git_sha"] != binding.git_sha:
+        fail("capture index git_sha does not match the tested target commit", f"{path}.git_sha")
+    for capture_index, capture in enumerate(index["captures"]):
+        if capture["status"] != "succeeded":
+            continue
+        url_path = f"{path}.captures[{capture_index}].url"
+        if canonical_http_origin(capture["url"], url_path) not in binding.allowed_origins:
+            fail("capture URL is outside the target binding's allowed origins", url_path)
+
+
+def validate_capture_index(
+    value: Any,
+    path: str,
+    *,
+    plan: dict[str, Any] | None = None,
+    expected_phase: str | None = None,
+    target_binding: CaptureTargetBinding | None = None,
+) -> dict[str, Any]:
+    index = expect_object(value, path)
+    expect_keys(index, path, required={
+        "schema_version", "kind", "run_id", "phase", "case_id", "browser_profile_id",
+        "repro_spec_id", "status", "adapter", "playwright_version", "browser_engine",
+        "browser_version", "os", "viewport", "device_scale_factor", "locale", "timezone_id",
+        "color_scheme", "persona_id", "git_sha", "captures", "failure", "content_digest",
+    })
+    phase, *_ = _validate_capture_runtime(index, path, expected_phase)
+    binding = _resolve_capture_binding(phase, plan, target_binding, path)
+    captures, checkpoint_ids, successful = _validate_capture_records(index["captures"], path)
+    _validate_capture_completion(index, captures, successful, path)
     content_digest = expect_digest(index["content_digest"], f"{path}.content_digest")
     unsealed = dict(index)
     unsealed.pop("content_digest")
     if content_digest != document_digest(unsealed):
         fail("capture index content_digest does not match its content", f"{path}.content_digest")
-
     if plan is not None:
-        if index["run_id"] != plan["run_id"]:
-            fail("capture index run_id does not match plan", f"{path}.run_id")
-        case_map = {item["case_id"]: item for item in plan["coverage"]}
-        if case_id not in case_map:
-            fail("capture index references an unknown case_id", f"{path}.case_id")
-        case = case_map[case_id]
-        if profile_id != case["variants"]["browser_profile"]:
-            fail("capture index browser profile does not match the case", f"{path}.browser_profile_id")
-        if persona_id != case["variants"]["persona"]:
-            fail("capture index persona does not match the case", f"{path}.persona_id")
-        if repro_spec_id != case.get("capture_spec_id"):
-            fail("capture index repro spec does not match the case", f"{path}.repro_spec_id")
-        profile_map = {item["profile_id"]: item for item in plan["contract"]["browser_profiles"]}
-        profile = profile_map[profile_id]
-        expected_runtime = {
-            "browser_version": profile["version"],
-            "viewport": profile["viewport"],
-            "device_scale_factor": profile["device_scale_factor"],
-            "locale": profile["locale"],
-            "timezone_id": profile["timezone_id"],
-            "color_scheme": profile["color_scheme"],
-        }
-        for field, expected in expected_runtime.items():
-            if index[field] != expected:
-                fail("capture index context differs from the pinned browser profile", f"{path}.{field}")
-        if index_os["platform"] != profile["os"]["platform"] or index_os["arch"] != profile["os"]["arch"]:
-            fail("capture index OS differs from the pinned browser profile", f"{path}.os")
-        repro_map = {
-            item["spec_id"]: item
-            for item in plan["contract"]["capture"].get("repro_specs", [])
-        }
-        expected_checkpoints = {
-            item["checkpoint_id"]: item
-            for item in repro_map[repro_spec_id]["steps"]
-            if item["kind"] == "checkpoint"
-        }
-        for capture_index, capture in enumerate(captures):
-            expected_checkpoint = expected_checkpoints.get(capture["checkpoint_id"])
-            if expected_checkpoint is None or expected_checkpoint["filename"] != capture["filename"]:
-                fail(
-                    "capture index checkpoint is not declared by the plan",
-                    f"{path}.captures[{capture_index}]",
-                )
-        if status == "completed" and checkpoint_ids != set(expected_checkpoints):
-            fail(
-                "completed capture index must contain every planned checkpoint exactly once",
-                f"{path}.captures",
-                details={
-                    "expected": sorted(expected_checkpoints),
-                    "received": sorted(checkpoint_ids),
-                },
-            )
-    if resolved_binding is not None:
-        if git_sha != resolved_binding.git_sha:
-            fail(
-                "capture index git_sha does not match the tested target commit",
-                f"{path}.git_sha",
-            )
-        for capture_index, capture in enumerate(captures):
-            if capture["status"] != "succeeded":
-                continue
-            capture_url_path = f"{path}.captures[{capture_index}].url"
-            observed_origin = canonical_http_origin(capture["url"], capture_url_path)
-            if observed_origin not in resolved_binding.allowed_origins:
-                fail(
-                    "capture URL is outside the target binding's allowed origins",
-                    capture_url_path,
-                )
+        _validate_capture_plan_context(index, plan, checkpoint_ids, path)
+    _validate_capture_binding(index, binding, path)
     return index
 
 

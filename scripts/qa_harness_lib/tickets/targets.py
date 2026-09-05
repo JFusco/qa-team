@@ -6,7 +6,29 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
-from .core import AZURE_NAME_RE, AZURE_ORGANIZATION_RE, COMMIT_POLICY_SOURCES, GITHUB_OWNER_RE, GITHUB_REPO_RE, GIT_SHA_RE, PR_TEMPLATE_VERSION, REMEDIATION_MODES, SOURCE_PROVIDERS, canonical_text, expect_bool, expect_digest, expect_enum, expect_int, expect_keys, expect_object, expect_shell_safe_argument, expect_stable_id, expect_string, expect_string_list, fail
+from ..core import (
+    AZURE_NAME_RE,
+    AZURE_ORGANIZATION_RE,
+    COMMIT_POLICY_SOURCES,
+    GITHUB_OWNER_RE,
+    GITHUB_REPO_RE,
+    GIT_SHA_RE,
+    PR_TEMPLATE_VERSION,
+    REMEDIATION_MODES,
+    SOURCE_PROVIDERS,
+    canonical_text,
+    expect_bool,
+    expect_digest,
+    expect_enum,
+    expect_int,
+    expect_keys,
+    expect_object,
+    expect_shell_safe_argument,
+    expect_stable_id,
+    expect_string,
+    expect_string_list,
+    fail,
+)
 
 __all__ = [
     "ticket_url_matches_target",
