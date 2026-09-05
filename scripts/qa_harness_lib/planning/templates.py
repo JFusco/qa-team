@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..core import EXIT_USAGE, HarnessError
+from ..memory import build_memory_template
 from .execution_templates import build_handoff_template
 from .intake import build_intake_template
 from .plan_templates import build_plan_template
@@ -21,6 +22,8 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
         return build_plan_template(run_id)
     if kind == "handoff":
         return build_handoff_template(run_id)
+    if kind.startswith("memory-") or kind == "console-observations":
+        return build_memory_template(kind, run_id)
     result = build_result_template(kind, run_id)
     if result is not None:
         return result

@@ -3,14 +3,62 @@ from __future__ import annotations
 
 from typing import Any, Callable, Iterable
 
-from ..core import ROLES, SCHEMA_VERSION, canonical_json, digest
+from ..core import (
+    ROLES,
+    SCHEMA_VERSION,
+    canonical_json,
+    digest,
+    document_digest,
+    fail,
+)
 from ..cms.contract import project_cms_contract
+from ..memory.artifacts import validate_memory_artifact
 from .intake import blocking_intake_questions
 
 __all__ = [
     "assignment_intake_projection",
     "build_agent_packets",
 ]
+
+MEMORY_PACKET_MAX_BYTES = 24 * 1024
+
+
+def _project_memory_selection(
+    memory_selection: dict[str, Any] | None,
+    plan: dict[str, Any],
+    case_ids: list[str],
+) -> dict[str, Any] | None:
+    if memory_selection is None:
+        return None
+    memory_selection = validate_memory_artifact(
+        dict(memory_selection), "memory-selection", plan=plan
+    )
+    if memory_selection.get("run_id") != plan["run_id"]:
+        fail("memory selection run_id does not match plan", "memory-selection:$.run_id")
+    if memory_selection.get("plan_digest") != document_digest(plan):
+        fail("memory selection is bound to a different plan", "memory-selection:$.plan_digest")
+    selected_cases = [
+        selection
+        for selection in memory_selection.get("selections", [])
+        if selection.get("case_id") in set(case_ids) and selection.get("memories")
+    ]
+    if not selected_cases:
+        return None
+    projection = {
+        "selection_digest": memory_selection["content_digest"],
+        "namespace": memory_selection["namespace"],
+        "authority": "advisory-only",
+        "satisfies_current_run_evidence": False,
+        "selections": selected_cases,
+    }
+    projection_bytes = len(canonical_json(projection).encode("utf-8"))
+    if projection_bytes > MEMORY_PACKET_MAX_BYTES:
+        fail(
+            "memory projection exceeds the 24 KiB specialist packet limit",
+            "memory-selection:$.selections",
+            details={"limit": MEMORY_PACKET_MAX_BYTES, "received": projection_bytes},
+        )
+    return projection
 
 
 def assignment_intake_projection(
@@ -54,7 +102,10 @@ def assignment_intake_projection(
         "blocked_cases": blocked,
     }
 
-def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
+def build_agent_packets(
+    plan: dict[str, Any],
+    memory_selection: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Project a validated plan into the smallest deterministic physical-agent contexts."""
 
     contract = plan["contract"]
@@ -200,6 +251,11 @@ def build_agent_packets(plan: dict[str, Any]) -> dict[str, Any]:
                 "roles": sorted(capability_block["roles"]),
                 "case_ids": sorted(capability_block["case_ids"]),
             }
+        memory_projection = _project_memory_selection(
+            memory_selection, plan, projection["case_ids"]
+        )
+        if memory_projection is not None:
+            packet["memory"] = memory_projection
         packet["context_bytes"] = len(canonical_json(packet).encode("utf-8"))
         packet["context_digest"] = digest("qap", packet)
         packets.append(packet)

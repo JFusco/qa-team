@@ -4,7 +4,7 @@ The regression tester provides an independent signal, not merely a replay of def
 
 ## Build the risk map
 
-Use the requested scope plus available diffs, release notes, dependency information, prior defects, and observed runtime behavior. Do not require code access when the assignment is black-box QA.
+Use the requested scope plus available diffs, release notes, dependency information, prior defects, explicitly bound cross-run memory, and observed runtime behavior. Do not require code access when the assignment is black-box QA.
 
 Map risk across:
 
@@ -16,6 +16,14 @@ Map risk across:
 - previous defect clusters and historically fragile transitions when evidence exists.
 
 Assign more coverage where impact and likelihood are high. State assumptions instead of claiming complete regression.
+
+## Use cross-run memory as a risk signal
+
+When the Lead has explicitly configured `QA_MEMORY_DIR` and a matching namespace, it may query, retrieve, and bind a bounded memory selection before agent packets are generated. The first release retains only sealed metadata and structured console observations for workflows, validated defects, flaky paths, regression edges, and known console noise. It does not retain screenshot or video blobs and performs no pixel comparison.
+
+Memory is evidence-backed history, not a current requirement or test result. Use matching records to add or prioritize coverage, choose historically fragile transitions, and explain why modules are tested together. Never use memory to skip current checkpoints, convert an unknown expectation into a defect oracle, inherit ticket or mutation authority, or count a prior pass as current coverage. A future run still needs fresh browser, console, and network evidence.
+
+Accept only records bound to the current namespace and compatible application, environment class, optional tenant, workflow/case identity, variants, and relevant browser context. Treat expired, revoked, incompatible, or conflicting records as stale. A remembered ticket state never replaces the current exact-key tracker search, and an empirical regression edge is correlation for risk planning rather than proof of a shared root cause.
 
 ## Choose the coverage tier
 
