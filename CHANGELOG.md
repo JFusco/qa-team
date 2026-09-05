@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/JFusco/qa-team/compare/v1.2.0...v1.3.0) (2026-09-05)
+
+### Features
+
+* **qa-team:** add evidence-backed cross-run memory ([9901aae](https://github.com/JFusco/qa-team/commit/9901aaed3c295b7fe89e01c561116cbaa694f89e)), closes [#22](https://github.com/JFusco/qa-team/issues/22)
+
 ## [1.2.0](https://github.com/JFusco/qa-team/compare/v1.1.0...v1.2.0) (2026-09-05)
 
 ### Features
