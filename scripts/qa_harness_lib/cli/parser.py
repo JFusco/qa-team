@@ -32,6 +32,9 @@ VALIDATION_KINDS = (
     "ledger", "ticket-manifest", "ticket-results", "remediation-plan",
     "fix-handoff", "pr-manifest", "commit-results", "pr-results",
     "retest-handoff", "decision-results", "resolution-results",
+    "orchestration-state", "orchestration-summary", "runtime-observations",
+    "observation-triage", "screenshot-outcomes", "developer-action-review",
+    "action-selection",
     *MEMORY_ARTIFACT_KINDS,
 )
 
@@ -57,6 +60,8 @@ def build_parser() -> argparse.ArgumentParser:
     template_parser.add_argument("--run-id", default="qa-run-001")
     template_parser.add_argument("--out", type=Path)
 
+    _add_orchestration_parsers(sub)
+
     validate_parser = sub.add_parser("validate", help="validate one contract artifact")
     validate_parser.add_argument(
         "--kind",
@@ -64,6 +69,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=VALIDATION_KINDS,
     )
     add_common_input(validate_parser)
+    validate_parser.add_argument("--run-dir", type=Path)
+    validate_parser.add_argument("--receipt-out", type=Path)
     for option in (
         "plan",
         "ledger",
@@ -85,6 +92,9 @@ def build_parser() -> argparse.ArgumentParser:
         "memory-query",
         "memory-results",
         "memory-candidates",
+        "observation-log",
+        "action-review",
+        "action-selection",
     ):
         validate_parser.add_argument(f"--{option}", type=Path)
     validate_parser.add_argument("--run-id")
@@ -94,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     packets_parser.add_argument("--plan", type=Path, required=True)
     packets_parser.add_argument("--memory-selection", type=Path)
-    packets_parser.add_argument("--out", type=Path, required=True)
+    packets_parser.add_argument("--run-dir", type=Path, required=True)
 
     mapper_parser = sub.add_parser(
         "mapper-packet",
@@ -106,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     mapper_parser.add_argument("--out", type=Path, required=True)
 
     bind_parser = sub.add_parser(
-        "bind-intake", help="bind a validated sealed intake revision into a v8 plan"
+        "bind-intake", help="bind a validated sealed intake revision into a plan"
     )
     bind_parser.add_argument("--intake", type=Path, required=True)
     bind_parser.add_argument("--previous-intake", type=Path)
@@ -136,6 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     merge_parser = sub.add_parser("merge", help="merge immutable specialist handoffs")
     merge_parser.add_argument("--plan", type=Path, required=True)
     merge_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    merge_parser.add_argument("--run-dir", type=Path, required=True)
     merge_parser.add_argument("--triage", type=Path)
     merge_parser.add_argument("--out", type=Path, required=True)
 
@@ -156,7 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
     manifest_parser.add_argument("--handoffs-dir", type=Path, required=True)
     manifest_parser.add_argument("--triage", type=Path)
     manifest_parser.add_argument("--tracker-scan", type=Path)
+    manifest_parser.add_argument("--screenshot-outcomes", type=Path)
     manifest_parser.add_argument("--out", type=Path, required=True)
+
+    _add_action_parsers(sub)
 
     record_parser = sub.add_parser(
         "record-ticket", help="atomically record one ticket outcome"
@@ -167,6 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     record_parser.add_argument("--triage", type=Path)
     record_parser.add_argument("--manifest", type=Path, required=True)
     record_parser.add_argument("--tracker-scan", type=Path)
+    record_parser.add_argument("--ticket-action", type=Path, required=True)
     record_parser.add_argument("--results", type=Path, required=True)
     record_parser.add_argument("--tracking-key", required=True)
     record_parser.add_argument("--status", required=True, choices=sorted(TICKET_RESULT_VALUES))
@@ -189,6 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="JSON array recording each manifest screenshot/video as attached, unavailable, or failed",
     )
     record_parser.add_argument("--verified", action="store_true")
+    _add_action_authority_arguments(record_parser)
 
     remediation_parser = sub.add_parser(
         "remediation-plan",
@@ -198,6 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     remediation_parser.add_argument("--manifest", type=Path, required=True)
     remediation_parser.add_argument("--tracker-scan", type=Path)
     remediation_parser.add_argument("--results", type=Path)
+    _add_action_authority_arguments(remediation_parser)
     remediation_parser.add_argument("--out", type=Path, required=True)
 
     pr_manifest_parser = sub.add_parser(
@@ -251,6 +268,82 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _add_orchestration_parsers(sub: Any) -> None:
+    init_reference_parser = sub.add_parser(
+        "init-reference-set",
+        help="create a stable version-neutral QA reference-set directory",
+    )
+    init_reference_parser.add_argument("--workspace-root", type=Path, required=True)
+    init_reference_parser.add_argument("--reference-set-id", required=True)
+    init_run_parser = sub.add_parser(
+        "init-run", help="create a stable version-neutral QA run directory"
+    )
+    init_run_parser.add_argument("--workspace-root", type=Path, required=True)
+    init_run_parser.add_argument("--run-id", required=True)
+    status_parser = sub.add_parser(
+        "run-status", help="reduce current browser state to one deterministic next action"
+    )
+    add_common_input(status_parser)
+    status_parser.add_argument("--out", type=Path)
+    screenshot_outcomes_parser = sub.add_parser(
+        "screenshot-outcomes",
+        help="seal exact per-finding screenshot outcomes",
+    )
+    add_common_input(screenshot_outcomes_parser)
+    screenshot_outcomes_parser.add_argument("--run-id", required=True)
+    screenshot_outcomes_parser.add_argument("--out", type=Path, required=True)
+    for phase in ("before", "after"):
+        sidecar_parser = sub.add_parser(
+            f"browser-call-{phase}",
+            help=f"persist the immutable {phase} sidecar for one browser call",
+        )
+        sidecar_parser.add_argument("--run-dir", type=Path, required=True)
+        sidecar_parser.add_argument("--state", type=Path, required=True)
+        sidecar_parser.add_argument("--call-id", required=True)
+    for command, help_text in (
+        ("record-observation", "append one sanitized network anomaly to the run log"),
+        ("reconcile-observations", "seal terminal Lead triage for all network anomalies"),
+    ):
+        observation_parser = sub.add_parser(command, help=help_text)
+        observation_parser.add_argument("--run-dir", type=Path, required=True)
+        add_common_input(observation_parser)
+
+
+def _add_action_parsers(sub: Any) -> None:
+    review_parser = sub.add_parser(
+        "developer-action-review", help="render the digest-bound finding action board"
+    )
+    _add_ledger_arguments(review_parser)
+    review_parser.add_argument("--manifest", type=Path, required=True)
+    review_parser.add_argument("--tracker-scan", type=Path)
+    review_parser.add_argument("--out", type=Path, required=True)
+    selection_parser = sub.add_parser(
+        "action-selection", help="bind one QA ACTION reply to current run authority"
+    )
+    _add_ledger_arguments(selection_parser)
+    selection_parser.add_argument("--manifest", type=Path, required=True)
+    selection_parser.add_argument("--tracker-scan", type=Path)
+    selection_parser.add_argument("--review", type=Path, required=True)
+    reply_group = selection_parser.add_mutually_exclusive_group(required=True)
+    reply_group.add_argument("--reply")
+    reply_group.add_argument("--reply-file", type=Path)
+    selection_parser.add_argument("--out", type=Path, required=True)
+
+    ticket_action_parser = sub.add_parser(
+        "ticket-action", help="seal one selected FILE or FIX before provider work"
+    )
+    ticket_action_parser.add_argument("--plan", type=Path, required=True)
+    ticket_action_parser.add_argument("--ledger", type=Path, required=True)
+    ticket_action_parser.add_argument("--handoffs-dir", type=Path, required=True)
+    ticket_action_parser.add_argument("--triage", type=Path, required=True)
+    ticket_action_parser.add_argument("--tracker-scan", type=Path, required=True)
+    ticket_action_parser.add_argument("--manifest", type=Path, required=True)
+    ticket_action_parser.add_argument("--action-review", type=Path, required=True)
+    ticket_action_parser.add_argument("--action-selection", type=Path, required=True)
+    ticket_action_parser.add_argument("--tracking-key", required=True)
+    ticket_action_parser.add_argument("--out", type=Path, required=True)
+
+
 def _add_memory_parsers(sub: Any) -> None:
     memory_init_parser = sub.add_parser(
         "memory-init", help="initialize an explicitly scoped cross-run memory catalog"
@@ -294,7 +387,7 @@ def _add_memory_parsers(sub: Any) -> None:
     memory_bind_parser.add_argument("--out", type=Path, required=True)
 
     memory_candidates_parser = sub.add_parser(
-        "memory-candidates", help="derive promotable memory from a canonical finalized v8 run"
+        "memory-candidates", help="derive promotable memory from a canonical finalized run"
     )
     memory_candidates_parser.add_argument("--memory-dir", type=Path, required=True)
     memory_candidates_parser.add_argument("--namespace-id", required=True)
@@ -360,6 +453,7 @@ def _add_finalization_authority_arguments(parser: argparse.ArgumentParser) -> No
 
     _add_ledger_arguments(parser)
     parser.add_argument("--manifest", type=Path, required=True)
+    _add_action_authority_arguments(parser)
     for option in (
         "tracker-scan",
         "results",
@@ -374,6 +468,9 @@ def _add_finalization_authority_arguments(parser: argparse.ArgumentParser) -> No
         "decision-queue",
         "decision-results",
         "memory-selection",
+        "orchestration-summary",
+        "runtime-observations",
+        "observation-triage",
     ):
         parser.add_argument(f"--{option}", type=Path)
 
@@ -387,9 +484,15 @@ def _add_remediation_arguments(
     _add_ledger_arguments(parser)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--tracker-scan", type=Path)
+    _add_action_authority_arguments(parser)
     parser.add_argument("--ticket-results", type=Path, required=True)
     parser.add_argument("--remediation-plan", type=Path, required=True)
     parser.add_argument("--fix-handoffs-dir", type=Path, required=fixes_required)
     parser.add_argument("--commit-results", type=Path, required=commits_required)
     parser.add_argument("--retest-handoffs-dir", type=Path)
     parser.add_argument("--artifacts-root", type=Path)
+
+
+def _add_action_authority_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--action-review", type=Path)
+    parser.add_argument("--action-selection", type=Path)

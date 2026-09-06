@@ -1,8 +1,8 @@
 """Immutable handoff loading, canonical merge, and ledger validation."""
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Iterable
+from pathlib import Path
+from typing import Any, Mapping
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -43,25 +43,72 @@ from ..core import (
     verify_artifact_seal,
 )
 from .capture import validate_finding_identity
+from .ledger_sources import validate_ledger_sources
 from .handoff import validate_handoff
+from .handoff_receipts import (
+    AcceptedHandoffs,
+    handoff_assignment_id,
+    load_handoff_validation_receipts,
+    validated_handoff_tips,
+)
+from ..orchestration.contract import validate_orchestration_state
+from ..orchestration.lineage import validate_handoff_terminal_segment
 from ..tickets.tracking import validate_triage
 
 __all__ = [
     "load_handoffs",
+    "load_handoff_validation_receipts",
     "merge_run",
     "validate_canonical_ledger",
     "validate_ledger",
 ]
 
-def load_handoffs(directory: Path, plan: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+
+def load_handoffs(
+    directory: Path,
+    plan: dict[str, Any],
+    *,
+    run_dir: Path | None = None,
+) -> list[tuple[str, dict[str, Any]]]:
     if not directory.is_dir():
         raise HarnessError(EXIT_VALIDATION, "HANDOFF_DIRECTORY_NOT_FOUND", f"not a directory: {directory}", path=str(directory))
     paths = sorted(path for path in directory.iterdir() if path.is_file() and path.suffix.lower() == ".json")
     if not paths:
         raise HarnessError(EXIT_VALIDATION, "NO_HANDOFFS", "handoff directory contains no JSON files", path=str(directory))
-    return [(path.name, validate_handoff(read_json(path), plan, f"{path.name}:$")) for path in paths]
-
-
+    handoffs = [
+        (path.name, validate_handoff(read_json(path), plan, f"{path.name}:$"))
+        for path in paths
+    ]
+    authority_root = run_dir or directory.parent
+    orchestration_state = None
+    state_path = authority_root / "orchestration" / "state.json"
+    if state_path.is_file():
+        orchestration_state = validate_orchestration_state(
+            read_json(state_path), "orchestration-state:$"
+        )
+        handoffs = [
+            (
+                filename,
+                validate_handoff(
+                    handoff,
+                    plan,
+                    f"{filename}:$",
+                    orchestration_state=orchestration_state,
+                ),
+            )
+            for filename, handoff in handoffs
+        ]
+    elif run_dir is not None:
+        fail(
+            "canonical handoff acceptance requires orchestration/state.json",
+            str(state_path),
+        )
+    elif any("execution_authority" in handoff for _, handoff in handoffs):
+        fail("Lead takeover handoff requires orchestration/state.json", str(state_path))
+    receipts = load_handoff_validation_receipts(
+        authority_root, plan, handoffs, orchestration_state
+    )
+    return AcceptedHandoffs(handoffs, receipts, orchestration_state)
 def _merge_handoff_content(
     plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]]
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, tuple[str, dict[str, Any]]]]:
@@ -72,9 +119,12 @@ def _merge_handoff_content(
 
     for filename, handoff in handoffs:
         source = handoff["source"]
+        assignment_id = handoff_assignment_id(handoff)
         for raw_execution in handoff["executions"]:
             execution = dict(raw_execution)
             execution["source_agent"] = source["agent_id"]
+            execution["source_assignment_id"] = assignment_id
+            execution["source_attempt_lineage_id"] = handoff["attempt_lineage_id"]
             execution["source_model"] = source["model"]
             execution["source_reasoning_effort"] = source["reasoning_effort"]
             execution["source_role"] = coverage_owner_by_id[execution["case_id"]]
@@ -362,7 +412,33 @@ def _probable_duplicates(merged_findings: list[dict[str, Any]]) -> list[dict[str
     return probable_duplicates
 
 
-def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], triage: dict[str, Any] | None) -> dict[str, Any]:
+def merge_run(
+    plan: dict[str, Any],
+    handoffs: list[tuple[str, dict[str, Any]]],
+    triage: dict[str, Any] | None,
+    validation_receipts: Mapping[str, dict[str, Any]],
+    orchestration_state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    effective_orchestration = orchestration_state or getattr(
+        handoffs, "orchestration_state", None
+    )
+    handoffs, acceptance_by_file = validated_handoff_tips(
+        plan, handoffs, validation_receipts, effective_orchestration
+    )
+    lineage_authority_by_file = (
+        {
+            filename: validate_handoff_terminal_segment(
+                effective_orchestration,
+                attempt_lineage_id=handoff["attempt_lineage_id"],
+                assignment_id=handoff_assignment_id(handoff),
+                source_agent_id=handoff["source"]["agent_id"],
+                path=f"{filename}:$.lineage_authority",
+            )
+            for filename, handoff in handoffs
+        }
+        if effective_orchestration is not None
+        else {}
+    )
     executions, evidence, candidates = _merge_handoff_content(plan, handoffs)
     coverage_results = _merge_coverage(plan, executions)
     triage_map, grouped = _validate_triage(candidates, triage)
@@ -385,6 +461,15 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
                 "evidence": sorted(handoff["cleanup"]["evidence"], key=lambda item: item["evidence_id"]),
                 "artifacts": sorted(handoff["cleanup"]["artifacts"], key=lambda item: item["artifact_id"]),
                 "notes": handoff["cleanup"].get("notes"),
+                **(
+                    {
+                        "attempt_lineage_id": handoff["attempt_lineage_id"],
+                        "handoff_tip_id": lineage_authority_by_file[filename]["handoff_tip_id"],
+                        "cleanup_artifact_id": lineage_authority_by_file[filename]["cleanup_artifact_id"],
+                    }
+                    if filename in lineage_authority_by_file
+                    else {}
+                ),
             }
             for filename, handoff in sorted(handoffs, key=lambda item: item[0])
         ],
@@ -392,15 +477,26 @@ def merge_run(plan: dict[str, Any], handoffs: list[tuple[str, dict[str, Any]]], 
             {
                 "file": filename,
                 "agent_id": handoff["source"]["agent_id"],
+                "assignment_id": handoff_assignment_id(handoff),
+                "attempt_lineage_id": handoff["attempt_lineage_id"],
                 "model": handoff["source"]["model"],
                 "reasoning_effort": handoff["source"]["reasoning_effort"],
                 "roles": handoff["source"]["roles"],
+                "validation": acceptance_by_file[filename],
+                **(
+                    {"lineage_authority": lineage_authority_by_file[filename]}
+                    if filename in lineage_authority_by_file
+                    else {}
+                ),
+                **(
+                    {"execution_authority": handoff["execution_authority"]}
+                    if "execution_authority" in handoff
+                    else {}
+                ),
             }
             for filename, handoff in sorted(handoffs, key=lambda item: item[0])
         ],
     })
-
-
 
 def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
     ledger = expect_object(value, path)
@@ -423,7 +519,7 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
     )
     if ledger["schema_version"] != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh template",
             f"{path}.schema_version",
         )
     if ledger["kind"] != "ledger":
@@ -445,6 +541,7 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
     assignments_by_agent = {
         assignment["agent_id"]: assignment for assignment in plan["agent_assignments"]
     }
+    sources = validate_ledger_sources(ledger["sources"], assignments_by_agent, path)
     coverage_rows = expect_list(ledger["coverage"], f"{path}.coverage")
     if len(coverage_rows) != len(planned):
         fail("ledger must contain exactly one row per planned case", f"{path}.coverage")
@@ -487,14 +584,20 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             expect_enum(execution.get("status"), f"{execution_path}.status", STATUS_VALUES)
             if execution.get("source_role") != case["owner"]:
                 fail("execution role does not match planned owner", f"{execution_path}.source_role")
-            assignment = assignments_by_agent.get(execution.get("source_agent"))
+            source_agent = execution.get("source_agent")
+            source_assignment = execution.get("source_assignment_id", source_agent)
+            source_lineage = execution.get("source_attempt_lineage_id")
+            assignment = assignments_by_agent.get(source_assignment)
             if assignment is None or case_id not in assignment["case_ids"]:
-                fail("execution agent does not own the planned case", f"{execution_path}.source_agent")
-            if execution.get("source_model") != assignment["model"]:
-                fail("execution model does not match its assignment", f"{execution_path}.source_model")
-            if execution.get("source_reasoning_effort") != assignment["reasoning_effort"]:
+                fail("execution assignment does not own the planned case", f"{execution_path}.source_assignment_id")
+            source = sources.get((source_agent, source_assignment, source_lineage))
+            if source is None:
+                fail("execution does not resolve to an accepted handoff source", execution_path)
+            if execution.get("source_model") != source["model"]:
+                fail("execution model does not match its handoff source", f"{execution_path}.source_model")
+            if execution.get("source_reasoning_effort") != source["reasoning_effort"]:
                 fail(
-                    "execution reasoning effort does not match its assignment",
+                    "execution reasoning effort does not match its handoff source",
                     f"{execution_path}.source_reasoning_effort",
                 )
             checkpoint_results = expect_list(
@@ -605,9 +708,18 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             cleanup,
             cleanup_path,
             required={"file", "agent_id", "status", "evidence", "artifacts", "notes"},
+            optional={"attempt_lineage_id", "handoff_tip_id", "cleanup_artifact_id"},
         )
         expect_string(cleanup["file"], f"{cleanup_path}.file")
         expect_stable_id(cleanup["agent_id"], f"{cleanup_path}.agent_id")
+        authority_fields = (
+            "attempt_lineage_id", "handoff_tip_id", "cleanup_artifact_id"
+        )
+        present_authority = [field for field in authority_fields if field in cleanup]
+        if present_authority and len(present_authority) != len(authority_fields):
+            fail("cleanup lineage authority must be complete", cleanup_path)
+        for field in present_authority:
+            expect_stable_id(cleanup[field], f"{cleanup_path}.{field}")
         validate_cleanup(
             {
                 "status": cleanup["status"],
@@ -617,22 +729,6 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             },
             cleanup_path,
         )
-    for source_index, raw_source in enumerate(expect_list(ledger["sources"], f"{path}.sources")):
-        source_path = f"{path}.sources[{source_index}]"
-        source = expect_object(raw_source, source_path)
-        expect_keys(
-            source,
-            source_path,
-            required={"file", "agent_id", "model", "reasoning_effort", "roles"},
-        )
-        expect_string(source["file"], f"{source_path}.file")
-        agent_id = expect_stable_id(source["agent_id"], f"{source_path}.agent_id")
-        assignment = assignments_by_agent.get(agent_id)
-        if assignment is None or any(
-            source[field] != assignment[field]
-            for field in ("model", "reasoning_effort", "roles")
-        ):
-            fail("ledger source does not match a planned assignment", source_path)
     return ledger
 
 
@@ -642,16 +738,26 @@ def validate_canonical_ledger(
     handoffs: list[tuple[str, dict[str, Any]]],
     triage: dict[str, Any] | None,
     path: str = "$",
+    *,
+    validation_receipts: Mapping[str, dict[str, Any]] | None = None,
+    orchestration_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate and rederive a ledger from its immutable authority inputs."""
-
     ledger = validate_ledger(value, plan, path)
-    validated_handoffs = [
-        (filename, validate_handoff(handoff, plan, f"{filename}:$"))
-        for filename, handoff in handoffs
-    ]
+    receipts = validation_receipts
+    if receipts is None:
+        receipts = getattr(handoffs, "validation_receipts", None)
+    if receipts is None:
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "HANDOFF_VALIDATION_RECEIPTS_REQUIRED",
+            "canonical ledger validation requires specialist validation receipts",
+        )
     validated_triage = validate_triage(triage, plan, "triage:$") if triage is not None else None
-    expected = merge_run(plan, validated_handoffs, validated_triage)
+    expected = merge_run(
+        plan, handoffs, validated_triage, receipts,
+        orchestration_state=orchestration_state,
+    )
     if canonical_json(ledger) != canonical_json(expected):
         fail(
             "ledger does not equal the canonical artifact derived from plan, handoffs, and triage",

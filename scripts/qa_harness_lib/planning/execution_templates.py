@@ -67,6 +67,8 @@ def build_handoff_template(run_id: str) -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "kind": "handoff",
         "run_id": run_id,
+        "attempt_lineage_id": "lineage-functional-example-primary-path",
+        "packet_digest": f"sha256:{'0' * 64}",
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": "qa-example",

@@ -50,7 +50,13 @@ from .rendering import (
     render_ticket_html,
     ticket_context,
 )
+from .screenshots import (
+    manifest_screenshot_outcomes,
+    resolve_screenshot_outcome,
+    validate_screenshot_outcome,
+)
 from .tracking import validate_ticket_results, validate_tracker_scan
+from .manifest_build import build_manifest, gate_reasons
 
 __all__ = [
     "build_manifest",
@@ -68,378 +74,6 @@ __all__ = [
     "ticket_context",
     "validate_manifest",
 ]
-
-def gate_reasons(
-    finding: dict[str, Any],
-    plan: dict[str, Any],
-    probable_group_members: set[str],
-    search: dict[str, Any] | None,
-    provider_field_validation: dict[str, Any] | None,
-) -> list[str]:
-    reasons: list[str] = []
-    decision = finding.get("triage")
-    if not decision or not decision.get("lead_reviewed") or decision.get("disposition") != "validated":
-        reasons.append("G001_LEAD_NOT_VALIDATED")
-    if not decision or not decision.get("expected_behavior_confirmed"):
-        reasons.append("G002_EXPECTED_BEHAVIOR_UNRESOLVED")
-    identity = finding["identity"]
-    workflow = next(item for item in plan["workflows"] if item["workflow_id"] == identity["workflow_id"])
-    action_step = next(item for item in workflow["steps"] if item["step_id"] == identity["action_id"])
-    if action_step["source"]["kind"] == "unknown":
-        reasons.append("G021_EXPECTATION_SOURCE_UNKNOWN")
-    occurrence = finding["occurrence"]
-    if (
-        finding["confidence"] not in {"confirmed", "high"}
-        or finding["reproduction_mode"] == "unconfirmed"
-        or occurrence["observed"] < 1
-    ):
-        reasons.append("G003_REPRODUCTION_INSUFFICIENT")
-    if not any(item["kind"] in {"ui", "screenshot", "video", "console", "network", "accessibility"} for item in finding["evidence"]):
-        reasons.append("G004_DIRECT_EVIDENCE_MISSING")
-    required = set(plan["contract"]["ticketing"]["required_evidence"])
-    if required - set(finding["evidence_dimensions"]):
-        reasons.append("G005_REQUIRED_EVIDENCE_MISSING")
-    if plan["contract"]["capture"]["screenshots"] == "required" and not any(
-        item["kind"] == "screenshot"
-        and item["redaction_status"] == "reviewed-safe"
-        and item.get("capture")
-        for item in finding["evidence"]
-    ):
-        reasons.append("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED")
-    if not finding["sensitivity"]["redaction_reviewed"] or finding["sensitivity"]["secret_pattern_detected"]:
-        reasons.append("G006_REDACTION_NOT_REVIEWED")
-    target = plan["contract"]["ticketing"].get("target")
-    classification = finding["sensitivity"]["classification"]
-    private_route = bool(
-        target
-        and target.get("visibility") == "private"
-        and target.get("private_route_authorized") is True
-        and bool(target.get("private_route_authorization_source"))
-    )
-    if classification != "none" and not private_route:
-        reasons.append("G007_SENSITIVE_PRIVATE_ROUTE_REQUIRED")
-    if classification == "none" and not finding["sensitivity"]["public_safe"]:
-        reasons.append("G006_REDACTION_NOT_REVIEWED")
-    if not target:
-        reasons.append("G008_TARGET_UNRESOLVED")
-    if probable_group_members and (not decision or decision.get("duplicate_resolution") in {None, "unresolved", "not-applicable"}):
-        reasons.append("G012_DUPLICATE_DECISION_MISSING")
-    if not finding["acceptance_criteria"]:
-        reasons.append("G013_ACCEPTANCE_CRITERIA_MISSING")
-    if finding.get("canonical_conflict"):
-        reasons.append("G014_CONFLICT_UNRESOLVED")
-    if plan["contract"]["ticketing"]["mode"] == "auto":
-        if not search or not search.get("performed"):
-            reasons.append("G009_TRACKER_SEARCH_MISSING")
-        else:
-            metadata_requested = bool(
-                plan["contract"]["ticketing"].get("requested_labels")
-                or plan["contract"]["ticketing"].get("requested_tags")
-            )
-            if search["metadata_validation"] == "failed" or (
-                metadata_requested and search["metadata_validation"] != "passed"
-            ):
-                reasons.append("G015_METADATA_VALIDATION_FAILED")
-        if required_provider_fields(target) and (
-            not provider_field_validation
-            or provider_field_validation.get("status") != "passed"
-        ):
-            reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
-    return sorted(set(reasons))
-
-
-def _select_ticket_operation(
-    disposition: str | None,
-    mode: str,
-    reasons: list[str],
-    search: dict[str, Any] | None,
-    current_matches: list[dict[str, Any]],
-    legacy_matches: list[dict[str, Any]],
-    title_only_matches: list[dict[str, Any]],
-    open_matches: list[dict[str, Any]],
-    closed_matches: list[dict[str, Any]],
-) -> tuple[str, list[str], dict[str, Any] | None]:
-    if disposition in {"duplicate", "not-a-defect"} or mode == "off":
-        reasons = [] if disposition in {"duplicate", "not-a-defect"} else ["TICKETING_OFF"]
-        return "suppress", reasons, None
-    if mode == "draft":
-        blockers = [reason for reason in reasons if reason != "G008_TARGET_UNRESOLVED"]
-        return ("hold" if blockers else "draft"), reasons, None
-    if not reasons:
-        if legacy_matches:
-            reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-            return "hold", reasons, None
-        if len(open_matches) == 1 and len(current_matches) == 1:
-            return "reuse", reasons, open_matches[0]
-        if closed_matches:
-            reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
-        elif len(current_matches) > 1:
-            reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
-        elif title_only_matches:
-            reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
-        elif current_matches:
-            reasons.append("G019_TRACKER_STATE_UNRESOLVED")
-        else:
-            return "create", reasons, None
-        return "hold", reasons, None
-    if search and legacy_matches:
-        reasons.append("G025_LEGACY_CMS_MATCH_REVIEW_REQUIRED")
-    elif search and len(current_matches) > 1:
-        reasons.append("G010_TRACKER_MATCH_AMBIGUOUS")
-    elif search and closed_matches:
-        reasons.append("G011_CLOSED_MATCH_REVIEW_REQUIRED")
-    elif search and title_only_matches:
-        reasons.append("G017_TITLE_ONLY_MATCH_REVIEW_REQUIRED")
-    elif search and current_matches and not open_matches and not closed_matches:
-        reasons.append("G019_TRACKER_STATE_UNRESOLVED")
-    return "hold", reasons, None
-
-
-def build_manifest(plan: dict[str, Any], ledger: dict[str, Any], scan: dict[str, Any] | None) -> dict[str, Any]:
-    validate_ledger(ledger, plan, "ledger:$")
-    ticketing = plan["contract"]["ticketing"]
-    target = ticketing.get("target")
-    scan_map = {item["tracking_key"]: item for item in (scan or {}).get("searches", [])}
-    provider_field_validation = (scan or {}).get("provider_field_validation")
-    probable_members = {
-        finding_key_value
-        for group in ledger["probable_duplicate_groups"]
-        for finding_key_value in group["finding_keys"]
-    }
-    entries: list[dict[str, Any]] = []
-    for finding in ledger["findings"]:
-        key = tracking_key(target, finding["finding_key"]) if target else digest(
-            "qa", {"finding_key": finding["finding_key"], "ticket_target": "unresolved"}
-        )
-        search = scan_map.get(key)
-        if search is not None and target is not None:
-            legacy_finding_key = finding_key(
-                cms_legacy_finding_identity(finding["identity"])
-            )
-            expected_legacy_key = (
-                tracking_key(target, legacy_finding_key)
-                if legacy_finding_key != finding["finding_key"]
-                else None
-            )
-            if search.get("legacy_tracking_key") != expected_legacy_key:
-                fail(
-                    "tracker scan legacy key does not match the CMS finding identity",
-                    "tracker-scan:$.searches",
-                    details={"tracking_key": key},
-                )
-        provider = target["provider"] if target else "unresolved"
-        plain_title = canonical_text(finding["title"])
-        provider_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
-        body_markdown = (
-            render_ticket_body(plan, finding, key, "github")
-            if provider == "github" or (provider == "unresolved" and ticketing["mode"] == "draft")
-            else None
-        )
-        body_html = render_ticket_html(plan, finding, key) if provider == "azure" else None
-        reasons = gate_reasons(
-            finding,
-            plan,
-            probable_members & {finding["finding_key"]},
-            search,
-            provider_field_validation,
-        )
-        if has_secret(
-            {
-                "title": provider_title,
-                "body_markdown": body_markdown,
-                "body_html": body_html,
-                "finding_source": finding,
-                "requested_labels": ticketing.get("requested_labels", []),
-                "requested_tags": ticketing.get("requested_tags", []),
-                "target": target,
-            }
-        ):
-            reasons.append("G006_REDACTION_NOT_REVIEWED")
-        if search and search.get("performed") and canonical_text(search["exact_title"]) != provider_title:
-            reasons.append("G018_TRACKER_TITLE_QUERY_MISMATCH")
-        decision = finding.get("triage") or {}
-        disposition = decision.get("disposition")
-        mode = ticketing["mode"]
-        all_matches = (search or {}).get("matches", [])
-        current_key_matches = [match for match in all_matches if match["key_match"]]
-        legacy_key_matches = [match for match in all_matches if match.get("legacy_key_match")]
-        key_matches = current_key_matches + legacy_key_matches
-        title_only_matches = [
-            match
-            for match in all_matches
-            if match["title_match"] and not match["key_match"] and not match.get("legacy_key_match")
-        ]
-        open_matches = [match for match in current_key_matches if match["state"] == "open"]
-        closed_matches = [match for match in current_key_matches if match["state"] in {"closed", "resolved"}]
-        metadata_requested = bool(ticketing.get("requested_labels") or ticketing.get("requested_tags"))
-        if metadata_requested and len(open_matches) == 1 and len(current_key_matches) == 1 and not legacy_key_matches:
-            if open_matches[0].get("requested_metadata_satisfied") is not True:
-                reasons.append("G020_REUSE_METADATA_NOT_VERIFIED")
-        if (
-            plan["contract"]["capture"]["screenshots"] == "required"
-            and len(open_matches) == 1
-            and len(current_key_matches) == 1
-            and not legacy_key_matches
-            and open_matches[0].get("screenshot_evidence_validation") != "passed"
-        ):
-            reasons.append("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED")
-        operation, reasons, matched = _select_ticket_operation(
-            disposition,
-            mode,
-            reasons,
-            search,
-            current_key_matches,
-            legacy_key_matches,
-            title_only_matches,
-            open_matches,
-            closed_matches,
-        )
-        matched_url = matched.get("url") if matched else None
-        matched_external_id = matched.get("external_id") if matched else None
-        matched_observed_tracking_key = matched.get("observed_tracking_key") if matched else None
-        matched_key_evidence = matched.get("key_evidence") if matched else None
-        severity = decision.get("severity", finding["severity_proposals"][0])
-        if mode == "off":
-            body_markdown = None
-            body_html = None
-        azure_fields = None
-        if provider == "azure" and mode != "off":
-            azure_fields = {"System.Description": body_html}
-            if canonical_text(target["work_item_type"]).casefold() == "bug":
-                azure_fields.update(
-                    {
-                        "Microsoft.VSTS.TCM.ReproSteps": render_azure_bug_repro_steps_html(finding),
-                        "Microsoft.VSTS.TCM.SystemInfo": render_azure_bug_system_info_html(plan, finding),
-                    }
-                )
-        attachments = []
-        if mode != "off" and ticketing.get("attachment_policy", "best-effort") != "off":
-            attachments = sorted(
-                [
-                    {
-                        "evidence_id": evidence["evidence_id"],
-                        "kind": evidence["kind"],
-                        "path": evidence["path"],
-                        **(
-                            {
-                                "checkpoint_id": evidence["capture"]["checkpoint_id"],
-                                "capture_index_digest": evidence["capture"]["capture_index_digest"],
-                                "sidecar_path": evidence["capture"]["sidecar_path"],
-                                "sha256": evidence["capture"]["sha256"],
-                            }
-                            if evidence["kind"] == "screenshot"
-                            else {}
-                        ),
-                    }
-                    for evidence in finding["evidence"]
-                    if evidence["kind"] in {"screenshot", "video"} and evidence.get("path")
-                ],
-                key=lambda item: item["evidence_id"],
-            )
-        entries.append(
-            {
-                "finding_key": finding["finding_key"],
-                "tracking_key": key,
-                "operation": operation,
-                "eligible": operation in {"create", "reuse"},
-                "reason_codes": sorted(set(reasons)),
-                "decision_card": (
-                    {
-                        "blocker": "capture-failed",
-                        "question": "How should QA continue without qualifying Playwright screenshot evidence?",
-                        "recommended_option": "retry-capture",
-                        "options": [
-                            {
-                                "option_id": "retry-capture",
-                                "label": "Retry capture",
-                                "description": "Retry the failed Playwright capture or evidence verification stage.",
-                            },
-                            {
-                                "option_id": "keep-blocked",
-                                "label": "Keep blocked",
-                                "description": "Keep the finding unfiled until qualifying evidence is available.",
-                            },
-                        ],
-                    }
-                    if "G023_PLAYWRIGHT_SCREENSHOT_REQUIRED" in reasons
-                    else (
-                        {
-                            "blocker": "existing-evidence-unverified",
-                            "question": "How should QA continue when the exact-key ticket lacks verified screenshot evidence?",
-                            "recommended_option": "retry-evidence-verification",
-                            "options": [
-                                {
-                                    "option_id": "retry-evidence-verification",
-                                    "label": "Retry verification",
-                                    "description": "Recheck the existing ticket for qualifying screenshot evidence without mutating it.",
-                                },
-                                {
-                                    "option_id": "keep-blocked",
-                                    "label": "Keep blocked",
-                                    "description": "Keep the finding unfiled and leave the existing ticket unchanged.",
-                                },
-                            ],
-                        }
-                        if "G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED" in reasons
-                        else None
-                    )
-                ),
-                "severity": severity,
-                "title": provider_title,
-                "body_markdown": body_markdown,
-                "body_html": body_html,
-                "azure_fields": azure_fields,
-                "attachments": attachments,
-                "requested_labels": ticketing.get("requested_labels", []),
-                "requested_tags": ticketing.get("requested_tags", []),
-                "dedupe": {
-                    "query": f'"Tracking key: {key}"',
-                    "search_performed": bool(search and search.get("performed")),
-                    "exact_key_match_count": len(key_matches),
-                    "title_only_match_count": len(title_only_matches),
-                    "matched_url": matched_url,
-                    "matched_external_id": matched_external_id,
-                    "matched_observed_tracking_key": matched_observed_tracking_key,
-                    "matched_key_evidence": matched_key_evidence,
-                },
-                "retry_policy": {
-                    "idempotency_key": key,
-                    "max_write_attempts": ticketing.get("max_write_attempts", 2),
-                    "retryable_outcomes": ["rate-limit", "transient-failure"],
-                    "uncertain_outcome": "search-exact-tracking-key-before-retry",
-                    "open_exact_key": "record-reused-do-not-create",
-                    "no_exact_key_after_search": "retry-once-with-same-tracking-key",
-                    "closed_title-only-or-ambiguous": "hold-do-not-retry",
-                    "partial-or-verification-mismatch": "record-partial-do-not-create-replacement",
-                },
-            }
-        )
-    entries.sort(key=lambda item: (SEVERITY_RANK[item["severity"]], item["tracking_key"]))
-    created_seen = 0
-    for entry in entries:
-        if entry["operation"] != "create":
-            continue
-        created_seen += 1
-        if created_seen > ticketing["max_new_tickets"]:
-            entry["operation"] = "hold"
-            entry["eligible"] = False
-            entry["reason_codes"] = sorted(set(entry["reason_codes"] + ["G016_NEW_TICKET_LIMIT_REACHED"]))
-    for index, entry in enumerate(entries, start=1):
-        entry["sequence"] = index
-    counts = {status: sum(1 for item in entries if item["operation"] == status) for status in ("create", "reuse", "draft", "hold", "suppress")}
-    return seal_artifact({
-        "schema_version": SCHEMA_VERSION,
-        "kind": "ticket-manifest",
-        "run_id": plan["run_id"],
-        "plan_digest": document_digest(plan),
-        "ledger_digest": document_digest(ledger),
-        "tracker_scan_digest": document_digest(scan) if scan is not None else None,
-        "mode": ticketing["mode"],
-        "attachment_policy": ticketing.get("attachment_policy", "best-effort"),
-        "target": target,
-        "entries": entries,
-        "counts": counts,
-    })
 
 
 def _validate_decision_card(value: Any, path: str) -> None:
@@ -594,8 +228,12 @@ def validate_manifest(
     ledger: dict[str, Any],
     scan: dict[str, Any] | None = None,
     path: str = "$",
+    *,
+    screenshot_outcomes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     manifest = expect_object(value, path)
+    if screenshot_outcomes is None:
+        screenshot_outcomes = manifest_screenshot_outcomes(manifest)
     expect_keys(
         manifest,
         path,
@@ -616,7 +254,7 @@ def validate_manifest(
     )
     if manifest["schema_version"] != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh stable-layout run",
             f"{path}.schema_version",
         )
     if manifest["kind"] != "ticket-manifest":
@@ -667,6 +305,7 @@ def validate_manifest(
                 "eligible",
                 "reason_codes",
                 "decision_card",
+                "screenshot",
                 "severity",
                 "title",
                 "body_markdown",
@@ -700,6 +339,9 @@ def validate_manifest(
         severity = expect_enum(entry["severity"], f"{item_path}.severity", RISK_VALUES)
         _validate_decision_card(entry["decision_card"], f"{item_path}.decision_card")
         finding = finding_map[finding_key_value]
+        validate_screenshot_outcome(
+            entry["screenshot"], plan, finding, f"{item_path}.screenshot"
+        )
         attachments = _validate_attachments(entry["attachments"], f"{item_path}.attachments")
         if (
             operation == "create"
@@ -737,7 +379,12 @@ def validate_manifest(
     }
     if counts != expected_counts:
         fail("manifest counts are inconsistent with entries", f"{path}.counts")
-    expected_manifest = build_manifest(plan, ledger, scan)
+    expected_manifest = build_manifest(
+        plan,
+        ledger,
+        scan,
+        screenshot_outcomes=screenshot_outcomes,
+    )
     if canonical_json(manifest) != canonical_json(expected_manifest):
         fail(
             "manifest does not equal the canonical artifact derived from plan, ledger, and tracker scan",

@@ -21,6 +21,20 @@ IDENTITY = {
     "expected_invariant_id": "one-order-per-submit",
 }
 
+
+class AuthorityHandoffs(list[tuple[str, dict]]):
+    def __init__(self, values: list[tuple[str, dict]], orchestration_state: dict):
+        super().__init__(values); self.orchestration_state = orchestration_state
+
+
+def _handoff_binding(agent_id: str, suffix: str) -> dict[str, str]:
+    return {
+        "packet_digest": qh.document_digest(
+            {"fixture": "agent-packet", "agent_id": agent_id, "suffix": suffix}
+        ),
+        "attempt_lineage_id": f"{agent_id}-{suffix}-lineage",
+    }
+
 def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") -> dict:
     index = {
         "schema_version": qh.CAPTURE_SCHEMA_VERSION,
@@ -132,6 +146,7 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "handoff",
         "run_id": "checkout-run-001",
+        **_handoff_binding(agent, suffix),
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": agent,
@@ -292,6 +307,7 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "handoff",
         "run_id": "checkout-run-001",
+        **_handoff_binding(f"{role}-a", suffix),
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": f"{role}-a",
@@ -352,6 +368,325 @@ def supporting_handoffs() -> list[tuple[str, dict]]:
         ("regression.json", passing_handoff("regression", "checkout.regression.desktop", "regression")),
         ("ux-accessibility.json", passing_handoff("ux-accessibility", "checkout.ux.desktop", "ux")),
     ]
+
+
+def validation_receipts_fixture(
+    plan: dict, handoffs: list[tuple[str, dict]]
+) -> dict[str, dict]:
+    return {
+        handoff["attempt_lineage_id"]: qh.build_handoff_validation_receipt(
+            plan, handoff
+        )
+        for _, handoff in handoffs
+    }
+
+
+def bind_handoffs_to_packets_fixture(
+    plan: dict, handoffs: list[tuple[str, dict]]
+) -> tuple[dict, list[tuple[str, dict]]]:
+    packet_set = qh.build_agent_packets(qh.validate_plan(plan))
+    packets_by_assignment = {
+        packet["assignment_id"]: packet for packet in packet_set["packets"]
+    }
+    bound: list[tuple[str, dict]] = []
+    for filename, raw_handoff in handoffs:
+        handoff = copy.deepcopy(raw_handoff)
+        packet = packets_by_assignment[handoff["source"]["agent_id"]]
+        handoff["packet_digest"] = packet["content_digest"]
+        handoff["attempt_lineage_id"] = packet["attempt_lineage_id"]
+        bound.append((filename, handoff))
+    return packet_set, bound
+
+
+def orchestration_state_fixture(plan: dict, handoffs: list[tuple[str, dict]]) -> dict:
+    """Build canonical completed specialist authority for bound test handoffs."""
+
+    resources: list[dict] = []
+    locks: list[dict] = []
+    claims: list[dict] = []
+    lineages: list[dict] = []
+    browser_calls: list[dict] = []
+    predecessor: str | None = None
+    event_sequence = 0
+
+    def claim_event(event_type: str, *, assignment_id: str, lineage_id: str,
+                    resource_id: str, tab_id: str, claim_id: str,
+                    accessibility: dict | None = None, readiness_call_id: str | None = None,
+                    readiness_after_digest: str | None = None) -> dict:
+        nonlocal event_sequence, predecessor
+        event_sequence += 1
+        event = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "browser-claim-event",
+            "run_id": plan["run_id"],
+            "event_id": f"claim-event-{event_sequence:03d}",
+            "sequence": event_sequence,
+            "event_type": event_type,
+            "actor_agent_id": "lead" if event_type == "claim-granted" else assignment_id,
+            "owner_agent_id": assignment_id,
+            "assignment_id": assignment_id,
+            "attempt_lineage_id": lineage_id,
+            "resource_id": resource_id,
+            "browser_id": "chrome",
+            "tab_id": tab_id,
+            "claim_id": claim_id,
+            "lease_generation": 1,
+        }
+        if predecessor is not None:
+            event["predecessor_digest"] = predecessor
+        if accessibility is not None:
+            event["accessibility"] = accessibility
+            event["readiness_call_id"] = readiness_call_id
+            event["readiness_after_digest"] = readiness_after_digest
+        sealed = qh.seal_artifact(event)
+        predecessor = sealed["content_digest"]
+        claims.append(sealed)
+        return sealed
+
+    for _, handoff in handoffs:
+        assignment_id = handoff["source"]["agent_id"]
+        lineage_id = handoff["attempt_lineage_id"]
+        resource_id = f"browser-{assignment_id}"
+        tab_id = f"tab-{assignment_id}"
+        claim_id = f"claim-{assignment_id}"
+        cleanup_id = f"cleanup-context-{assignment_id}"
+        cleanup_evidence = handoff["cleanup"]["evidence"][0]["evidence_id"]
+        if not any(artifact["artifact_id"] == cleanup_id
+                   for artifact in handoff["cleanup"]["artifacts"]):
+            handoff["cleanup"]["artifacts"].append({
+                "artifact_id": cleanup_id,
+                "kind": "application-draft",
+                "ownership": "current-run",
+                "disposition": "discarded",
+                "evidence_ids": [cleanup_evidence],
+            })
+        resource = {
+            "resource_id": resource_id,
+            "browser_id": "chrome",
+            "tab_id": tab_id,
+            "authentication_state_id": f"auth-{assignment_id}",
+            "allowed_origins": ["https://staging.example.test"],
+            "capture_capability": "available",
+        }
+        accessibility = {
+            "browser_id": "chrome",
+            "tab_id": tab_id,
+            "origin": "https://staging.example.test",
+            "surface_kind": "document",
+            "readable": True,
+            "attributable": True,
+            "control_plane_only": True,
+            "summary": "The claimed test tab exposed a readable document.",
+        }
+        resources.append(resource)
+        locks.append({
+            "assignment_id": assignment_id,
+            "attempt_lineage_id": lineage_id,
+            "browser_resource_id": resource_id,
+            "authentication_state_id": resource["authentication_state_id"],
+            "mutation_keys": [],
+            "namespace_keys": [],
+            "depends_on_assignment_ids": [],
+            "execution_wave": 0,
+        })
+        claim_args = {
+            "assignment_id": assignment_id, "lineage_id": lineage_id,
+            "resource_id": resource_id, "tab_id": tab_id, "claim_id": claim_id,
+        }
+        claim_event("claim-requested", **claim_args)
+        claim_event("claim-granted", **claim_args)
+        accepted = claim_event("claim-accepted", **claim_args)
+        readiness = qh.seal_artifact({
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "browser-call-before",
+            "run_id": plan["run_id"],
+            "call_id": f"readiness-{assignment_id}",
+            "sequence": 1,
+            "resource_id": resource_id,
+            "browser_id": "chrome",
+            "tab_id": tab_id,
+            "claim_id": claim_id,
+            "claim_event_id": accepted["event_id"],
+            "lease_generation": 1,
+            "owner_agent_id": assignment_id,
+            "assignment_id": assignment_id,
+            "attempt_lineage_id": lineage_id,
+            "operation": "Read the exact claimed tab accessibility tree",
+            "operation_kind": "accessibility-readiness",
+            "mutation_intent": False,
+            "timeout_ms": 30000,
+            "repeatability": "repeat-safe",
+            "intended_effect": "Establish read-only browser ownership readiness.",
+            "expected_state": "An attributable readable application document.",
+        })
+        readiness_after = qh.seal_artifact({
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "browser-call-after",
+            "run_id": plan["run_id"],
+            **{
+                field: readiness[field]
+                for field in (
+                    "call_id", "sequence", "resource_id", "browser_id", "tab_id",
+                    "claim_id", "claim_event_id", "lease_generation",
+                    "owner_agent_id", "assignment_id", "attempt_lineage_id",
+                )
+            },
+            "before_digest": readiness["content_digest"],
+            "status": "completed",
+            "mutation_outcome": "not-applicable",
+            "state_class": "ordinary",
+            "resulting_state": "The exact claimed tab is ready.",
+            "evidence_ids": [],
+            "accessibility": accessibility,
+        })
+        verified = claim_event(
+            "accessibility-verified",
+            assignment_id=assignment_id,
+            lineage_id=lineage_id,
+            resource_id=resource_id,
+            tab_id=tab_id,
+            claim_id=claim_id,
+            accessibility=accessibility,
+            readiness_call_id=readiness["call_id"],
+            readiness_after_digest=readiness_after["content_digest"],
+        )
+        operation = qh.seal_artifact({
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "browser-call-before",
+            "run_id": plan["run_id"],
+            "call_id": f"product-check-{assignment_id}",
+            "sequence": 2,
+            "resource_id": resource_id,
+            "browser_id": "chrome",
+            "tab_id": tab_id,
+            "claim_id": claim_id,
+            "claim_event_id": verified["event_id"],
+            "lease_generation": 1,
+            "owner_agent_id": assignment_id,
+            "assignment_id": assignment_id,
+            "attempt_lineage_id": lineage_id,
+            "operation": "Complete the assigned product checkpoint",
+            "operation_kind": "read-only",
+            "mutation_intent": False,
+            "timeout_ms": 30000,
+            "repeatability": "repeat-safe",
+            "intended_effect": "Observe the assigned product checkpoint.",
+            "expected_state": "The assigned product checkpoint is terminal.",
+            "predecessor_digest": readiness_after["content_digest"],
+        })
+        operation_after = qh.seal_artifact({
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "browser-call-after",
+            "run_id": plan["run_id"],
+            **{
+                field: operation[field]
+                for field in (
+                    "call_id", "sequence", "resource_id", "browser_id", "tab_id",
+                    "claim_id", "claim_event_id", "lease_generation",
+                    "owner_agent_id", "assignment_id", "attempt_lineage_id",
+                )
+            },
+            "before_digest": operation["content_digest"],
+            "status": "completed",
+            "mutation_outcome": "not-applicable",
+            "state_class": "terminal",
+            "resulting_state": "The assigned checkpoint reached a terminal result.",
+            "evidence_ids": [],
+        })
+        browser_calls.extend([
+            {"before": readiness, "after": readiness_after},
+            {"before": operation, "after": operation_after},
+        ])
+        lineages.append({
+            "attempt_lineage_id": lineage_id,
+            "assignment_id": assignment_id,
+            "specialist_agent_id": assignment_id,
+            "lead_agent_id": "lead",
+            "browser_resource_id": resource_id,
+            "segments": [{
+                "segment_id": f"segment-{assignment_id}",
+                "executor_agent_id": assignment_id,
+                "role": "specialist",
+                "browser_resource_id": resource_id,
+                "claim_id": claim_id,
+                "lease_generation": 1,
+                "status": "completed",
+            }],
+            "handoff_tip_id": f"handoff-tip-{assignment_id}",
+            "cleanup_artifact_id": cleanup_id,
+        })
+
+    return qh.seal_artifact({
+        "schema_version": qh.SCHEMA_VERSION,
+        "kind": "orchestration-state",
+        "run_id": plan["run_id"],
+        "plan_digest": qh.document_digest(plan),
+        "lead_agent_id": "lead",
+        "browser_resources": resources,
+        "assignment_locks": locks,
+        "authorizations": [],
+        "claim_history": claims,
+        "attempt_lineages": lineages,
+        "browser_calls": browser_calls,
+        "blockers": [],
+    })
+
+
+def materialize_handoff_authority_fixture(
+    run_dir: Path, plan: dict, handoffs: list[tuple[str, dict]]
+) -> list[tuple[str, dict]]:
+    packet_set, bound = bind_handoffs_to_packets_fixture(plan, handoffs)
+    packets_dir = run_dir / "packets"
+    for packet in packet_set["packets"]:
+        qh.atomic_write_json(
+            packets_dir / packet["assignment_id"] / "packet.json", packet
+        )
+    qh.atomic_write_json(
+        packets_dir / "index.json", qh.build_agent_packet_index(plan, packet_set)
+    )
+    handoffs_dir = run_dir / "handoffs"
+    orchestration_state = orchestration_state_fixture(plan, bound)
+    qh.atomic_write_json(
+        run_dir / "orchestration" / "state.json", orchestration_state
+    )
+    for filename, handoff in bound:
+        qh.atomic_write_json(handoffs_dir / filename, handoff)
+        receipt = qh.build_handoff_validation_receipt(
+            plan, handoff, orchestration_state=orchestration_state
+        )
+        qh.atomic_write_json(
+            run_dir
+            / "orchestration"
+            / "handoff-validations"
+            / f"{handoff['attempt_lineage_id']}.specialist.json",
+            receipt,
+        )
+    return AuthorityHandoffs(bound, orchestration_state)
+
+
+def merge_run_fixture(
+    plan: dict,
+    handoffs: list[tuple[str, dict]],
+    triage: dict | None,
+) -> dict:
+    orchestration_state = getattr(handoffs, "orchestration_state", None)
+    receipts = (
+        {
+            handoff["attempt_lineage_id"]: qh.build_handoff_validation_receipt(
+                plan, handoff, orchestration_state=orchestration_state
+            )
+            for _, handoff in handoffs
+        }
+        if orchestration_state is not None
+        else validation_receipts_fixture(plan, handoffs)
+    )
+    return qh.merge_run(
+        plan,
+        handoffs,
+        triage,
+        receipts,
+        orchestration_state=orchestration_state,
+    )
 
 def triage_fixture() -> dict:
     key = qh.finding_key(IDENTITY)
@@ -438,13 +773,19 @@ def existing_screenshot_evidence() -> list[dict]:
         }
     ]
 
-def attachment_results(entry: dict) -> list[dict]:
+def attachment_results(entry: dict, external_id: str) -> list[dict]:
     return [
         {
             "evidence_id": attachment["evidence_id"],
             "status": "attached",
             "verified": True,
             "url": f"https://evidence.example.test/{attachment['evidence_id']}",
+            "relation": {
+                "ticket_external_id": external_id,
+                "verification_evidence": (
+                    "Provider read-back listed this attachment on the created ticket."
+                ),
+            },
             **(
                 {
                     "sha256": attachment["sha256"],

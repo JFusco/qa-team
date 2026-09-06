@@ -46,7 +46,13 @@ from .retest import (
     validate_retest_handoff,
 )
 from ..tickets.manifest import validate_manifest
-from ..tickets.tracking import validate_ticket_results
+from ..tickets.action_review import (
+    selected_actions_by_tracking,
+    validate_action_authority,
+    validate_selected_ticket_results,
+)
+from ..tickets.ticket_action import ticket_action_digests_by_tracking
+from ..tickets.tracking import effective_ticket_operation, validate_ticket_results
 
 __all__ = [
     "build_remediation_plan",
@@ -66,18 +72,54 @@ def build_remediation_plan(
     manifest: dict[str, Any],
     results: dict[str, Any] | None,
     scan: dict[str, Any] | None = None,
+    *,
+    action_review: dict[str, Any] | None = None,
+    action_selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
+    validated_review, validated_selection = validate_action_authority(
+        action_review,
+        action_selection,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+        path="remediation-plan:$.action_authority",
+    )
     remediation = plan["contract"]["remediation"]
+    if remediation["mode"] == "auto" and validated_selection is None:
+        fail(
+            "authorized remediation requires the current developer action review and selection",
+            "remediation-plan:$.action_authority",
+        )
     if results is not None:
         validate_ticket_results(
-            results,
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
+            results, plan["run_id"], "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest), manifest=manifest,
+            authorized_actions=(
+                selected_actions_by_tracking(validated_selection)
+                if validated_selection is not None else None
+            ),
+            authorized_ticket_action_digests=(
+                ticket_action_digests_by_tracking(
+                    plan, ledger, manifest, validated_review, validated_selection, scan
+                )
+                if validated_selection is not None else None
+            ),
         )
+    selected_fix_keys = {
+        item["tracking_key"]
+        for item in (validated_selection or {}).get("bindings", [])
+        if item["action"] == "FIX"
+    }
+    if remediation["mode"] == "auto" and not selected_fix_keys:
+        fail(
+            "remediation requires at least one selected FIX action",
+            "remediation-plan:$.action_authority",
+        )
+    if validated_selection is not None:
+        validate_selected_ticket_results(validated_selection, results)
     result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
     entry_map = {item["finding_key"]: item for item in manifest["entries"]}
     clusters: dict[str, dict[str, Any]] = {}
@@ -86,13 +128,21 @@ def build_remediation_plan(
         for finding in ledger["findings"]:
             entry = entry_map[finding["finding_key"]]
             tracking = entry["tracking_key"]
+            if tracking not in selected_fix_keys:
+                continue
             result = result_map.get(tracking)
+            effective_operation = effective_ticket_operation(
+                entry,
+                manifest,
+                "FIX",
+                "remediation-plan:$.clusters",
+            )
             blockers: list[str] = []
             triage = finding.get("triage") or {}
             if (entry.get("decision_card") or {}).get("blocker") == "capture-failed":
                 blockers.append("capture-failed")
             elif (
-                entry["operation"] == "create"
+                effective_operation == "create"
                 and result is not None
                 and result.get("status") == "partial"
                 and any(
@@ -103,7 +153,7 @@ def build_remediation_plan(
             ):
                 blockers.append("attachment-verification-failed")
             elif (
-                entry["operation"] not in {"create", "reuse"}
+                effective_operation not in {"create", "reuse"}
                 or result is None
                 or result.get("status") not in {"created", "reused"}
                 or result.get("verified") is not True
@@ -234,6 +284,14 @@ def build_remediation_plan(
             "source_repository": remediation.get("source_repository"),
             "clusters": sorted(clusters.values(), key=lambda item: item["cluster_id"]),
             "decisions": sorted(decisions, key=lambda item: item["decision_id"]),
+            **(
+                {
+                    "action_review_digest": document_digest(validated_review),
+                    "action_selection_digest": document_digest(validated_selection),
+                }
+                if validated_selection is not None
+                else {}
+            ),
         }
     )
 
@@ -246,6 +304,9 @@ def validate_remediation_plan(
     results: dict[str, Any] | None,
     scan: dict[str, Any] | None = None,
     path: str = "$",
+    *,
+    action_review: dict[str, Any] | None = None,
+    action_selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     artifact = expect_object(value, path)
     expect_keys(
@@ -256,18 +317,32 @@ def validate_remediation_plan(
             "ticket_manifest_digest", "ticket_results_digest", "mode", "source_repository",
             "clusters", "decisions", "content_digest",
         },
+        optional={"action_review_digest", "action_selection_digest"},
     )
     if artifact.get("schema_version") != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; start new browser QA from the current template",
             f"{path}.schema_version",
         )
     if artifact.get("kind") != "remediation-plan":
         fail(f"expected a {SCHEMA_VERSION} remediation-plan", path)
     if artifact.get("run_id") != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
+    binding_fields = {"action_review_digest", "action_selection_digest"} & set(artifact)
+    if len(binding_fields) == 1:
+        fail("remediation action authority digests must be supplied together", path)
+    if binding_fields and (action_review is None or action_selection is None):
+        fail("action-bound remediation validation requires its review and selection", path)
     verify_artifact_seal(artifact, path)
-    expected = build_remediation_plan(plan, ledger, manifest, results, scan)
+    expected = build_remediation_plan(
+        plan,
+        ledger,
+        manifest,
+        results,
+        scan,
+        action_review=action_review,
+        action_selection=action_selection,
+    )
     if canonical_json(artifact) != canonical_json(expected):
         fail("remediation plan does not match its bound QA and ticket artifacts", path)
     return artifact
@@ -463,4 +538,3 @@ def validate_commit_results(
         if has_secret(item):
             fail("commit result contains a secret-like value", item_path)
     return results
-

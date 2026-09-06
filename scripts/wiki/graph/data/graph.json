@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 39,
-    "edges": 107,
+    "nodes": 41,
+    "edges": 113,
     "byType": {
       "index": 3,
-      "journal": 17,
-      "plan": 18,
+      "journal": 18,
+      "plan": 19,
       "topic": 1
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.948536,
-      "y": 0.316668,
+      "x": 0.953396,
+      "y": 0.301721,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.885456,
-      "y": 0.464723,
+      "x": 0.896166,
+      "y": 0.44372,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.799443,
-      "y": 0.600742,
+      "x": 0.817929,
+      "y": 0.575319,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.692724,
-      "y": 0.721202,
+      "x": 0.720522,
+      "y": 0.693433,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.568065,
-      "y": 0.822984,
+      "x": 0.606225,
+      "y": 0.795293,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.428693,
-      "y": 0.90345,
+      "x": 0.47772,
+      "y": 0.878512,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.278217,
-      "y": 0.960518,
+      "x": 0.338017,
+      "y": 0.94114,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.120537,
-      "y": 0.992709,
+      "x": 0.190391,
+      "y": 0.981708,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": -0.040266,
-      "y": 0.999189,
+      "x": 0.038303,
+      "y": 0.999266,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": -0.200026,
-      "y": 0.979791,
+      "x": -0.114683,
+      "y": 0.993402,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": -0.354605,
-      "y": 0.935016,
+      "x": -0.264982,
+      "y": 0.964253,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": -0.409069,
+      "y": 0.912504,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.632445,
-      "y": 0.774605,
+      "x": -0.543568,
+      "y": 0.839365,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.748511,
-      "y": 0.663123,
+      "x": -0.665326,
+      "y": 0.746553,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.84519,
-      "y": 0.534466,
+      "x": -0.771489,
+      "y": 0.636242,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.919979,
-      "y": 0.391967,
+      "x": -0.85957,
+      "y": 0.511019,
       "size": 8
     },
     {
@@ -280,8 +280,20 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.970942,
-      "y": 0.239316,
+      "x": -0.927502,
+      "y": 0.373817,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
+      "label": "QA Team orchestration and handoff upgrade",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 2342,
+      "degree": 4,
+      "x": -0.973695,
+      "y": 0.227854,
       "size": 8
     },
     {
@@ -292,8 +304,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.98705,
-      "y": 0.160411,
+      "x": 0.98828,
+      "y": 0.152649,
       "size": 12
     },
     {
@@ -304,8 +316,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.996757,
-      "y": 0.080467,
+      "x": -0.997066,
+      "y": 0.076549,
       "size": 8
     },
     {
@@ -329,8 +341,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.996757,
-      "y": -0.080467,
+      "x": -0.997066,
+      "y": -0.076549,
       "size": 8
     },
     {
@@ -348,8 +360,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.970942,
-      "y": -0.239316,
+      "x": -0.973695,
+      "y": -0.227854,
       "size": 8
     },
     {
@@ -360,8 +372,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.919979,
-      "y": -0.391967,
+      "x": -0.927502,
+      "y": -0.373817,
       "size": 8
     },
     {
@@ -372,8 +384,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.84519,
-      "y": -0.534466,
+      "x": -0.85957,
+      "y": -0.511019,
       "size": 8
     },
     {
@@ -384,8 +396,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.748511,
-      "y": -0.663123,
+      "x": -0.771489,
+      "y": -0.636242,
       "size": 8
     },
     {
@@ -403,8 +415,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.632445,
-      "y": -0.774605,
+      "x": -0.665326,
+      "y": -0.746553,
       "size": 8
     },
     {
@@ -422,8 +434,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.543568,
+      "y": -0.839365,
       "size": 8
     },
     {
@@ -434,8 +446,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.354605,
-      "y": -0.935016,
+      "x": -0.409069,
+      "y": -0.912504,
       "size": 8
     },
     {
@@ -446,8 +458,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.200026,
-      "y": -0.979791,
+      "x": -0.264982,
+      "y": -0.964253,
       "size": 8
     },
     {
@@ -458,8 +470,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.040266,
-      "y": -0.999189,
+      "x": -0.114683,
+      "y": -0.993402,
       "size": 8
     },
     {
@@ -470,8 +482,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": 0.120537,
-      "y": -0.992709,
+      "x": 0.038303,
+      "y": -0.999266,
       "size": 8
     },
     {
@@ -482,8 +494,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": 0.278217,
-      "y": -0.960518,
+      "x": 0.190391,
+      "y": -0.981708,
       "size": 8
     },
     {
@@ -494,8 +506,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": 0.428693,
-      "y": -0.90345,
+      "x": 0.338017,
+      "y": -0.94114,
       "size": 8
     },
     {
@@ -506,8 +518,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0.568065,
-      "y": -0.822984,
+      "x": 0.47772,
+      "y": -0.878512,
       "size": 8
     },
     {
@@ -518,8 +530,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.692724,
-      "y": -0.721202,
+      "x": 0.606225,
+      "y": -0.795293,
       "size": 8
     },
     {
@@ -530,8 +542,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.799443,
-      "y": -0.600742,
+      "x": 0.720522,
+      "y": -0.693433,
       "size": 8
     },
     {
@@ -542,8 +554,20 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.885456,
-      "y": -0.464723,
+      "x": 0.817929,
+      "y": -0.575319,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
+      "label": "QA Team Orchestration and Handoff Upgrade — Minimal Revision",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 2643,
+      "degree": 4,
+      "x": 0.896166,
+      "y": -0.44372,
       "size": 8
     },
     {
@@ -577,10 +601,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 7467,
-      "degree": 20,
-      "x": 0.948536,
-      "y": -0.316668,
+      "bytes": 7964,
+      "degree": 21,
+      "x": 0.953396,
+      "y": -0.301721,
       "size": 12
     },
     {
@@ -589,10 +613,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 34249,
-      "degree": 52,
-      "x": 0.98705,
-      "y": -0.160411,
+      "bytes": 38707,
+      "degree": 55,
+      "x": 0.98828,
+      "y": -0.152649,
       "size": 8
     }
   ],
@@ -696,6 +720,13 @@
       "relation": "topic"
     },
     {
+      "id": "27f1128328ef9657",
+      "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
+      "target": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "28d4edc5f0200c22",
       "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
       "target": "wiki/plans/2026-09-04-cost-aware-qa-routing-cms-authoring-and-delivery-gates-fdb4727f6f.md",
@@ -743,6 +774,13 @@
       "target": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "41df77409042b96c",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "420c07e3ef0704dc",
@@ -827,6 +865,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "61ce51b4e8c3b064",
+      "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
+      "target": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "66fe067e8936f2d9",
@@ -1088,6 +1133,20 @@
       "relation": "link"
     },
     {
+      "id": "b230afbddd838ccc",
+      "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "b2cb474ad6d9a691",
+      "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "b54e061fc3447d47",
       "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
       "target": "wiki/plans/2026-09-04-adversarial-review-and-hardening-of-lead-qa-v8-8eaa8d0b89.md",
@@ -1310,6 +1369,13 @@
       "target": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "e666286bc4fff6c3",
+      "source": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "e78eb38ff1cf3846",

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Iterable
+from typing import Any, Callable
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -16,7 +16,9 @@ from ..core import (
     STATUS_VALUES,
     canonical_json,
     derive_checkpoint_disposition,
+    document_digest,
     expect_bool,
+    expect_digest,
     expect_enum,
     expect_id_list,
     expect_int,
@@ -29,14 +31,21 @@ from ..core import (
     expect_string_list,
     fail,
     has_secret,
+    seal_artifact,
     validate_cleanup,
     validate_evidence,
     validate_top,
+    verify_artifact_seal,
 )
 from .capture import validate_capture_index, validate_evidence_capture_reference, validate_finding_identity
 from ..cms.catalog import resolve_cms_profile
 from ..cms.execution import validate_cms_cleanup, validate_cms_execution_trace
 from ..planning.routing import assignment_intake_projection
+from ..orchestration.contract import validate_orchestration_state
+from ..orchestration.lineage import (
+    validate_handoff_terminal_segment,
+    validate_lead_takeover_authority,
+)
 from ..tickets.tracking import (
     validate_ticket_record_against_manifest,
     validate_ticket_results,
@@ -53,17 +62,31 @@ __all__ = [
 ]
 
 def _prepare_handoff(
-    value: Any, plan: dict[str, Any], path: str
+    value: Any,
+    plan: dict[str, Any],
+    path: str,
+    orchestration_state: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     handoff = validate_top(
         value,
         "handoff",
         path,
-        required={"source", "executions", "findings", "cleanup"},
-        optional={"capture_indexes"},
+        required={
+            "packet_digest",
+            "attempt_lineage_id",
+            "source",
+            "executions",
+            "findings",
+            "cleanup",
+        },
+        optional={"capture_indexes", "execution_authority"},
     )
     if handoff["run_id"] != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
+    expect_digest(handoff["packet_digest"], f"{path}.packet_digest")
+    expect_stable_id(
+        handoff["attempt_lineage_id"], f"{path}.attempt_lineage_id"
+    )
     case_ids = {case["case_id"] for case in plan["coverage"]}
     profiles = {profile["profile_id"] for profile in plan["contract"]["browser_profiles"]}
     personas = {persona["persona_id"] for persona in plan["contract"]["personas"]}
@@ -91,12 +114,48 @@ def _prepare_handoff(
         required={"agent_id", "model", "reasoning_effort", "roles"},
     )
     source_agent_id = expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
+    if orchestration_state is not None and orchestration_state["run_id"] != handoff["run_id"]:
+        fail(
+            "orchestration state run does not match the handoff",
+            f"{path}.attempt_lineage_id",
+        )
+    execution_authority = (
+        validate_lead_takeover_authority(
+            handoff["execution_authority"],
+            run_id=handoff["run_id"],
+            attempt_lineage_id=handoff["attempt_lineage_id"],
+            source_agent_id=source_agent_id,
+            orchestration_state=orchestration_state,
+            path=f"{path}.execution_authority",
+        )
+        if "execution_authority" in handoff
+        else None
+    )
+    assignment_id = (
+        execution_authority["assignment_id"]
+        if execution_authority is not None
+        else source_agent_id
+    )
+    terminal_authority = execution_authority
+    if execution_authority is None and orchestration_state is not None:
+        terminal_authority = validate_handoff_terminal_segment(
+            orchestration_state,
+            attempt_lineage_id=handoff["attempt_lineage_id"],
+            assignment_id=assignment_id,
+            source_agent_id=source_agent_id,
+            path=f"{path}.orchestration_authority",
+        )
+        if terminal_authority["executor_role"] != "specialist":
+            fail(
+                "ordinary handoff source is stale after ownership transferred to the Lead",
+                f"{path}.source.agent_id",
+            )
     assignments_by_agent = {
         assignment["agent_id"]: assignment for assignment in plan["agent_assignments"]
     }
-    assignment = assignments_by_agent.get(source_agent_id)
+    assignment = assignments_by_agent.get(assignment_id)
     if assignment is None:
-        fail("handoff source is not a planned agent", f"{path}.source.agent_id")
+        fail("handoff authority does not resolve to a planned assignment", f"{path}.source.agent_id")
     source_model = expect_enum(
         source["model"], f"{path}.source.model", set(MODEL_REASONING_EFFORTS)
     )
@@ -110,14 +169,20 @@ def _prepare_handoff(
             "handoff source has no executable cases after intake gating",
             f"{path}.source.agent_id",
         )
+    planned_executor = execution_authority is None
     if (
-        source_model != assignment["model"]
-        or source_effort != assignment["reasoning_effort"]
+        (planned_executor and source_model != assignment["model"])
+        or (planned_executor and source_effort != assignment["reasoning_effort"])
         or set(source_roles) != set(intake_projection["roles"])
     ):
         fail(
             "handoff source model, effort, and roles must match the planned assignment after intake gating",
             f"{path}.source",
+        )
+    if source_effort not in MODEL_REASONING_EFFORTS[source_model]:
+        fail(
+            "handoff source reasoning effort is unsupported by its model",
+            f"{path}.source.reasoning_effort",
         )
     assigned_case_ids = set(intake_projection["case_ids"])
 
@@ -131,6 +196,18 @@ def _prepare_handoff(
         "capture_indexes": capture_indexes,
         "assigned_case_ids": assigned_case_ids,
         "source_roles": source_roles,
+        "assignment_id": assignment_id,
+        "execution_segment_id": (
+            execution_authority["segment_id"]
+            if execution_authority is not None
+            else None
+        ),
+        "cleanup_artifact_id": (
+            terminal_authority["cleanup_artifact_id"]
+            if terminal_authority is not None
+            else None
+        ),
+        "terminal_authority": terminal_authority,
     }
 
 
@@ -172,8 +249,15 @@ def _validate_executions(
                 "capture_index_digests",
                 "cms_blocker_kind",
                 "cms_trace",
+                "segment_id",
             },
         )
+        expected_segment_id = context["execution_segment_id"]
+        if expected_segment_id is not None:
+            if expect_stable_id(execution.get("segment_id"), f"{item_path}.segment_id") != expected_segment_id:
+                fail("takeover execution must belong to the latest fenced terminal segment", f"{item_path}.segment_id")
+        elif "segment_id" in execution:
+            fail("execution segment_id requires explicit takeover authority", f"{item_path}.segment_id")
         attempt_id = expect_stable_id(execution["attempt_id"], f"{item_path}.attempt_id")
         if attempt_id in attempt_ids:
             fail("duplicate attempt_id within handoff", f"{item_path}.attempt_id")
@@ -588,10 +672,35 @@ def _validate_findings(
         )
 
 
-def validate_handoff(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
-    handoff, context = _prepare_handoff(value, plan, path)
+def validate_handoff(
+    value: Any,
+    plan: dict[str, Any],
+    path: str = "$",
+    *,
+    orchestration_state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    validated_orchestration = (
+        validate_orchestration_state(
+            orchestration_state,
+            "orchestration-state:$",
+            expected_plan_digest=document_digest(plan),
+        )
+        if orchestration_state is not None
+        else None
+    )
+    handoff, context = _prepare_handoff(
+        value, plan, path, validated_orchestration
+    )
     attempts, evidence_ids, cms_traces = _validate_executions(handoff, plan, path, context)
     cleanup = validate_cleanup(handoff["cleanup"], f"{path}.cleanup", used_evidence_ids=evidence_ids)
+    cleanup_artifact_id = context["cleanup_artifact_id"]
+    if cleanup_artifact_id is not None and cleanup_artifact_id not in {
+        artifact["artifact_id"] for artifact in cleanup["artifacts"]
+    }:
+        fail(
+            "takeover cleanup does not contain its stable lineage artifact identity",
+            f"{path}.cleanup.artifacts",
+        )
     validate_cms_cleanup(cms_traces, cleanup, path)
     _validate_findings(handoff, plan, path, context, attempts, evidence_ids)
     if has_secret(handoff):

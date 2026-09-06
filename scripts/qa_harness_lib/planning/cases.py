@@ -263,12 +263,12 @@ def _validate_case(
         )
     elif "cms_case_kind" in item or "cms_actor_roles" in item:
         fail("CMS case fields are allowed only for cms-authoring coverage", item_path)
-    if contract["capture_mode"] == "required":
+    if contract["capture_mode"] in {"best-effort", "required"}:
         spec_id = expect_stable_id(item.get("capture_spec_id"), f"{item_path}.capture_spec_id")
         if spec_id not in contract["capture_spec_ids"]:
             fail("unknown capture_spec_id", f"{item_path}.capture_spec_id")
     elif "capture_spec_id" in item:
-        fail("screenshot-free coverage must not reference a capture spec", f"{item_path}.capture_spec_id")
+        fail("capture-off coverage must not reference a capture spec", f"{item_path}.capture_spec_id")
     _validate_checkpoints(item, workflows[workflow_id], item_path)
     return item
 

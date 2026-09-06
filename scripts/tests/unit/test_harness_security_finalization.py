@@ -30,6 +30,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
@@ -50,10 +51,26 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
+        )
+
+    def file_authority(
+        self, plan: dict, ledger: dict, manifest: dict, scan: dict
+    ) -> tuple[dict, dict, dict[str, str], dict[str, str]]:
+        review = qh.build_developer_action_review(plan, ledger, manifest, scan)
+        selection = qh.parse_action_selection(
+            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        )
+        return (
+            review,
+            selection,
+            qh.selected_actions_by_tracking(selection),
+            qh.ticket_action_digests_by_tracking(
+                plan, ledger, manifest, review, selection, scan
+            ),
         )
 
     def test_azure_ticket_url_decodes_project_and_requires_exact_route(self) -> None:
@@ -221,7 +238,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", self.handoff), *self.supporting],
             triage,
@@ -288,7 +305,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", self.handoff), *self.supporting],
             triage,
@@ -323,7 +340,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             "notes": "Synthetic checkout data still needs removal.",
         }
         qh.validate_handoff(pending, self.plan)
-        ledger = qh.merge_run(self.plan, [("functional.json", pending), *self.supporting], None)
+        ledger = merge_run_fixture(self.plan, [("functional.json", pending), *self.supporting], None)
         manifest = qh.build_manifest(self.plan, ledger, None)
         report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None)
         self.assertEqual("incomplete", report["completion_status"])
@@ -333,7 +350,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         complete = copy.deepcopy(pending)
         complete["cleanup"] = copy.deepcopy(self.handoff["cleanup"])
         qh.validate_handoff(complete, self.plan)
-        ledger = qh.merge_run(self.plan, [("functional.json", complete), *self.supporting], None)
+        ledger = merge_run_fixture(self.plan, [("functional.json", complete), *self.supporting], None)
         manifest = qh.build_manifest(self.plan, ledger, None)
         report, exit_code = qh.finalize_run(self.plan, ledger, manifest, None)
         self.assertEqual("complete", report["completion_status"])
@@ -348,6 +365,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             case["risk"] = "low"
             case.pop("capture_spec_id")
         plan["contract"]["capture"] = {"screenshots": "not-required"}
+        plan["contract"]["ticketing"]["attachment_policy"] = "off"
         qh.validate_plan(plan)
         source_handoffs = [("functional.json", self.handoff), *self.supporting]
         blocked_handoffs = []
@@ -388,7 +406,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             }
             qh.validate_handoff(handoff, plan)
             blocked_handoffs.append((filename, handoff))
-        ledger = qh.merge_run(plan, blocked_handoffs, None)
+        ledger = merge_run_fixture(plan, blocked_handoffs, None)
         manifest = qh.build_manifest(plan, ledger, None)
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
         self.assertEqual("incomplete", report["completion_status"])
@@ -419,17 +437,31 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/20",
                     "external_id": "20",
-                    "attachments": attachment_results(entry),
+                    "attachments": attachment_results(entry, "20"),
                 }
             ],
         }
+        review, selection, authorized_actions, ticket_actions = self.file_authority(
+            self.plan, ledger, manifest, scan
+        )
+        results["results"][0]["ticket_action_digest"] = ticket_actions[entry["tracking_key"]]
         qh.validate_ticket_results(
             results,
             self.plan["run_id"],
             expected_manifest_digest=qh.document_digest(manifest),
             manifest=manifest,
+            authorized_actions=authorized_actions,
+            authorized_ticket_action_digests=ticket_actions,
         )
-        report, exit_code = qh.finalize_run(self.plan, ledger, manifest, results, scan)
+        report, exit_code = qh.finalize_run(
+            self.plan,
+            ledger,
+            manifest,
+            results,
+            scan,
+            action_review=review,
+            action_selection=selection,
+        )
         self.assertEqual("complete", report["completion_status"])
         self.assertEqual("fail", report["verdict"])
         self.assertEqual(qh.FINAL_FAIL, exit_code)
@@ -461,7 +493,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         triage = copy.deepcopy(self.triage)
         triage["decisions"][0]["severity"] = "low"
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], triage)
         scan = scan_fixture(plan)
         manifest = qh.build_manifest(plan, ledger, scan)
         entry = manifest["entries"][0]
@@ -477,11 +509,23 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/22",
                     "external_id": "22",
-                    "attachments": attachment_results(entry),
+                    "attachments": attachment_results(entry, "22"),
                 }
             ],
         }
-        report, exit_code = qh.finalize_run(plan, ledger, manifest, results, scan)
+        review, selection, _, ticket_actions = self.file_authority(
+            plan, ledger, manifest, scan
+        )
+        results["results"][0]["ticket_action_digest"] = ticket_actions[entry["tracking_key"]]
+        report, exit_code = qh.finalize_run(
+            plan,
+            ledger,
+            manifest,
+            results,
+            scan,
+            action_review=review,
+            action_selection=selection,
+        )
         self.assertEqual("pass-with-issues", report["verdict"])
         self.assertEqual(qh.FINAL_PASS_WITH_ISSUES, exit_code)
 
@@ -496,7 +540,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             {"disposition": "not-a-defect", "notes": "Behavior matches the approved requirement."}
         )
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], triage)
         scan = scan_fixture(plan)
         manifest = qh.build_manifest(plan, ledger, scan)
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)

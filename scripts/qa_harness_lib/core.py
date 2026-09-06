@@ -284,12 +284,18 @@ def read_json(path: Path) -> Any:
         ) from exc
 
 
-def atomic_write_json(path: Path, value: Any) -> None:
+def atomic_write_json(path: Path, value: Any, *, compact: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            json.dump(
+                value,
+                handle,
+                ensure_ascii=False,
+                indent=None if compact else 2,
+                sort_keys=True,
+            )
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -527,7 +533,7 @@ def validate_top(value: Any, kind: str, path: str, *, required: Iterable[str], o
     expect_keys(obj, path, required={"schema_version", "kind", "run_id", *required}, optional=optional)
     if obj["schema_version"] != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh template for the current release",
             f"{path}.schema_version",
         )
     if obj["kind"] != kind:

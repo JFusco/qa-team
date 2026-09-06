@@ -7,6 +7,7 @@ from ..execution.capture import validate_capture_index, validate_capture_index_f
 from .authority import (
     _effective_retest_artifacts_root,
     _read_retry_retests,
+    load_action_selection_authority,
     load_ledger_authority,
     load_remediation_authority,
 )
@@ -22,9 +23,19 @@ from ..core import (
     verify_artifact_seal,
 )
 from ..execution.handoff import validate_handoff
+from ..execution.handoff_receipts import handoff_assignment_id
+from ..execution.observations import (
+    validate_observation_log,
+    validate_observation_triage,
+)
+from ..orchestration import (
+    validate_orchestration_state,
+    validate_orchestration_summary,
+)
 from ..planning.intake import validate_intake
 from ..execution.ledger import load_handoffs, validate_canonical_ledger
 from ..planning.plan import validate_plan
+from ..planning.routing import validate_agent_packet
 from ..remediation.pr import (
     validate_pr_manifest,
     validate_pr_results,
@@ -42,6 +53,10 @@ from ..remediation.retest import (
     validate_retest_handoff,
 )
 from ..tickets.manifest import validate_manifest
+from ..tickets.action_review import validate_action_review, validate_action_selection
+from ..tickets.action_review import selected_actions_by_tracking
+from ..tickets.ticket_action import ticket_action_digests_by_tracking
+from ..tickets.screenshots import validate_screenshot_outcomes
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from ..memory import validate_console_observations, validate_memory_artifact
 
@@ -61,7 +76,7 @@ def validate_generated_envelope(
     obj = expect_object(value, path)
     if obj.get("schema_version") != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh template",
             f"{path}.schema_version",
         )
     if obj.get("kind") != kind or obj.get("run_id") != run_id:
@@ -95,12 +110,24 @@ def _validate_ledger_or_manifest(value: Any, args: Any) -> None:
         return
     require_arguments(args, ("manifest",), args.kind)
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    action_review, action_selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
     if args.kind == "ticket-results":
+        if action_selection is None:
+            raise HarnessError(
+                EXIT_USAGE, "ACTION_SELECTION_REQUIRED",
+                "ticket-result validation requires developer action authority",
+            )
         validate_ticket_results(
             value,
             plan["run_id"],
             expected_manifest_digest=document_digest(manifest),
             manifest=manifest,
+            authorized_actions=selected_actions_by_tracking(action_selection),
+            authorized_ticket_action_digests=ticket_action_digests_by_tracking(
+                plan, ledger, manifest, action_review, action_selection, scan
+            ),
         )
         return
     ticket_results = (
@@ -109,11 +136,50 @@ def _validate_ledger_or_manifest(value: Any, args: Any) -> None:
             plan["run_id"],
             expected_manifest_digest=document_digest(manifest),
             manifest=manifest,
+            authorized_actions=(
+                selected_actions_by_tracking(action_selection)
+                if action_selection is not None else None
+            ),
+            authorized_ticket_action_digests=(
+                ticket_action_digests_by_tracking(
+                    plan, ledger, manifest, action_review, action_selection, scan
+                )
+                if action_selection is not None else None
+            ),
         )
         if args.ticket_results
         else None
     )
-    validate_remediation_plan(value, plan, ledger, manifest, ticket_results, scan)
+    validate_remediation_plan(
+        value,
+        plan,
+        ledger,
+        manifest,
+        ticket_results,
+        scan,
+        action_review=action_review,
+        action_selection=action_selection,
+    )
+
+
+def _load_action_authority(
+    args: Any,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any] | None]:
+    require_arguments(args, ("plan", "ledger", "handoffs_dir", "manifest"), args.kind)
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    handoffs, triage = load_ledger_authority(args, plan)
+    ledger = validate_canonical_ledger(
+        read_json(args.ledger), plan, handoffs, triage, "ledger:$"
+    )
+    scan = (
+        validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$")
+        if args.tracker_scan
+        else None
+    )
+    manifest = validate_manifest(
+        read_json(args.manifest), plan, ledger, scan, "manifest:$"
+    )
+    return plan, ledger, manifest, scan
 
 
 def _validate_remediation_artifact(value: Any, args: Any) -> None:
@@ -213,7 +279,19 @@ def _validate_remediation_artifact(value: Any, args: Any) -> None:
     validate_resolution_results(value, plan, remediation_plan, pr_results, retests)
 
 
-def validate_artifact(args: Any) -> None:
+def validate_artifact(args: Any) -> Any:
+    if args.receipt_out is not None and args.kind != "handoff":
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "--receipt-out is valid only with --kind handoff",
+        )
+    if args.run_dir is not None and args.kind != "handoff":
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "--run-dir is valid only with --kind handoff",
+        )
     if args.previous_intake is not None and args.kind != "intake":
         raise HarnessError(
             EXIT_USAGE,
@@ -221,11 +299,58 @@ def validate_artifact(args: Any) -> None:
             "--previous-intake is valid only with --kind intake",
         )
     value = read_json(args.input)
+    if args.kind == "runtime-observations":
+        validate_observation_log(value, args.run_id)
+        return value
+    if args.kind == "observation-triage":
+        require_arguments(args, ("observation_log",), args.kind)
+        observation_log = validate_observation_log(read_json(args.observation_log))
+        validate_observation_triage(value, observation_log)
+        return value
+    if args.kind == "screenshot-outcomes":
+        validate_screenshot_outcomes(value, args.run_id)
+        return value
+    if args.kind == "developer-action-review":
+        plan, ledger, manifest, scan = _load_action_authority(args)
+        validate_action_review(
+            value,
+            plan=plan,
+            ledger=ledger,
+            manifest=manifest,
+            scan=scan,
+        )
+        return value
+    if args.kind == "action-selection":
+        require_arguments(args, ("action_review",), args.kind)
+        plan, ledger, manifest, scan = _load_action_authority(args)
+        review = validate_action_review(
+            read_json(args.action_review),
+            "action-review:$",
+            plan=plan,
+            ledger=ledger,
+            manifest=manifest,
+            scan=scan,
+        )
+        validate_action_selection(
+            value,
+            review,
+            plan=plan,
+            ledger=ledger,
+            manifest=manifest,
+            scan=scan,
+        )
+        return value
+    if args.kind == "orchestration-state":
+        validate_orchestration_state(value)
+        return value
+    if args.kind == "orchestration-summary":
+        validate_orchestration_summary(value, expected_run_id=args.run_id)
+        return value
     if args.kind == "console-observations":
         require_arguments(args, ("plan",), args.kind)
         plan = validate_plan(read_json(args.plan), "plan:$")
         validate_console_observations(value, plan=plan)
-        return
+        return value
     if args.kind in MEMORY_ARTIFACT_KINDS:
         context: dict[str, Any] = {}
         if args.kind == "memory-results":
@@ -246,20 +371,20 @@ def validate_artifact(args: Any) -> None:
                 read_json(args.memory_candidates), "memory-candidates"
             )
         validate_memory_artifact(value, args.kind, **context)
-        return
+        return value
     if args.kind == "intake":
         previous = read_json(args.previous_intake) if args.previous_intake else None
         validate_intake(value, previous_intake=previous)
-        return
+        return value
     if args.kind == "plan":
         validate_plan(value)
-        return
+        return value
     if args.kind == "capture-index":
         require_arguments(args, ("plan", "artifacts_root"), args.kind)
         plan = validate_plan(read_json(args.plan), "plan:$")
         capture_index = validate_capture_index(value, "capture-index:$", plan=plan)
         validate_capture_index_files(capture_index, args.artifacts_root, plan=plan)
-        return
+        return value
     if args.kind in {"handoff", "triage", "tracker-scan"}:
         require_arguments(args, ("plan",), args.kind)
         plan = validate_plan(read_json(args.plan), "plan:$")
@@ -268,11 +393,30 @@ def validate_artifact(args: Any) -> None:
             "triage": validate_triage,
             "tracker-scan": validate_tracker_scan,
         }[args.kind]
-        validator(value, plan)
-        return
+        validated = validator(value, plan)
+        if args.kind == "handoff":
+            require_arguments(args, ("run_dir", "receipt_out"), args.kind)
+            assignment_id = handoff_assignment_id(validated)
+            packet = validate_agent_packet(
+                read_json(args.run_dir / "packets" / assignment_id / "packet.json"),
+                plan,
+                expected_assignment_id=assignment_id,
+                path=f"packet:{assignment_id}:$",
+            )
+            if packet["content_digest"] != validated["packet_digest"]:
+                fail(
+                    "handoff packet_digest does not match its physical assignment packet",
+                    "handoff:$.packet_digest",
+                )
+            if packet["attempt_lineage_id"] != validated["attempt_lineage_id"]:
+                fail(
+                    "handoff attempt lineage does not match its physical assignment packet",
+                    "handoff:$.attempt_lineage_id",
+                )
+        return validated
     if args.kind in {"ledger", "ticket-manifest", "ticket-results", "remediation-plan"}:
         _validate_ledger_or_manifest(value, args)
-        return
+        return value
     if args.kind in {
         "fix-handoff",
         "commit-results",
@@ -282,7 +426,7 @@ def validate_artifact(args: Any) -> None:
         "resolution-results",
     }:
         _validate_remediation_artifact(value, args)
-        return
+        return value
     if args.kind == "decision-results":
         require_arguments(args, ("decision_queue",), args.kind)
         raw_queue = expect_object(read_json(args.decision_queue), "decision-queue:$")
@@ -292,7 +436,7 @@ def validate_artifact(args: Any) -> None:
         )
         verify_artifact_seal(queue, "decision-queue:$")
         validate_decision_results(value, queue)
-        return
+        return value
     raise HarnessError(  # pragma: no cover - argparse owns the choice boundary
         EXIT_USAGE, "USAGE_ERROR", f"unsupported validation kind: {args.kind}"
     )

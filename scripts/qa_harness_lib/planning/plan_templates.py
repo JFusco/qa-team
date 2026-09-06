@@ -75,7 +75,7 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                 }
             ],
             "capture": {
-                "screenshots": "required",
+                "screenshots": "best-effort",
                 "adapter": "playwright",
                 "playwright_version": PLAYWRIGHT_VERSION,
                 "browser_engine": "chromium",
@@ -140,7 +140,7 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                 "required_evidence": ["ui", "console", "network"],
                 "max_new_tickets": 10,
                 "max_write_attempts": 2,
-                "attachment_policy": "required",
+                "attachment_policy": "best-effort",
             },
             "remediation": {
                 "mode": "off",

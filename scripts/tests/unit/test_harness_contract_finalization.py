@@ -30,6 +30,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
@@ -50,11 +51,68 @@ class HarnessContractFinalizationTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
         )
+
+    def bound_runtime_404(
+        self, finding: dict, evidence_id: str
+    ) -> tuple[dict, dict]:
+        occurrence = {
+            "occurrence_id": "checkout-visible-404",
+            "phase": "execution",
+            "actor_id": "lead",
+            "browser_resource_id": "chrome-tab",
+            "action": "Submit order",
+            "state": "submitting-payment",
+            "route": "/orders",
+            "method": "POST",
+            "resource_type": "fetch",
+            "result_class": "http-error",
+            "status_code": 404,
+            "redirects": 0,
+            "retries": 0,
+            "duration_ms": 80,
+            "correlation_id": "request-404",
+            "user_visible": True,
+            "unexpected": True,
+            "recovered": True,
+            "ui_impact": "Checkout displayed an error before recovering.",
+            "evidence_ids": [evidence_id],
+            "observed_at": "2026-09-05T19:00:00Z",
+            "redaction_status": "reviewed-safe",
+        }
+        occurrence["symptom_fingerprint"] = qh.network_symptom_fingerprint(
+            occurrence
+        )
+        decision = {
+            "decision_id": "placeholder",
+            "occurrence_id": occurrence["occurrence_id"],
+            "disposition": "validated-defect",
+            "candidate_title": "Checkout request returns a visible 404",
+            "finding_key": finding["finding_key"],
+            "related_occurrence_id": None,
+            "rationale": "The visible request failure is part of this recorded checkout defect.",
+            "next_action": "File the bound finding and retest the failed request.",
+            "evidence_ids": [evidence_id],
+            "lead_reviewed": True,
+            "finding_binding": {
+                "occurrence_digest": qh.document_digest(occurrence),
+                "symptom_fingerprint": occurrence["symptom_fingerprint"],
+                "finding_identity_digest": qh.document_digest(finding["identity"]),
+                "finding_reproduction_digest": qh.document_digest(
+                    finding["primary_reproduction"]
+                ),
+                "correspondence_rationale": (
+                    "The same network evidence is retained by the failed checkout reproduction."
+                ),
+            },
+        }
+        decision["decision_id"] = qh.observation_decision_id(decision)
+        return occurrence, decision
+
     def test_finalization_reports_intentionally_skipped_roles_without_gaps(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["contract"]["completion_tier"] = "focused"
@@ -62,7 +120,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         plan["agent_assignments"] = [plan["agent_assignments"][0]]
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], self.triage)
         scan = scan_fixture(plan)
         manifest = qh.build_manifest(plan, ledger, scan)
         report, _ = qh.finalize_run(plan, ledger, manifest, None, scan)
@@ -82,19 +140,207 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertEqual(8, report["checkpoints"]["by_disposition"]["pass"])
         self.assertEqual(1, report["checkpoints"]["by_disposition"]["fail"])
         self.assertEqual("auto", report["tickets"]["mode"])
-        self.assertEqual("publishing-incomplete", report["tickets"]["status"])
+        self.assertEqual("actions-ready", report["tickets"]["status"])
         self.assertEqual("pending", report["tickets"]["findings"][0]["disposition"])
         self.assertEqual(
-            "resolve-publishing-blockers",
+            "select-developer-actions",
             report["tickets"]["next_action"]["kind"],
         )
+
+    def test_final_report_keeps_product_and_orchestration_verdicts_independent(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        orchestration = qh.build_orchestration_summary(
+            self.plan["run_id"],
+            [],
+            [{"incident_id": "lead-browser-fallback", "status": "recovered"}],
+        )
+        report, _ = qh.finalize_run(
+            self.plan,
+            ledger,
+            manifest,
+            None,
+            scan,
+            orchestration_summary=orchestration,
+            observation_log=qh.build_observation_log(self.plan["run_id"]),
+        )
+        self.assertIn(
+            report["product_verdict"],
+            {"pass", "pass-with-issues", "fail", "product-blocked", "not-determined"},
+        )
+        self.assertEqual("recovered", report["qa_orchestration_status"])
+        self.assertEqual("recovered", report["orchestration"]["status"])
+        self.assertEqual(
+            [{"incident_id": "lead-browser-fallback", "status": "recovered"}],
+            report["orchestration"]["incidents"],
+        )
+
+    def test_untriaged_network_anomaly_is_qa_blocked_not_product_blocked(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        occurrence = {
+            "occurrence_id": "interview-visible-404",
+            "phase": "execution",
+            "actor_id": "lead",
+            "browser_resource_id": "chrome-tab",
+            "action": "Open interview context",
+            "state": "interview-loading",
+            "route": "/api/interview/context",
+            "method": "GET",
+            "resource_type": "fetch",
+            "result_class": "http-error",
+            "status_code": 404,
+            "redirects": 0,
+            "retries": 0,
+            "duration_ms": 80,
+            "correlation_id": "request-404",
+            "user_visible": True,
+            "unexpected": True,
+            "recovered": True,
+            "ui_impact": "The interview displayed an error before recovering.",
+            "evidence_ids": ["network-404"],
+            "observed_at": "2026-09-05T19:00:00Z",
+            "redaction_status": "reviewed-safe",
+        }
+        occurrence["symptom_fingerprint"] = qh.network_symptom_fingerprint(
+            occurrence
+        )
+        observations = qh.build_observation_log(
+            self.plan["run_id"], [occurrence]
+        )
+        report, exit_code = qh.finalize_run(
+            self.plan,
+            ledger,
+            manifest,
+            None,
+            scan,
+            observation_log=observations,
+        )
+        self.assertEqual("qa-orchestration-blocked", report["qa_orchestration_status"])
+        self.assertNotEqual("product-blocked", report["product_verdict"])
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertEqual("unreconciled", report["observations"]["status"])
+        self.assertEqual(
+            "network-observation-triage-missing",
+            report["orchestration"]["blockers"][-1]["code"],
+        )
+        item = report["developer_action_board"]["network_action_items"][0]
+        self.assertEqual("N1", item["action_id"])
+        self.assertEqual(404, item["reproduction_state"]["status_code"])
+        self.assertIn("Network action items", report["developer_action_board"]["markdown"])
+
+    def test_recovered_visible_404_pending_reproduction_cannot_finalize_complete(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        occurrence, _ = self.bound_runtime_404(
+            ledger["findings"][0],
+            next(
+                item["evidence_id"]
+                for item in ledger["findings"][0]["evidence"]
+                if item["kind"] == "network"
+            ),
+        )
+        observations = qh.build_observation_log(self.plan["run_id"], [occurrence])
+        pending = {
+            "decision_id": "placeholder",
+            "occurrence_id": occurrence["occurrence_id"],
+            "disposition": "needs-focused-reproduction",
+            "candidate_title": "Checkout request returns a visible 404",
+            "finding_key": None,
+            "related_occurrence_id": None,
+            "rationale": "Recovery does not erase the user-visible failure.",
+            "next_action": "Reproduce once in the retained authenticated tab.",
+            "evidence_ids": occurrence["evidence_ids"],
+            "lead_reviewed": True,
+        }
+        pending["decision_id"] = qh.observation_decision_id(pending)
+        triage = qh.reconcile_observations(observations, [pending])
+        report, exit_code = qh.finalize_run(
+            self.plan,
+            ledger,
+            manifest,
+            None,
+            scan,
+            observation_log=observations,
+            observation_triage=triage,
+        )
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual("action-required", report["observations"]["status"])
+        self.assertEqual(
+            "observation-action-required",
+            report["developer_action_board"]["status"],
+        )
+        self.assertEqual(
+            "network-observation-reproduction-pending",
+            report["orchestration"]["blockers"][-1]["code"],
+        )
+
+    def test_validated_network_defect_requires_the_target_findings_exact_evidence(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        finding = ledger["findings"][0]
+        network_evidence_id = next(
+            item["evidence_id"]
+            for item in finding["evidence"]
+            if item["kind"] == "network"
+        )
+        occurrence, decision = self.bound_runtime_404(
+            finding, network_evidence_id
+        )
+        observations = qh.build_observation_log(
+            self.plan["run_id"], [occurrence]
+        )
+        observation_triage = qh.reconcile_observations(
+            observations, [decision]
+        )
+        report, _ = qh.finalize_run(
+            self.plan,
+            ledger,
+            manifest,
+            None,
+            scan,
+            observation_log=observations,
+            observation_triage=observation_triage,
+        )
+        self.assertEqual("complete", report["observations"]["status"])
+        self.assertEqual(
+            finding["finding_key"],
+            report["observations"]["decisions"][0]["finding_key"],
+        )
+
+        unrelated_occurrence, unrelated_decision = self.bound_runtime_404(
+            finding, "unrelated-network-404"
+        )
+        unrelated_log = qh.build_observation_log(
+            self.plan["run_id"], [unrelated_occurrence]
+        )
+        unrelated_triage = qh.reconcile_observations(
+            unrelated_log, [unrelated_decision]
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.finalize_run(
+                self.plan,
+                ledger,
+                manifest,
+                None,
+                scan,
+                observation_log=unrelated_log,
+                observation_triage=unrelated_triage,
+            )
+        self.assertIn("absent from the target finding", caught.exception.message)
 
     def test_draft_final_report_requests_target_before_filing_authorization(self) -> None:
         plan = plan_fixture(mode="draft")
         qh.validate_plan(plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", self.handoff), *self.supporting],
             triage,
@@ -123,7 +369,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertIn("## Expected Outcome", preview["body"])
         self.assertIn("**Acceptance Criteria**", preview["body"])
 
-    def test_resolved_draft_requests_separate_authorization_for_exact_preview(self) -> None:
+    def test_resolved_draft_prepares_duplicate_scan_before_action_selection(self) -> None:
         plan = plan_fixture(mode="draft")
         plan["contract"]["ticketing"]["target"] = copy.deepcopy(
             self.plan["contract"]["ticketing"]["target"]
@@ -131,21 +377,22 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", self.handoff), *self.supporting],
             triage,
         )
         manifest = qh.build_manifest(plan, ledger, None)
         report, _ = qh.finalize_run(plan, ledger, manifest, None)
-        self.assertEqual("drafts-ready", report["tickets"]["status"])
+        self.assertEqual("preparation-required", report["tickets"]["status"])
         self.assertEqual(
-            "authorize-auto-publishing",
+            "continue-ticket-preparation",
             report["tickets"]["next_action"]["kind"],
         )
+        self.assertFalse(report["tickets"]["next_action"]["required"])
         self.assertIn(
-            'reply: "Create these 1 ticket in GitHub Example/Web-App."',
-            report["tickets"]["next_action"]["instruction"],
+            "| ID | Finding | Classification | Severity |",
+            report["developer_action_board"]["markdown"],
         )
         preview = report["tickets"]["findings"][0]["ticket_preview"]
         self.assertEqual("github", preview["provider"])
@@ -159,7 +406,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         qh.validate_handoff(incomplete_handoff, plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", incomplete_handoff), *self.supporting],
             triage,
@@ -214,7 +461,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         }
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], self.triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], self.triage)
         scan = scan_fixture(plan)
         manifest = qh.build_manifest(plan, ledger, scan)
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)

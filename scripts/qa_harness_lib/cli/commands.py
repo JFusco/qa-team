@@ -9,11 +9,22 @@ from .authority import (
     _effective_retest_artifacts_root,
     _read_retry_retests,
     load_finalization_authority,
+    load_action_selection_authority,
     load_ledger_authority,
     load_remediation_authority,
+    load_ticket_action_authority,
     parse_verified_field_arguments,
 )
 from .validation import require_arguments, validate_artifact
+from .orchestration_commands import (
+    agent_packets,
+    init_reference_set,
+    init_run,
+    persist_browser_call,
+    run_status,
+    screenshot_outcomes,
+    validated_run_dir,
+)
 from ..cms.certification import (
     build_cms_certificate,
     cms_release_certification_report,
@@ -39,6 +50,15 @@ from ..core import (
     tracking_key,
 )
 from ..execution.handoff import validate_handoff
+from ..execution.handoff_receipts import build_handoff_validation_receipt
+from ..orchestration import validate_orchestration_state
+from ..execution.observations import (
+    append_network_observation,
+    build_observation_log,
+    reconcile_observations,
+    validate_network_occurrence,
+    validate_observation_log,
+)
 from ..planning.intake import bind_intake, build_mapper_packet, validate_intake
 from ..execution.ledger import load_handoffs, merge_run, validate_canonical_ledger
 from ..planning.plan import validate_plan
@@ -55,18 +75,25 @@ from ..remediation.workflow import (
     validate_remediation_plan,
 )
 from ..remediation.retest import build_decision_queue, load_retest_handoffs
-from ..planning.routing import build_agent_packets
 from ..execution.scan import build_scan_plan
 from ..tickets.targets import validate_ticket_target
 from ..planning.templates import build_template
 from ..tickets.manifest import build_manifest, validate_manifest
+from ..tickets.action_review import (
+    build_developer_action_review,
+    parse_action_selection,
+    selected_actions_by_tracking,
+    validate_action_review,
+    validate_action_selection,
+)
+from ..tickets.ticket_action import build_ticket_action, ticket_action_digests_by_tracking, verify_fix_source_base
+from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_outcomes
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .memory_commands import MEMORY_COMMANDS
 from ..memory import validate_memory_artifact
 
 Emit = Callable[[Any], None]
-
 
 def _template(args: Any, emit: Emit) -> int:
     expect_stable_id(args.run_id, "--run-id")
@@ -79,8 +106,94 @@ def _template(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def _record_observation(args: Any, emit: Emit) -> int:
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    occurrence = validate_network_occurrence(read_json(args.input), "occurrence:$")
+    log_path = run_dir / "observations" / "runtime-observations.json"
+    current = (
+        validate_observation_log(read_json(log_path), run_id)
+        if log_path.exists()
+        else build_observation_log(run_id)
+    )
+    updated = append_network_observation(current, occurrence)
+    atomic_write_json(log_path, updated)
+    emit(
+        {
+            "ok": True,
+            "command": "record-observation",
+            "occurrence_id": occurrence["occurrence_id"],
+            "total": len(updated["occurrences"]),
+            "output": str(log_path),
+        }
+    )
+    return EXIT_OK
+
+
+def _reconcile_observations(args: Any, emit: Emit) -> int:
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    log_path = run_dir / "observations" / "runtime-observations.json"
+    log = validate_observation_log(read_json(log_path), run_id)
+    decisions = expect_list(read_json(args.input), "decisions:$")
+    triage = reconcile_observations(log, decisions)
+    output = run_dir / "observations" / "triage.json"
+    atomic_write_json(output, triage)
+    emit(
+        {
+            "ok": True,
+            "command": "reconcile-observations",
+            "decisions": len(triage["decisions"]),
+            "output": str(output),
+        }
+    )
+    return EXIT_OK
+
+
 def _validate(args: Any, emit: Emit) -> int:
-    validate_artifact(args)
+    validated_run_id = None
+    if args.kind == "handoff":
+        require_arguments(args, ("plan", "run_dir", "receipt_out"), args.kind)
+        stable_run_dir, validated_run_id = validated_run_dir(args.run_dir)
+        args.run_dir = stable_run_dir
+    validated = validate_artifact(args)
+    if args.kind == "handoff":
+        handoff = validated
+        plan = validate_plan(read_json(args.plan), "plan:$")
+        if plan["run_id"] != validated_run_id:
+            raise HarnessError(
+                EXIT_USAGE,
+                "RUN_DIRECTORY_MISMATCH",
+                "the plan run_id must match the canonical --run-dir",
+            )
+        state_path = args.run_dir / "orchestration" / "state.json"
+        orchestration_state = validate_orchestration_state(
+            read_json(state_path),
+            "orchestration-state:$",
+            expected_plan_digest=document_digest(plan),
+        )
+        receipt = build_handoff_validation_receipt(
+            plan, handoff, orchestration_state=orchestration_state
+        )
+        expected_receipt_path = (
+            args.run_dir
+            / "orchestration"
+            / "handoff-validations"
+            / f"{handoff['attempt_lineage_id']}.specialist.json"
+        )
+        if args.receipt_out.resolve() != expected_receipt_path.resolve():
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                "--receipt-out must be the canonical specialist receipt path under --run-dir",
+                details={
+                    "expected": expected_receipt_path.as_posix(),
+                    "received": args.receipt_out.as_posix(),
+                },
+            )
+        # Match the JSON-line emitter byte-for-byte so the machine receipt is
+        # exactly the successful validator output, not a reformatted copy.
+        atomic_write_json(args.receipt_out, receipt, compact=True)
+        emit(receipt)
+        return EXIT_OK
     emit({"ok": True, "command": "validate", "kind": args.kind, "input": str(args.input)})
     return EXIT_OK
 
@@ -122,29 +235,6 @@ def _bind_intake(args: Any, emit: Emit) -> int:
             "command": "bind-intake",
             "output": str(args.out),
             "intake_digest": intake["content_digest"],
-        }
-    )
-    return EXIT_OK
-
-
-def _agent_packets(args: Any, emit: Emit) -> int:
-    plan = validate_plan(read_json(args.plan), "plan:$")
-    memory_selection = (
-        validate_memory_artifact(
-            read_json(args.memory_selection), "memory-selection", plan=plan
-        )
-        if args.memory_selection
-        else None
-    )
-    packets = build_agent_packets(plan, memory_selection)
-    atomic_write_json(args.out, packets)
-    emit(
-        {
-            "ok": True,
-            "command": "agent-packets",
-            "output": str(args.out),
-            "packets": len(packets["packets"]),
-            "blocked_cases": packets["cost_proxy"]["blocked_case_count"],
         }
     )
     return EXIT_OK
@@ -196,10 +286,17 @@ def _key(args: Any, emit: Emit) -> int:
 
 
 def _merge(args: Any, emit: Emit) -> int:
+    run_dir, run_id = validated_run_dir(args.run_dir)
     plan = validate_plan(read_json(args.plan), "plan:$")
-    handoffs = load_handoffs(args.handoffs_dir, plan)
+    if plan["run_id"] != run_id:
+        raise HarnessError(
+            EXIT_USAGE,
+            "RUN_DIRECTORY_MISMATCH",
+            "the plan run_id must match the canonical --run-dir",
+        )
+    handoffs = load_handoffs(args.handoffs_dir, plan, run_dir=run_dir)
     triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
-    ledger = merge_run(plan, handoffs, triage)
+    ledger = merge_run(plan, handoffs, triage, handoffs.validation_receipts)
     atomic_write_json(args.out, ledger)
     emit(
         {
@@ -244,18 +341,105 @@ def _scan_plan(args: Any, emit: Emit) -> int:
 
 def _manifest(args: Any, emit: Emit) -> int:
     plan, handoffs, _, ledger, scan = _ledger_context(args)
-    manifest = build_manifest(plan, ledger, scan)
+    screenshot_outcomes = (
+        screenshot_outcome_map(
+            validate_screenshot_outcomes(
+                read_json(args.screenshot_outcomes), plan["run_id"]
+            )
+        )
+        if args.screenshot_outcomes
+        else None
+    )
+    manifest = build_manifest(
+        plan, ledger, scan, screenshot_outcomes=screenshot_outcomes
+    )
     validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
     atomic_write_json(args.out, manifest)
     emit({"ok": True, "command": "manifest", "output": str(args.out), "counts": manifest["counts"]})
     return EXIT_OK
 
 
-def _ticket_record(args: Any) -> dict[str, Any]:
+def _developer_action_review(args: Any, emit: Emit) -> int:
+    plan, _, _, ledger, scan = _ledger_context(args)
+    manifest = validate_manifest(
+        read_json(args.manifest), plan, ledger, scan, "manifest:$"
+    )
+    review = build_developer_action_review(plan, ledger, manifest, scan)
+    atomic_write_json(args.out, review)
+    emit(
+        {
+            "ok": True,
+            "command": "developer-action-review",
+            "review_id": review["review_id"],
+            "reply_syntax": review["reply_syntax"],
+            "output": str(args.out),
+        }
+    )
+    return EXIT_OK
+
+
+def _action_selection(args: Any, emit: Emit) -> int:
+    plan, _, _, ledger, scan = _ledger_context(args)
+    manifest = validate_manifest(
+        read_json(args.manifest), plan, ledger, scan, "manifest:$"
+    )
+    review = validate_action_review(
+        read_json(args.review),
+        "action-review:$",
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+    )
+    reply = (
+        args.reply_file.read_text(encoding="utf-8")
+        if args.reply_file is not None
+        else args.reply
+    )
+    selection = parse_action_selection(review, reply)
+    validate_action_selection(
+        selection,
+        review,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+    )
+    atomic_write_json(args.out, selection)
+    emit(
+        {
+            "ok": True,
+            "command": "action-selection",
+            "selection_id": selection["selection_id"],
+            "file": selection["file"],
+            "fix": selection["fix"],
+            "deferred_by_user": selection["deferred_by_user"],
+            "output": str(args.out),
+        }
+    )
+    return EXIT_OK
+
+
+def _ticket_action(args: Any, emit: Emit) -> int:
+    plan, handoffs, _, ledger, scan = _ledger_context(args)
+    manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
+    authorization = build_ticket_action(
+        plan, ledger, manifest, read_json(args.action_review),
+        read_json(args.action_selection), args.tracking_key, scan,
+    )
+    verify_fix_source_base(plan, authorization)
+    atomic_write_json(args.out, authorization)
+    emit(authorization)
+    return EXIT_OK
+
+
+def _ticket_record(args: Any, ticket_action: dict[str, Any]) -> dict[str, Any]:
     record: dict[str, Any] = {
         "tracking_key": args.tracking_key,
         "status": args.status,
         "verified": args.verified,
+        "ticket_action_digest": document_digest(ticket_action),
     }
     for field in ("url", "external_id", "message"):
         value = getattr(args, field, None)
@@ -277,8 +461,11 @@ def _ticket_record(args: Any) -> dict[str, Any]:
 def _record_ticket(args: Any, emit: Emit) -> int:
     plan, handoffs, _, ledger, scan = _ledger_context(args)
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    selected_action, authorized_actions, authorized_ticket_actions, ticket_action = load_ticket_action_authority(
+        args, plan, ledger, manifest, scan, args.tracking_key
+    )
     validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
-    record = _ticket_record(args)
+    record = _ticket_record(args, ticket_action)
     candidate = {
         "schema_version": SCHEMA_VERSION,
         "kind": "ticket-results",
@@ -293,9 +480,15 @@ def _record_ticket(args: Any, emit: Emit) -> int:
         expected_manifest_digest=document_digest(manifest),
         manifest=manifest,
         conflict=True,
+        authorized_actions=authorized_actions,
+        authorized_ticket_action_digests=authorized_ticket_actions,
     )
     current = read_json(args.results) if args.results.exists() else None
-    updated, operation = record_ticket_result(plan, ledger, manifest, scan, current, record)
+    updated, operation = record_ticket_result(
+        plan, ledger, manifest, scan, current, record,
+        authorized_actions=authorized_actions,
+        authorized_ticket_action_digests=authorized_ticket_actions,
+    )
     atomic_write_json(args.results, updated)
     result: dict[str, Any] = {
         "ok": True,
@@ -322,6 +515,7 @@ def _record_ticket(args: Any, emit: Emit) -> int:
                 },
             ],
         }
+    result["selected_action"] = selected_action
     emit(result)
     return EXIT_OK
 
@@ -329,6 +523,14 @@ def _record_ticket(args: Any, emit: Emit) -> int:
 def _remediation_plan(args: Any, emit: Emit) -> int:
     plan, _, _, ledger, scan = _ledger_context(args)
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    action_review, action_selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
+    if action_selection is None:
+        raise HarnessError(
+            EXIT_USAGE, "ACTION_SELECTION_REQUIRED",
+            "remediation requires a current developer action review and selection",
+        )
     results = (
         validate_ticket_results(
             read_json(args.results),
@@ -336,11 +538,22 @@ def _remediation_plan(args: Any, emit: Emit) -> int:
             "ticket-results:$",
             expected_manifest_digest=document_digest(manifest),
             manifest=manifest,
+            authorized_actions=selected_actions_by_tracking(action_selection),
+            authorized_ticket_action_digests=ticket_action_digests_by_tracking(
+                plan, ledger, manifest, action_review, action_selection, scan),
         )
         if args.results
         else None
     )
-    remediation = build_remediation_plan(plan, ledger, manifest, results, scan)
+    remediation = build_remediation_plan(
+        plan,
+        ledger,
+        manifest,
+        results,
+        scan,
+        action_review=action_review,
+        action_selection=action_selection,
+    )
     atomic_write_json(args.out, remediation)
     emit(
         {
@@ -521,16 +734,27 @@ def _finalize(args: Any, emit: Emit) -> int:
 
 COMMANDS = {
     "template": _template,
+    "init-reference-set": init_reference_set,
+    "init-run": init_run,
+    "run-status": run_status,
+    "screenshot-outcomes": screenshot_outcomes,
+    "browser-call-before": persist_browser_call,
+    "browser-call-after": persist_browser_call,
+    "record-observation": _record_observation,
+    "reconcile-observations": _reconcile_observations,
     "validate": _validate,
     "mapper-packet": _mapper_packet,
     "bind-intake": _bind_intake,
-    "agent-packets": _agent_packets,
+    "agent-packets": agent_packets,
     "cms-catalog-check": _cms_catalog_check,
     "certify-cms": _certify_cms,
     "key": _key,
     "merge": _merge,
     "scan-plan": _scan_plan,
     "manifest": _manifest,
+    "developer-action-review": _developer_action_review,
+    "action-selection": _action_selection,
+    "ticket-action": _ticket_action,
     "record-ticket": _record_ticket,
     "remediation-plan": _remediation_plan,
     "pr-manifest": _pr_manifest,

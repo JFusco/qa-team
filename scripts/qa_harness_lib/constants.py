@@ -5,6 +5,7 @@ import re
 
 __all__ = [
     "SCHEMA_VERSION",
+    "SKILL_VERSION",
     "CAPTURE_SCHEMA_VERSION",
     "PLAYWRIGHT_VERSION",
     "CHROMIUM_VERSION",
@@ -70,7 +71,10 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v8"
+SCHEMA_VERSION = "browser-qa/v9"
+
+
+SKILL_VERSION = "1.4.0"
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"

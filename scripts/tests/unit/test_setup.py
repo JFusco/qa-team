@@ -429,7 +429,12 @@ class SetupScriptTests(unittest.TestCase):
                     self.assertFalse((home / ".codex" / "skills" / "qa-team").exists())
 
     def test_required_runtime_directories_are_preflighted_before_install(self) -> None:
-        for missing_directory in ("agents", "references", "scripts"):
+        for missing_directory in (
+            "agents",
+            "references",
+            "scripts",
+            "scripts/qa_harness_lib/orchestration",
+        ):
             with self.subTest(missing_directory=missing_directory):
                 with tempfile.TemporaryDirectory(prefix="qa setup payload ") as raw:
                     workspace = Path(raw)

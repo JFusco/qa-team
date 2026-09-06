@@ -30,6 +30,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
@@ -50,11 +51,32 @@ class HarnessTicketProviderTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
         )
+
+    def file_selection(
+        self, plan: dict, ledger: dict, manifest: dict, scan: dict
+    ) -> tuple[dict, dict]:
+        review = qh.build_developer_action_review(plan, ledger, manifest, scan)
+        selection = qh.parse_action_selection(
+            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        )
+        return review, selection
+
+    def ticket_authority(
+        self, plan: dict, ledger: dict, manifest: dict, scan: dict
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        review, selection = self.file_selection(plan, ledger, manifest, scan)
+        return (
+            qh.selected_actions_by_tracking(selection),
+            qh.ticket_action_digests_by_tracking(
+                plan, ledger, manifest, review, selection, scan
+            ),
+        )
+
     def test_azure_manifest_uses_six_escaped_html_h2_sections(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["contract"]["ticketing"]["target"] = {
@@ -73,7 +95,7 @@ class HarnessTicketProviderTests(unittest.TestCase):
         triage = triage_fixture()
         triage["decisions"][0]["ticket_target_id"] = "azure-main"
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(plan, [("functional.json", handoff)], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", handoff)], triage)
         scan_plan = qh.build_scan_plan(plan, ledger)
         self.assertEqual(
             [
@@ -165,6 +187,9 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "viewport 1440x900",
         ):
             self.assertIn(expected, system_info)
+        authorized_actions, action_digests = self.ticket_authority(
+            plan, ledger, manifest, scan
+        )
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -173,11 +198,12 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": entry["tracking_key"],
+                    "ticket_action_digest": action_digests[entry["tracking_key"]],
                     "status": "created",
                     "verified": True,
                     "url": "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
                     "external_id": "17",
-                    "attachments": attachment_results(entry),
+                    "attachments": attachment_results(entry, "17"),
                     "verified_fields": [
                         {
                             "reference_name": reference_name,
@@ -200,6 +226,8 @@ class HarnessTicketProviderTests(unittest.TestCase):
                 plan["run_id"],
                 expected_manifest_digest=qh.document_digest(manifest),
                 manifest=manifest,
+                authorized_actions=authorized_actions,
+                authorized_ticket_action_digests=action_digests,
             )
         self.assertEqual("TICKET_FIELD_VERIFICATION_MISMATCH", caught.exception.error_code)
 
@@ -213,6 +241,8 @@ class HarnessTicketProviderTests(unittest.TestCase):
                 plan["run_id"],
                 expected_manifest_digest=qh.document_digest(manifest),
                 manifest=manifest,
+                authorized_actions=authorized_actions,
+                authorized_ticket_action_digests=action_digests,
             )
         self.assertEqual("TICKET_FIELD_VERIFICATION_MISMATCH", caught.exception.error_code)
 
@@ -221,6 +251,8 @@ class HarnessTicketProviderTests(unittest.TestCase):
             plan["run_id"],
             expected_manifest_digest=qh.document_digest(manifest),
             manifest=manifest,
+            authorized_actions=authorized_actions,
+            authorized_ticket_action_digests=action_digests,
         )
 
     def test_azure_bug_field_mapping_must_be_validated_before_create(self) -> None:
@@ -237,7 +269,7 @@ class HarnessTicketProviderTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = copy.deepcopy(self.triage)
         triage["decisions"][0]["ticket_target_id"] = "azure-main"
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
         scan = scan_fixture(plan, provider_fields_status="failed")
         scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
         manifest = qh.build_manifest(plan, ledger, scan)
@@ -278,16 +310,31 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "screenshot_evidence_validation": "passed",
             "screenshot_evidence": existing_screenshot_evidence(),
         }
-        manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
+        ledger = self.merge()
+        scan = scan_fixture(self.plan, matches=[match])
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        actions, action_digests = self.ticket_authority(
+            self.plan, ledger, manifest, scan
+        )
         invalid = {
             "tracking_key": key,
+            "ticket_action_digest": action_digests[key],
             "status": "created",
             "verified": True,
             "url": match["url"],
             "external_id": match["external_id"],
         }
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(self.plan, self.merge(), manifest, scan_fixture(self.plan, matches=[match]), None, invalid)
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                None,
+                invalid,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
         self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
 
     def test_reuse_result_must_match_dedupe_url_and_id(self) -> None:
@@ -305,23 +352,176 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "screenshot_evidence": existing_screenshot_evidence(),
         }
         ledger = self.merge()
-        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan, matches=[match]))
+        scan = scan_fixture(self.plan, matches=[match])
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        actions, action_digests = self.ticket_authority(
+            self.plan, ledger, manifest, scan
+        )
         invalid = {
             "tracking_key": key,
+            "ticket_action_digest": action_digests[key],
             "status": "reused",
             "verified": True,
             "url": "https://evil.example/issues/17",
             "external_id": "17",
         }
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(self.plan, ledger, manifest, scan_fixture(self.plan, matches=[match]), None, invalid)
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                None,
+                invalid,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
         self.assertEqual("REUSE_RESULT_MISMATCH", caught.exception.error_code)
+
+    def test_created_attachment_requires_relation_proof_for_exact_ticket(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        actions, action_digests = self.ticket_authority(
+            self.plan, ledger, manifest, scan
+        )
+        record = {
+            "tracking_key": entry["tracking_key"],
+            "ticket_action_digest": action_digests[entry["tracking_key"]],
+            "status": "created",
+            "verified": True,
+            "url": "https://github.com/example/web-app/issues/31",
+            "external_id": "31",
+            "attachments": attachment_results(entry, "31"),
+        }
+
+        missing = copy.deepcopy(record)
+        del missing["attachments"][0]["relation"]
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(
+                self.plan, ledger, manifest, scan, None, missing,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
+        self.assertIn("relation proof", caught.exception.message)
+
+        wrong_ticket = copy.deepcopy(record)
+        wrong_ticket["attachments"][0]["relation"]["ticket_external_id"] = "32"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(
+                self.plan, ledger, manifest, scan, None, wrong_ticket,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
+        self.assertEqual("TICKET_ATTACHMENT_RELATION_MISMATCH", caught.exception.error_code)
+
+        results, operation = qh.record_ticket_result(
+            self.plan, ledger, manifest, scan, None, record,
+            authorized_actions=actions,
+            authorized_ticket_action_digests=action_digests,
+        )
+        self.assertEqual("created", operation)
+        self.assertEqual("31", results["results"][0]["attachments"][0]["relation"]["ticket_external_id"])
+
+    def test_best_effort_missing_relation_proof_does_not_block_filing(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["capture"]["screenshots"] = "best-effort"
+        plan["contract"]["ticketing"]["attachment_policy"] = "best-effort"
+        qh.validate_plan(plan)
+        ledger = merge_run_fixture(
+            plan, [("functional.json", self.handoff), *self.supporting], self.triage
+        )
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        entry = manifest["entries"][0]
+        actions, action_digests = self.ticket_authority(plan, ledger, manifest, scan)
+        attachments = [
+            {
+                "evidence_id": candidate["evidence_id"],
+                "status": "unavailable",
+                "verified": False,
+                "reason": "Provider relation read-back was unavailable.",
+                **({"sha256": candidate["sha256"]} if candidate["kind"] == "screenshot" else {}),
+            }
+            for candidate in entry["attachments"]
+        ]
+        results, _ = qh.record_ticket_result(
+            plan,
+            ledger,
+            manifest,
+            scan,
+            None,
+            {
+                "tracking_key": entry["tracking_key"],
+                "ticket_action_digest": action_digests[entry["tracking_key"]],
+                "status": "created",
+                "verified": True,
+                "url": "https://github.com/example/web-app/issues/33",
+                "external_id": "33",
+                "attachments": attachments,
+            },
+            authorized_actions=actions,
+            authorized_ticket_action_digests=action_digests,
+        )
+        self.assertEqual("created", results["results"][0]["status"])
+        self.assertFalse(results["results"][0]["attachments"][0]["verified"])
+
+    def test_reused_ticket_rejects_attachment_backfill(self) -> None:
+        key = qh.tracking_key(
+            self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY)
+        )
+        match = {
+            "url": "https://github.com/example/web-app/issues/17",
+            "external_id": "17",
+            "state": "open",
+            "title": "[Bug] Rapid checkout submission creates duplicate orders",
+            "key_match": True,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the issue body.",
+            "screenshot_evidence_validation": "passed",
+            "screenshot_evidence": existing_screenshot_evidence(),
+        }
+        ledger = self.merge()
+        scan = scan_fixture(self.plan, matches=[match])
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        actions, action_digests = self.ticket_authority(
+            self.plan, ledger, manifest, scan
+        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                None,
+                {
+                    "tracking_key": key,
+                    "ticket_action_digest": action_digests[key],
+                    "status": "reused",
+                    "verified": True,
+                    "url": match["url"],
+                    "external_id": match["external_id"],
+                    "attachments": attachment_results(entry, "17"),
+                },
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
+        self.assertEqual("REUSE_ATTACHMENT_BACKFILL_FORBIDDEN", caught.exception.error_code)
 
     def test_finalize_revalidates_result_operation_destination_and_verification(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
+        review, selection = self.file_selection(
+            self.plan, ledger, manifest, scan
+        )
+        action_digests = qh.ticket_action_digests_by_tracking(
+            self.plan, ledger, manifest, review, selection, scan
+        )
         base = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -333,6 +533,7 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": entry["tracking_key"],
+                    "ticket_action_digest": action_digests[entry["tracking_key"]],
                     "status": "created",
                     "verified": True,
                     "url": "https://evil.example/example/web-app/issues/55",
@@ -341,7 +542,15 @@ class HarnessTicketProviderTests(unittest.TestCase):
             ],
         }
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.finalize_run(self.plan, ledger, manifest, evil, scan)
+            qh.finalize_run(
+                self.plan,
+                ledger,
+                manifest,
+                evil,
+                scan,
+                action_review=review,
+                action_selection=selection,
+            )
         self.assertEqual("TICKET_DESTINATION_MISMATCH", caught.exception.error_code)
         wrong_operation = copy.deepcopy(evil)
         wrong_operation["results"][0].update(
@@ -351,14 +560,30 @@ class HarnessTicketProviderTests(unittest.TestCase):
             }
         )
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.finalize_run(self.plan, ledger, manifest, wrong_operation, scan)
+            qh.finalize_run(
+                self.plan,
+                ledger,
+                manifest,
+                wrong_operation,
+                scan,
+                action_review=review,
+                action_selection=selection,
+            )
         self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
         unverified = copy.deepcopy(evil)
         unverified["results"][0].update(
             {"verified": False, "url": "https://github.com/example/web-app/issues/55"}
         )
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.finalize_run(self.plan, ledger, manifest, unverified, scan)
+            qh.finalize_run(
+                self.plan,
+                ledger,
+                manifest,
+                unverified,
+                scan,
+                action_review=review,
+                action_selection=selection,
+            )
         self.assertEqual("TICKET_VERIFICATION_MISMATCH", caught.exception.error_code)
 
 if __name__ == "__main__":

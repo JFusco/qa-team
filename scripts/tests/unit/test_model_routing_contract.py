@@ -178,7 +178,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         coalesced["contract"]["variants"] = {"feature_flags": ["checkout-v2"]}
         qh.validate_plan(coalesced)
 
-    def test_reordered_roles_and_cases_have_identical_packets(self) -> None:
+    def test_reordered_plan_bytes_make_packet_proof_stale(self) -> None:
         first_case = "checkout.rapid-submit.desktop"
         second_case = "checkout.regression.desktop"
         block = capability_block(
@@ -207,7 +207,19 @@ class ModelRoutingContractTests(unittest.TestCase):
         qh.validate_plan(reordered)
         second = qh.build_agent_packets(reordered)
 
-        self.assertEqual(first, second)
+        first_packet = first["packets"][0]
+        second_packet = second["packets"][0]
+        self.assertNotEqual(first_packet["plan_digest"], second_packet["plan_digest"])
+        self.assertNotEqual(first_packet["content_digest"], second_packet["content_digest"])
+        projection_fields = set(first_packet) - {
+            "plan_digest",
+            "context_digest",
+            "content_digest",
+        }
+        self.assertEqual(
+            {field: first_packet[field] for field in projection_fields},
+            {field: second_packet[field] for field in projection_fields},
+        )
 
     @staticmethod
     def _coalesced_plan() -> dict:

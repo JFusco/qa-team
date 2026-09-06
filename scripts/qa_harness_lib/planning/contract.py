@@ -112,6 +112,7 @@ def _validate_target(contract: dict[str, Any], path: str) -> tuple[dict[str, Any
 def _validate_browser_profiles(
     contract: dict[str, Any], capture_mode: str, path: str
 ) -> set[str]:
+    capture_enabled = capture_mode in {"best-effort", "required"}
     profiles = expect_list(contract["browser_profiles"], f"{path}.browser_profiles", nonempty=True)
     profile_ids: set[str] = set()
     capture_fields = {
@@ -128,19 +129,19 @@ def _validate_browser_profiles(
             item,
             item_path,
             required={"profile_id", "browser", "os", "viewport"}
-            | (capture_fields if capture_mode == "required" else set()),
-            optional=set() if capture_mode == "required" else capture_fields,
+            | (capture_fields if capture_enabled else set()),
+            optional=set() if capture_enabled else capture_fields,
         )
         profile_id = expect_stable_id(item["profile_id"], f"{item_path}.profile_id")
         if profile_id in profile_ids:
             fail("duplicate profile_id", f"{item_path}.profile_id")
         profile_ids.add(profile_id)
         browser = expect_string(item["browser"], f"{item_path}.browser")
-        if capture_mode == "required" and browser != "chromium":
+        if capture_enabled and browser != "chromium":
             fail("browser must be chromium for deterministic screenshot capture", f"{item_path}.browser")
         if "version" in item:
             version = expect_string(item["version"], f"{item_path}.version")
-            if capture_mode == "required" and version != CHROMIUM_VERSION:
+            if capture_enabled and version != CHROMIUM_VERSION:
                 fail(f"browser version must be {CHROMIUM_VERSION}", f"{item_path}.version")
         if isinstance(item["os"], dict):
             profile_os = expect_object(item["os"], f"{item_path}.os")
@@ -151,7 +152,7 @@ def _validate_browser_profiles(
                 {"darwin", "linux", "win32"},
             )
             expect_string(profile_os["arch"], f"{item_path}.os.arch")
-        elif capture_mode == "required":
+        elif capture_enabled:
             fail("screenshot capture requires exact OS platform and architecture", f"{item_path}.os")
         else:
             expect_string(item["os"], f"{item_path}.os")
@@ -182,6 +183,7 @@ def _validate_browser_profiles(
 
 
 def _validate_personas(contract: dict[str, Any], capture_mode: str, path: str) -> set[str]:
+    capture_enabled = capture_mode in {"best-effort", "required"}
     personas = expect_list(contract["personas"], f"{path}.personas", nonempty=True)
     persona_ids: set[str] = set()
     for index, raw_persona in enumerate(personas):
@@ -191,9 +193,9 @@ def _validate_personas(contract: dict[str, Any], capture_mode: str, path: str) -
             item,
             item_path,
             required={"persona_id", "test_account_ref"}
-            | ({"storage_state_path"} if capture_mode == "required" else set()),
+            | ({"storage_state_path"} if capture_enabled else set()),
             optional={"description"}
-            | ({"storage_state_path"} if capture_mode == "not-required" else set()),
+            | ({"storage_state_path"} if not capture_enabled else set()),
         )
         persona_id = expect_stable_id(item["persona_id"], f"{item_path}.persona_id")
         if persona_id in persona_ids:
@@ -386,17 +388,21 @@ def _validate_ticketing(
             f"{path}.ticketing.attachment_policy",
             {"best-effort", "required", "off"},
         )
-    if capture_mode == "required" and ticketing.get("attachment_policy") != "required":
+    expected_attachment_policy = {
+        "required": "required",
+        "best-effort": "best-effort",
+        "off": "off",
+        "not-required": "off",
+    }[capture_mode]
+    if ticketing.get("attachment_policy") != expected_attachment_policy:
         fail(
-            "screenshot-required runs require attachment_policy: required",
+            f"{capture_mode} screenshot runs require attachment_policy: {expected_attachment_policy}",
             f"{path}.ticketing.attachment_policy",
         )
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.ticketing.target")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
         fail("auto ticketing requires authorization_source and an exact target", f"{path}.ticketing")
-    if mode == "auto" and capture_mode != "required":
-        fail("automatic ticketing requires the Playwright screenshot contract", f"{path}.capture.screenshots")
     for field in ("requested_labels", "requested_tags"):
         if field in ticketing:
             values = expect_string_list(ticketing[field], f"{path}.ticketing.{field}")
