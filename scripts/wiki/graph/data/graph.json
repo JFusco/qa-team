@@ -2,13 +2,13 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 41,
-    "edges": 113,
+    "nodes": 44,
+    "edges": 122,
     "byType": {
       "index": 3,
-      "journal": 18,
-      "plan": 19,
-      "topic": 1
+      "journal": 19,
+      "plan": 20,
+      "topic": 2
     }
   },
   "nodes": [
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.953396,
-      "y": 0.301721,
+      "x": 0.959493,
+      "y": 0.281733,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.896166,
-      "y": 0.44372,
+      "x": 0.909632,
+      "y": 0.415415,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.817929,
-      "y": 0.575319,
+      "x": 0.841254,
+      "y": 0.540641,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.720522,
-      "y": 0.693433,
+      "x": 0.75575,
+      "y": 0.654861,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.606225,
-      "y": 0.795293,
+      "x": 0.654861,
+      "y": 0.75575,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.47772,
-      "y": 0.878512,
+      "x": 0.540641,
+      "y": 0.841254,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.338017,
-      "y": 0.94114,
+      "x": 0.415415,
+      "y": 0.909632,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.190391,
-      "y": 0.981708,
+      "x": 0.281733,
+      "y": 0.959493,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.038303,
-      "y": 0.999266,
+      "x": 0.142315,
+      "y": 0.989821,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": -0.114683,
-      "y": 0.993402,
+      "x": 0,
+      "y": 1,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": -0.264982,
-      "y": 0.964253,
+      "x": -0.142315,
+      "y": 0.989821,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": -0.409069,
-      "y": 0.912504,
+      "x": -0.281733,
+      "y": 0.959493,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.543568,
-      "y": 0.839365,
+      "x": -0.415415,
+      "y": 0.909632,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.665326,
-      "y": 0.746553,
+      "x": -0.540641,
+      "y": 0.841254,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.771489,
-      "y": 0.636242,
+      "x": -0.654861,
+      "y": 0.75575,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.85957,
-      "y": 0.511019,
+      "x": -0.75575,
+      "y": 0.654861,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.927502,
-      "y": 0.373817,
+      "x": -0.841254,
+      "y": 0.540641,
       "size": 8
     },
     {
@@ -292,8 +292,27 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.973695,
-      "y": 0.227854,
+      "x": -0.909632,
+      "y": 0.415415,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "label": "Install Graphify code map, native hooks, and agent overlay",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 26,
+          "url": "https://github.com/jfusco/qa-team/issues/26"
+        }
+      ],
+      "bytes": 1875,
+      "degree": 5,
+      "x": -0.959493,
+      "y": 0.281733,
       "size": 8
     },
     {
@@ -304,8 +323,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.98828,
-      "y": 0.152649,
+      "x": 0.989821,
+      "y": 0.142315,
       "size": 12
     },
     {
@@ -316,8 +335,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.997066,
-      "y": 0.076549,
+      "x": -0.989821,
+      "y": 0.142315,
       "size": 8
     },
     {
@@ -341,8 +360,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.997066,
-      "y": -0.076549,
+      "x": -1,
+      "y": 0,
       "size": 8
     },
     {
@@ -360,8 +379,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.973695,
-      "y": -0.227854,
+      "x": -0.989821,
+      "y": -0.142315,
       "size": 8
     },
     {
@@ -372,8 +391,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.927502,
-      "y": -0.373817,
+      "x": -0.959493,
+      "y": -0.281733,
       "size": 8
     },
     {
@@ -384,8 +403,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.85957,
-      "y": -0.511019,
+      "x": -0.909632,
+      "y": -0.415415,
       "size": 8
     },
     {
@@ -396,8 +415,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.771489,
-      "y": -0.636242,
+      "x": -0.841254,
+      "y": -0.540641,
       "size": 8
     },
     {
@@ -415,8 +434,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.665326,
-      "y": -0.746553,
+      "x": -0.75575,
+      "y": -0.654861,
       "size": 8
     },
     {
@@ -434,8 +453,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.543568,
-      "y": -0.839365,
+      "x": -0.654861,
+      "y": -0.75575,
       "size": 8
     },
     {
@@ -446,8 +465,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.409069,
-      "y": -0.912504,
+      "x": -0.540641,
+      "y": -0.841254,
       "size": 8
     },
     {
@@ -458,8 +477,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.264982,
-      "y": -0.964253,
+      "x": -0.415415,
+      "y": -0.909632,
       "size": 8
     },
     {
@@ -470,8 +489,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.114683,
-      "y": -0.993402,
+      "x": -0.281733,
+      "y": -0.959493,
       "size": 8
     },
     {
@@ -482,8 +501,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": 0.038303,
-      "y": -0.999266,
+      "x": -0.142315,
+      "y": -0.989821,
       "size": 8
     },
     {
@@ -494,8 +513,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": 0.190391,
-      "y": -0.981708,
+      "x": 0,
+      "y": -1,
       "size": 8
     },
     {
@@ -506,8 +525,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": 0.338017,
-      "y": -0.94114,
+      "x": 0.142315,
+      "y": -0.989821,
       "size": 8
     },
     {
@@ -518,8 +537,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0.47772,
-      "y": -0.878512,
+      "x": 0.281733,
+      "y": -0.959493,
       "size": 8
     },
     {
@@ -530,8 +549,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.606225,
-      "y": -0.795293,
+      "x": 0.415415,
+      "y": -0.909632,
       "size": 8
     },
     {
@@ -542,8 +561,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.720522,
-      "y": -0.693433,
+      "x": 0.540641,
+      "y": -0.841254,
       "size": 8
     },
     {
@@ -554,8 +573,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.817929,
-      "y": -0.575319,
+      "x": 0.654861,
+      "y": -0.75575,
       "size": 8
     },
     {
@@ -566,8 +585,27 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.896166,
-      "y": -0.44372,
+      "x": 0.75575,
+      "y": -0.654861,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
+      "label": "Install Graphify in qa-team (ui-design-library parity)",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 26,
+          "url": "https://github.com/jfusco/qa-team/issues/26"
+        }
+      ],
+      "bytes": 17130,
+      "degree": 5,
+      "x": 0.841254,
+      "y": -0.540641,
       "size": 8
     },
     {
@@ -590,6 +628,12 @@
         },
         {
           "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 26,
+          "url": "https://github.com/jfusco/qa-team/issues/26"
+        },
+        {
+          "repository": "jfusco/qa-team",
           "kind": "pull-request",
           "number": 2,
           "url": "https://github.com/jfusco/qa-team/pull/2"
@@ -601,11 +645,37 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 7964,
-      "degree": 21,
-      "x": 0.953396,
-      "y": -0.301721,
+      "bytes": 8392,
+      "degree": 22,
+      "x": 0.909632,
+      "y": -0.415415,
       "size": 12
+    },
+    {
+      "id": "wiki/topics/graph-wiki-subsystem.md",
+      "label": "Knowledge graph and wiki automation",
+      "type": "topic",
+      "aliases": [
+        "knowledge graph",
+        "graphify",
+        "wiki automation",
+        "wiki-sync bot",
+        "wiki-issue-sync bot",
+        "pre-commit journal reminder"
+      ],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 26,
+          "url": "https://github.com/jfusco/qa-team/issues/26"
+        }
+      ],
+      "bytes": 2654,
+      "degree": 6,
+      "x": 0.959493,
+      "y": -0.281733,
+      "size": 8
     },
     {
       "id": "wiki/topics/qa-team-architecture.md",
@@ -613,10 +683,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 38707,
-      "degree": 55,
-      "x": 0.98828,
-      "y": -0.152649,
+      "bytes": 38911,
+      "degree": 56,
+      "x": 0.989821,
+      "y": -0.142315,
       "size": 8
     }
   ],
@@ -669,6 +739,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "12de03786a3ed547",
+      "source": "wiki/topics/graph-wiki-subsystem.md",
+      "target": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "1b2a63340b427133",
@@ -741,6 +818,13 @@
       "relation": "topic"
     },
     {
+      "id": "2af94b41e79fea10",
+      "source": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "target": "wiki/topics/graph-wiki-subsystem.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "2d2629e2189d4bc6",
       "source": "wiki/journal/2026-09-03-install-and-workflow-discovery.md",
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
@@ -790,6 +874,13 @@
       "relation": "link"
     },
     {
+      "id": "4266f354148132b6",
+      "source": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
+      "target": "wiki/topics/graph-wiki-subsystem.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "46e4d81461b21d59",
       "source": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -823,6 +914,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "4f5000675b6d3f60",
+      "source": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "target": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "5029dc059dc3ea15",
@@ -867,6 +965,13 @@
       "relation": "topic"
     },
     {
+      "id": "6155c9c52a7fe68d",
+      "source": "wiki/topics/graph-wiki-subsystem.md",
+      "target": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "61ce51b4e8c3b064",
       "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
       "target": "wiki/plans/2026-09-05-qa-team-orchestration-and-handoff-upgrade-minimal-revision-316a20cfba.md",
@@ -886,6 +991,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "6ace772b2a4b8e8d",
+      "source": "wiki/topics/qa-team-architecture.md",
+      "target": "wiki/topics/graph-wiki-subsystem.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "6cfeaabee6fe48a9",
@@ -993,6 +1105,13 @@
       "relation": "link"
     },
     {
+      "id": "7f43f32e91cb35f1",
+      "source": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "target": "wiki/topics/graph-wiki-subsystem.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "82ced56012d133ab",
       "source": "wiki/journal/2026-09-04-cost-aware-routing-cms-and-delivery-gates.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1087,6 +1206,13 @@
       "id": "9c53b0850654315a",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "9f87868e637cfa2a",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
       "type": "link",
       "relation": "link"
     },
@@ -1355,6 +1481,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "e350a2fd33c6cb36",
+      "source": "wiki/journal/2026-09-06-install-graphify-code-map.md",
+      "target": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "e56d58329e2a8982",

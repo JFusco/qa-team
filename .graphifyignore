@@ -1,0 +1,13 @@
+graphify-out/
+/wiki/
+*.md
+node_modules/
+.qa-runs/
+.qa/
+.claude/
+.codex/
+.cursor/
+.husky/
+scripts/wiki/graph/data/
+scripts/wiki/graph/viewer/vendor/
+__pycache__/
