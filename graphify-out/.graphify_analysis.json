@@ -2232,17 +2232,17 @@
   "questions": [
     {
       "type": "bridge_node",
-      "question": "Why does `fail()` connect `Community 28` to `Community 1`, `Community 2`, `Community 3`, `Community 4`, `Community 6`, `Community 8`, `Community 10`, `Community 11`, `Community 13`, `Community 14`, `Community 16`, `Community 21`, `Community 22`, `Community 23`, `Community 24`, `Community 25`, `Community 34`, `Community 36`, `Community 38`, `Community 51`, `Community 52`, `Community 55`, `Community 58`, `Community 61`?",
+      "question": "Why does `fail()` connect `fail` to `manifest.py`, `verify_artifact_seal`, `expect_object`, `document_digest`, `commands.py`, `core.py`, `action_review.py`, `expect_stable_id`, `catalog.py`, `test_observations_action_handoff.py`, `validation.py`, `expect_list`, `validate_claim_history`, `reducer.py`, `validate_orchestration_state`, `HarnessError`, `canonical_json`, `orchestration/__init__.py`, `digest`, `persistence.py`, `ticket_action.py`, `test_orchestration_contract.py`, `validate_browser_call_before`, `validate_ticket_results`?",
       "why": "High betweenness centrality (0.087) - this node is a cross-community bridge."
     },
     {
       "type": "bridge_node",
-      "question": "Why does `plan_fixture()` connect `Community 17` to `Community 0`, `Community 5`, `Community 7`, `Community 39`, `Community 12`, `Community 59`?",
+      "question": "Why does `plan_fixture()` connect `plan_fixture` to `run_cli`, `triage_fixture`, `merge_run_fixture`, `cms_plan_fixture`, `refresh_plan_intake`, `TicketActionPreflightTests`?",
       "why": "High betweenness centrality (0.055) - this node is a cross-community bridge."
     },
     {
       "type": "bridge_node",
-      "question": "Why does `HarnessError` connect `Community 25` to `Community 0`, `Community 1`, `Community 2`, `Community 3`, `Community 4`, `Community 6`, `Community 8`, `Community 10`, `Community 14`, `Community 16`, `Community 20`, `Community 22`, `Community 24`, `Community 28`, `Community 33`, `Community 41`, `Community 46`, `Community 55`, `Community 61`?",
+      "question": "Why does `HarnessError` connect `HarnessError` to `run_cli`, `manifest.py`, `verify_artifact_seal`, `expect_object`, `document_digest`, `commands.py`, `core.py`, `action_review.py`, `test_observations_action_handoff.py`, `validation.py`, `MemoryStore`, `validate_claim_history`, `validate_orchestration_state`, `fail`, `memory_commands.py`, `cli/__init__.py`, `seal_artifact`, `test_orchestration_contract.py`, `validate_ticket_results`?",
       "why": "High betweenness centrality (0.040) - this node is a cross-community bridge."
     },
     {
@@ -2252,17 +2252,17 @@
     },
     {
       "type": "low_cohesion",
-      "question": "Should `Community 0` be split into smaller, more focused modules?",
+      "question": "Should `run_cli` be split into smaller, more focused modules?",
       "why": "Cohesion score 0.056332320162107395 - nodes in this community are weakly interconnected."
     },
     {
       "type": "low_cohesion",
-      "question": "Should `Community 1` be split into smaller, more focused modules?",
+      "question": "Should `manifest.py` be split into smaller, more focused modules?",
       "why": "Cohesion score 0.06167527251864601 - nodes in this community are weakly interconnected."
     },
     {
       "type": "low_cohesion",
-      "question": "Should `Community 2` be split into smaller, more focused modules?",
+      "question": "Should `verify_artifact_seal` be split into smaller, more focused modules?",
       "why": "Cohesion score 0.10082023239917977 - nodes in this community are weakly interconnected."
     }
   ]
