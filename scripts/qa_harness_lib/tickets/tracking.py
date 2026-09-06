@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Mapping
 
 from ..core import (
     CAPTURE_FILENAME_RE,
@@ -34,7 +34,52 @@ from ..core import (
 )
 from .targets import ticket_url_matches_target
 
-__all__ = ["validate_ticket_record_against_manifest", "validate_ticket_results", "validate_tracker_scan", "validate_triage"]
+__all__ = [
+    "effective_ticket_operation",
+    "validate_ticket_record_against_manifest",
+    "validate_ticket_results",
+    "validate_tracker_scan",
+    "validate_triage",
+]
+
+
+def effective_ticket_operation(
+    entry: dict[str, Any],
+    manifest: dict[str, Any],
+    authorized_action: str | None,
+    path: str = "$",
+    *,
+    conflict: bool = False,
+) -> str:
+    """Resolve a selected scanned draft to create/reuse without mutating it."""
+
+    operation = entry["operation"]
+    if operation != "draft" or authorized_action not in {"FILE", "FIX"}:
+        return operation
+    exit_code = EXIT_TICKET_CONFLICT if conflict else EXIT_VALIDATION
+
+    def reject(code: str, message: str) -> None:
+        raise HarnessError(exit_code, code, message, path=path)
+
+    dedupe = entry["dedupe"]
+    if manifest.get("target") is None or not dedupe["search_performed"]:
+        reject(
+            "TICKET_SEARCH_REQUIRED",
+            "selected draft filing requires an exact target and completed tracker scan",
+        )
+    if dedupe["exact_key_match_count"] == 0 and dedupe["title_only_match_count"] == 0:
+        return "create"
+    if (
+        dedupe["exact_key_match_count"] == 1
+        and dedupe.get("matched_url")
+        and dedupe.get("matched_external_id")
+    ):
+        return "reuse"
+    reject(
+        "TICKET_DEDUPE_UNRESOLVED",
+        "selected draft filing has an unresolved tracker match",
+    )
+    raise AssertionError("unreachable")
 
 
 def validate_triage(value: Any, plan: dict[str, Any], path: str = "$") -> dict[str, Any]:
@@ -192,7 +237,9 @@ def _validate_tracker_match(
         expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
     if "screenshot_evidence_notes" in match:
         expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
-    capture_required = plan["contract"]["capture"]["screenshots"] == "required"
+    configured_capture = plan["contract"]["capture"]["screenshots"]
+    capture_mode = "off" if configured_capture == "not-required" else configured_capture
+    capture_required = capture_mode == "required"
     if capture_required and screenshot_validation == "not-required":
         fail(
             "existing-ticket screenshot evidence must be checked for screenshot-required runs",
@@ -213,7 +260,7 @@ def _validate_tracker_match(
             "failed screenshot evidence validation requires diagnostic notes",
             f"{match_path}.screenshot_evidence_notes",
         )
-    if not capture_required and screenshot_validation != "not-required":
+    if capture_mode == "off" and screenshot_validation != "not-required":
         fail(
             "existing-ticket screenshot evidence must be not-required for screenshot-free runs",
             f"{match_path}.screenshot_evidence_validation",
@@ -396,6 +443,7 @@ def validate_ticket_record_against_manifest(
     path: str,
     *,
     conflict: bool = False,
+    authorized_action: str | None = None,
 ) -> None:
     entry = next(
         (candidate for candidate in manifest["entries"] if candidate["tracking_key"] == item["tracking_key"]),
@@ -408,7 +456,18 @@ def validate_ticket_record_against_manifest(
 
     if entry is None:
         reject("UNKNOWN_TRACKING_KEY", "tracking key is not present in the manifest")
-    operation = entry["operation"]
+    if authorized_action not in {"FILE", "FIX"}:
+        reject(
+            "TICKET_ACTION_NOT_AUTHORIZED",
+            "ticket results require a current FILE or FIX selection",
+        )
+    operation = effective_ticket_operation(
+        entry,
+        manifest,
+        authorized_action,
+        path,
+        conflict=conflict,
+    )
     status = item["status"]
     if status not in RESULTS_BY_OPERATION[operation]:
         reject(
@@ -430,6 +489,19 @@ def validate_ticket_record_against_manifest(
                 "REUSE_RESULT_MISMATCH",
                 "reused ticket URL and external ID must match the manifest dedupe result",
             )
+    attachment_records = item.get("attachments", [])
+    if operation == "reuse" and attachment_records:
+        reject(
+            "REUSE_ATTACHMENT_BACKFILL_FORBIDDEN",
+            "reused tickets are read-only and must not record attachment backfills",
+        )
+    if any(attachment["status"] == "attached" for attachment in attachment_records) and not (
+        operation == "create" and status in {"created", "partial"}
+    ):
+        reject(
+            "TICKET_ATTACHMENT_RELATION_UNAVAILABLE",
+            "attached evidence requires an externally created ticket result",
+        )
     if status in {"created", "reused", "partial"}:
         target = manifest.get("target")
         if not target or not ticket_url_matches_target(item.get("url", ""), str(item.get("external_id", "")), target):
@@ -440,7 +512,6 @@ def validate_ticket_record_against_manifest(
             )
     if operation == "create" and status in {"created", "partial"}:
         expected_attachments = {attachment["evidence_id"] for attachment in entry.get("attachments", [])}
-        attachment_records = item.get("attachments", [])
         observed_attachments = {attachment["evidence_id"] for attachment in attachment_records}
         if expected_attachments != observed_attachments:
             reject(
@@ -451,6 +522,16 @@ def validate_ticket_record_against_manifest(
         expected_by_id = {attachment["evidence_id"]: attachment for attachment in entry.get("attachments", [])}
         for attachment in attachment_records:
             expected_attachment = expected_by_id[attachment["evidence_id"]]
+            if (
+                attachment["status"] == "attached"
+                and (attachment.get("relation") or {}).get("ticket_external_id")
+                != str(item["external_id"])
+            ):
+                reject(
+                    "TICKET_ATTACHMENT_RELATION_MISMATCH",
+                    "attached evidence must prove its relation to the exact created ticket external ID",
+                    details={"evidence_id": attachment["evidence_id"]},
+                )
             if expected_attachment["kind"] != "screenshot":
                 continue
             expected_digest = expected_attachment["sha256"]
@@ -483,7 +564,7 @@ def validate_ticket_record_against_manifest(
                 "TICKET_ATTACHMENT_REQUIRED",
                 "required ticket evidence was not attached and verified",
             )
-        if entry.get("operation") == "create" and not any(
+        if manifest.get("attachment_policy") == "required" and not any(
             attachment["kind"] == "screenshot"
             for attachment in entry.get("attachments", [])
         ):
@@ -534,6 +615,8 @@ def validate_ticket_results(
     expected_manifest_digest: str | None = None,
     manifest: dict[str, Any] | None = None,
     conflict: bool = False,
+    authorized_actions: Mapping[str, str] | None = None,
+    authorized_ticket_action_digests: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     if manifest is None:
         fail("ticket-results validation requires the exact bound manifest", path)
@@ -545,14 +628,25 @@ def validate_ticket_results(
     expected_digest = expected_manifest_digest or canonical_manifest_digest
     if manifest_digest != expected_digest or manifest_digest != canonical_manifest_digest:
         fail("ticket results are bound to a different manifest", f"{path}.manifest_digest")
+    result_rows = expect_list(results["results"], f"{path}.results")
+    if result_rows and authorized_actions is None:
+        fail(
+            "ticket results require a current developer action selection",
+            f"{path}.results",
+        )
+    if result_rows and authorized_ticket_action_digests is None:
+        fail(
+            "ticket results require canonical per-finding ticket-action authority",
+            f"{path}.results",
+        )
     seen: set[str] = set()
-    for index, raw in enumerate(expect_list(results["results"], f"{path}.results")):
+    for index, raw in enumerate(result_rows):
         item_path = f"{path}.results[{index}]"
         item = expect_object(raw, item_path)
         expect_keys(
             item,
             item_path,
-            required={"tracking_key", "status", "verified"},
+            required={"tracking_key", "status", "verified", "ticket_action_digest"},
             optional={
                 "url",
                 "external_id",
@@ -568,6 +662,9 @@ def validate_ticket_results(
         if key in seen:
             fail("duplicate ticket result", f"{item_path}.tracking_key")
         seen.add(key)
+        ticket_action_digest = expect_digest(
+            item["ticket_action_digest"], f"{item_path}.ticket_action_digest"
+        )
         expect_enum(item["status"], f"{item_path}.status", TICKET_RESULT_VALUES)
         expect_bool(item["verified"], f"{item_path}.verified")
         if item["status"] in {"created", "reused", "partial"}:
@@ -606,7 +703,7 @@ def validate_ticket_results(
                 attachment,
                 attachment_path,
                 required={"evidence_id", "status", "verified"},
-                optional={"url", "reason", "sha256", "remote_sha256"},
+                optional={"url", "reason", "sha256", "remote_sha256", "relation"},
             )
             evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
             if evidence_id in seen_attachments:
@@ -626,6 +723,22 @@ def validate_ticket_results(
                 if "url" not in attachment:
                     fail("attached evidence requires a provider URL", attachment_path)
                 expect_url(attachment["url"], f"{attachment_path}.url")
+                if "relation" not in attachment:
+                    fail("attached evidence requires provider relation proof", f"{attachment_path}.relation")
+                relation = expect_object(attachment["relation"], f"{attachment_path}.relation")
+                expect_keys(
+                    relation,
+                    f"{attachment_path}.relation",
+                    required={"ticket_external_id", "verification_evidence"},
+                )
+                expect_string(
+                    relation["ticket_external_id"],
+                    f"{attachment_path}.relation.ticket_external_id",
+                )
+                expect_string(
+                    relation["verification_evidence"],
+                    f"{attachment_path}.relation.verification_evidence",
+                )
                 if "reason" in attachment:
                     fail("attached evidence must not include a failure reason", f"{attachment_path}.reason")
             else:
@@ -636,10 +749,23 @@ def validate_ticket_results(
                     fail("unattached evidence must not claim a provider URL", f"{attachment_path}.url")
                 if "remote_sha256" in attachment:
                     fail("unattached evidence must not claim a remote digest", f"{attachment_path}.remote_sha256")
+                if "relation" in attachment:
+                    fail("unattached evidence must not claim provider relation proof", f"{attachment_path}.relation")
         if has_secret(item):
             fail(
                 "ticket result contains a secret-like value; retain only sanitized verification evidence",
                 item_path,
             )
-        validate_ticket_record_against_manifest(item, manifest, item_path, conflict=conflict)
+        validate_ticket_record_against_manifest(
+            item,
+            manifest,
+            item_path,
+            conflict=conflict,
+            authorized_action=(authorized_actions or {}).get(key),
+        )
+        if ticket_action_digest != (authorized_ticket_action_digests or {}).get(key):
+            fail(
+                "ticket result is not bound to the current per-finding ticket action",
+                f"{item_path}.ticket_action_digest",
+            )
     return results

@@ -18,6 +18,8 @@ import qa_harness as qh
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.harness_result_fixtures import (
     handoff_fixture,
+    materialize_handoff_authority_fixture,
+    merge_run_fixture,
     supporting_handoffs,
     triage_fixture,
 )
@@ -68,7 +70,7 @@ def materialize_completed_run(
     regression_console_evidence: bool = False,
     observation_date: str | None = None,
 ) -> dict[str, Any]:
-    """Write one small, canonical, completed v8 run for memory derivation."""
+    """Write one small, canonical, completed v9 run for memory derivation."""
 
     plan = plan_fixture(mode="off")
     if run_id != plan["run_id"]:
@@ -146,16 +148,14 @@ def materialize_completed_run(
             (filename, _rebind_handoff_run(handoff, run_id))
             for filename, handoff in handoffs
         ]
-    ledger = qh.merge_run(plan, handoffs, triage)
+    handoffs = materialize_handoff_authority_fixture(root, plan, handoffs)
+    ledger = merge_run_fixture(plan, handoffs, triage)
     manifest = qh.build_manifest(plan, ledger, None)
     report, _ = qh.finalize_run(plan, ledger, manifest, None)
     if report["completion_status"] != "complete":
         raise AssertionError(report["incomplete_reasons"])
 
     handoffs_dir = root / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-    for filename, handoff in handoffs:
-        write_json(handoffs_dir / filename, handoff)
     paths = {
         "plan": write_json(root / "plan.json", plan),
         "triage": write_json(root / "triage.json", triage),
@@ -282,7 +282,7 @@ class MemoryCandidateAuthorityTests(unittest.TestCase):
             run["plan"] = write_json(root / "legacy-plan.json", legacy)
             code, _, error = derive_candidates(run, memory_dir, root / "legacy.json")
             self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("fresh v8", error[-1]["error"]["message"])
+            self.assertIn("fresh template", error[-1]["error"]["message"])
 
             run["plan"] = write_json(root / "run" / "plan.json", run["plan_value"])
             incomplete = copy.deepcopy(run["report_value"])

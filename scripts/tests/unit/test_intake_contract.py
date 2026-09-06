@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused browser-qa/v8 adaptive-intake and selective-routing tests."""
+"""Focused browser-QA adaptive-intake and selective-routing tests."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
     plan_fixture,
     refresh_plan_intake,
 )
-from scripts.tests.unit.harness_result_fixtures import supporting_handoffs
+from scripts.tests.unit.harness_result_fixtures import merge_run_fixture, supporting_handoffs
 
 
 def affected_targets(**overrides: list[str]) -> dict[str, list[str]]:
@@ -437,7 +437,7 @@ class IntakeContractTests(unittest.TestCase):
             packet_set["blocked_assignments"][0]["blocked_cases"][0]["question_ids"],
         )
 
-        ledger = qh.merge_run(plan, supporting_handoffs(), None)
+        ledger = merge_run_fixture(plan, supporting_handoffs(), None)
         manifest = qh.build_manifest(plan, ledger, None)
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
         self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
@@ -595,7 +595,7 @@ class IntakeContractTests(unittest.TestCase):
         legacy["schema_version"] = "browser-qa/v7"
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(legacy)
-        self.assertIn("fresh v8 template", caught.exception.message)
+        self.assertIn("fresh template", caught.exception.message)
 
     def test_cli_interfaces_expose_intake_mapper_and_binding(self) -> None:
         parser = qh.build_parser()

@@ -4,5 +4,6 @@
 __pycache__/
 *.py[cod]
 .qa-runs/
+.qa/
 node_modules/
 .pnpm-store/

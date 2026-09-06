@@ -344,7 +344,7 @@ def bind_intake(
     plan_object = expect_object(plan, "plan:$")
     if plan_object.get("schema_version") != SCHEMA_VERSION:
         fail(
-            f"schema_version must be {SCHEMA_VERSION}; restart unfinished browser QA from a fresh v8 template",
+            f"schema_version must be {SCHEMA_VERSION}; start new browser QA from the current template",
             "plan:$.schema_version",
         )
     if plan_object.get("kind") != "plan":

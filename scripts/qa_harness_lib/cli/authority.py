@@ -10,6 +10,7 @@ from ..core import EXIT_USAGE, HarnessError, document_digest, expect_object, rea
 from ..execution.finalization import finalize_run
 from ..execution.ledger import load_handoffs, validate_canonical_ledger
 from ..memory import validate_memory_artifact
+from ..orchestration.storage import validate_run_layout
 from ..planning.plan import validate_plan
 from ..remediation.pr import validate_pr_manifest, validate_pr_results
 from ..remediation.retest import load_retest_handoffs
@@ -19,14 +20,56 @@ from ..remediation.workflow import (
     validate_remediation_plan,
 )
 from ..tickets.manifest import validate_manifest
+from ..tickets.action_review import (
+    selected_actions_by_tracking,
+    validate_action_authority,
+    validate_ticket_action_authorization,
+)
+from ..tickets.ticket_action import (
+    ticket_action_digests_by_tracking,
+    validate_ticket_action,
+)
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 
 __all__ = [
     "load_finalization_authority",
+    "load_action_selection_authority",
     "load_ledger_authority",
     "load_remediation_authority",
+    "load_ticket_action_authority",
     "parse_verified_field_arguments",
 ]
+
+
+def _runtime_observation_path(
+    args: argparse.Namespace, plan: dict[str, Any]
+) -> Path | None:
+    """Require the canonical observation baseline for version-neutral run layouts."""
+
+    explicit = getattr(args, "runtime_observations", None)
+    plan_path = args.plan.resolve()
+    run_dir = plan_path.parent
+    is_stable_run = (
+        run_dir.name == plan["run_id"]
+        and run_dir.parent.name == "runs"
+        and run_dir.parent.parent.name == ".qa"
+    )
+    if not is_stable_run:
+        return explicit
+    canonical = run_dir / "observations" / "runtime-observations.json"
+    if explicit is not None and explicit.resolve() != canonical.resolve():
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "stable-run finalization requires the canonical runtime-observations path",
+        )
+    if not canonical.is_file():
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "stable-run finalization requires observations/runtime-observations.json",
+        )
+    return canonical
 
 
 def parse_verified_field_arguments(values: list[str]) -> list[dict[str, str]]:
@@ -62,9 +105,100 @@ def parse_verified_field_arguments(values: list[str]) -> list[dict[str, str]]:
 def load_ledger_authority(args: argparse.Namespace, plan: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, Any] | None]:
     if args.handoffs_dir is None:
         raise HarnessError(EXIT_USAGE, "USAGE_ERROR", "--handoffs-dir is required for canonical ledger validation")
-    handoffs = load_handoffs(args.handoffs_dir, plan)
+    plan_path = args.plan.resolve()
+    run_dir = plan_path.parent
+    is_stable_run = (
+        run_dir.name == plan["run_id"]
+        and run_dir.parent.name == "runs"
+        and run_dir.parent.parent.name == ".qa"
+    )
+    if is_stable_run:
+        validate_run_layout(run_dir.parents[2], plan["run_id"])
+        canonical_handoffs = (run_dir / "handoffs").resolve()
+        if args.handoffs_dir.resolve() != canonical_handoffs:
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                "stable-run ledger validation requires the canonical handoffs directory",
+            )
+        handoffs = load_handoffs(canonical_handoffs, plan, run_dir=run_dir)
+    else:
+        handoffs = load_handoffs(args.handoffs_dir, plan)
     triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
     return handoffs, triage
+
+
+def load_action_selection_authority(
+    args: argparse.Namespace,
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    scan: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Load and validate an optional action pair against current authority."""
+
+    review_path = getattr(args, "action_review", None)
+    selection_path = getattr(args, "action_selection", None)
+    review = read_json(review_path) if review_path is not None else None
+    selection = read_json(selection_path) if selection_path is not None else None
+    return validate_action_authority(
+        review,
+        selection,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+        path="action-authority:$",
+    )
+
+
+def load_ticket_action_authority(
+    args: argparse.Namespace,
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    scan: dict[str, Any] | None,
+    tracking_key: str,
+) -> tuple[str, dict[str, str], dict[str, str], dict[str, Any]]:
+    """Resolve required current-authority approval for one provider write."""
+
+    review, selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
+    if selection is None:
+        raise HarnessError(
+            EXIT_USAGE,
+            "ACTION_SELECTION_REQUIRED",
+            "provider writes require a current developer action review and selection",
+        )
+    action = validate_ticket_action_authorization(
+        review,
+        selection,
+        tracking_key,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+    )
+    ticket_action = validate_ticket_action(
+        read_json(args.ticket_action),
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        review=review,
+        selection=selection,
+        tracking_key=tracking_key,
+        scan=scan,
+    )
+    ticket_action_digests = ticket_action_digests_by_tracking(
+        plan, ledger, manifest, review, selection, scan
+    )
+    return (
+        action,
+        selected_actions_by_tracking(selection),
+        ticket_action_digests,
+        ticket_action,
+    )
 
 
 def load_remediation_authority(
@@ -89,12 +223,22 @@ def load_remediation_authority(
     ledger = validate_canonical_ledger(read_json(args.ledger), plan, handoffs, triage, "ledger:$")
     scan = validate_tracker_scan(read_json(args.tracker_scan), plan, "tracker-scan:$") if args.tracker_scan else None
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    action_review, action_selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
+    if action_selection is None:
+        raise HarnessError(
+            EXIT_USAGE,
+            "ACTION_SELECTION_REQUIRED",
+            "remediation requires a current developer action review and selection",
+        )
     ticket_results = validate_ticket_results(
-        read_json(args.ticket_results),
-        plan["run_id"],
-        "ticket-results:$",
-        expected_manifest_digest=document_digest(manifest),
-        manifest=manifest,
+        read_json(args.ticket_results), plan["run_id"], "ticket-results:$",
+        expected_manifest_digest=document_digest(manifest), manifest=manifest,
+        authorized_actions=selected_actions_by_tracking(action_selection),
+        authorized_ticket_action_digests=ticket_action_digests_by_tracking(
+            plan, ledger, manifest, action_review, action_selection, scan
+        ),
     )
     remediation_plan = validate_remediation_plan(
         read_json(args.remediation_plan),
@@ -104,6 +248,8 @@ def load_remediation_authority(
         ticket_results,
         scan,
         "remediation-plan:$",
+        action_review=action_review,
+        action_selection=action_selection,
     )
     return ledger, scan, manifest, ticket_results, remediation_plan
 
@@ -146,17 +292,27 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
     manifest = validate_manifest(
         read_json(manifest_path), plan, ledger, scan, "manifest:$"
     )
+    action_review, action_selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
+    ticket_action_digests = (
+        ticket_action_digests_by_tracking(
+            plan, ledger, manifest, action_review, action_selection, scan
+        )
+        if action_selection is not None else None
+    )
     results_path = getattr(args, "results", None)
     results = (
         validate_ticket_results(
-            read_json(results_path),
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
+            read_json(results_path), plan["run_id"], "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest), manifest=manifest,
+            authorized_actions=(
+                selected_actions_by_tracking(action_selection)
+                if action_selection is not None else None
+            ),
+            authorized_ticket_action_digests=ticket_action_digests,
         )
-        if results_path
-        else None
+        if results_path else None
     )
     remediation_path = getattr(args, "remediation_plan", None)
     remediation = (
@@ -168,6 +324,8 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
             results,
             scan,
             "remediation-plan:$",
+            action_review=action_review,
+            action_selection=action_selection,
         )
         if remediation_path
         else None
@@ -258,6 +416,18 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         if memory_selection_path
         else None
     )
+    orchestration_summary = (
+        read_json(args.orchestration_summary)
+        if getattr(args, "orchestration_summary", None)
+        else None
+    )
+    observation_path = _runtime_observation_path(args, plan)
+    observation_log = read_json(observation_path) if observation_path else None
+    observation_triage = (
+        read_json(args.observation_triage)
+        if getattr(args, "observation_triage", None)
+        else None
+    )
     resolution_results = (
         read_json(args.resolution_results)
         if getattr(args, "resolution_results", None)
@@ -290,6 +460,11 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         decision_queue=decision_queue,
         decision_results=decision_results,
         memory_selection=memory_selection,
+        orchestration_summary=orchestration_summary,
+        observation_log=observation_log,
+        observation_triage=observation_triage,
+        action_review=action_review,
+        action_selection=action_selection,
     )
     return {
         "plan": plan,
@@ -309,6 +484,11 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         "decision_queue": decision_queue,
         "decision_results": decision_results,
         "memory_selection": memory_selection,
+        "orchestration_summary": orchestration_summary,
+        "observation_log": observation_log,
+        "observation_triage": observation_triage,
+        "action_review": action_review,
+        "action_selection": action_selection,
         "report": report,
         "exit_code": exit_code,
     }

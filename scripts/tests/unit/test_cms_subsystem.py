@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Table-driven browser-qa/v8 CMS adapter and lifecycle tests."""
+"""Table-driven browser-QA CMS adapter and lifecycle tests."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from harness_plan_fixtures import (
 from harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
+    merge_run_fixture,
     provider_field_validation_fixture,
     triage_fixture,
 )
@@ -562,7 +563,7 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
         qh.validate_handoff(failing, self.plan)
         triage = triage_fixture()
         triage["decisions"][0]["finding_key"] = qh.finding_key(identity)
-        ledger = qh.merge_run(self.plan, [("cms.json", failing)], triage)
+        ledger = merge_run_fixture(self.plan, [("cms.json", failing)], triage)
         scan_plan = qh.build_scan_plan(self.plan, ledger)
         search_plan = scan_plan["searches"][0]
         self.assertIsNotNone(search_plan["legacy_tracking_key"])

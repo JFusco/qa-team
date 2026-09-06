@@ -1,7 +1,7 @@
 """Cost-aware physical-agent routing packet projection."""
 from __future__ import annotations
 
-from typing import Any, Callable, Iterable
+from typing import Any
 
 from ..core import (
     ROLES,
@@ -9,18 +9,34 @@ from ..core import (
     canonical_json,
     digest,
     document_digest,
+    expect_digest,
+    expect_int,
+    expect_keys,
+    expect_object,
+    expect_stable_id,
     fail,
+    seal_artifact,
+    verify_artifact_seal,
 )
+from ..constants import SKILL_VERSION
 from ..cms.contract import project_cms_contract
 from ..memory.artifacts import validate_memory_artifact
 from .intake import blocking_intake_questions
 
 __all__ = [
     "assignment_intake_projection",
+    "build_agent_packet_index",
     "build_agent_packets",
+    "validate_agent_packet",
 ]
 
 MEMORY_PACKET_MAX_BYTES = 24 * 1024
+
+
+def _attempt_lineage_id(run_id: str, assignment_id: str) -> str:
+    """Return the stable lineage shared by the specialist and any Lead takeover."""
+
+    return digest("qal", {"run_id": run_id, "assignment_id": assignment_id})
 
 
 def _project_memory_selection(
@@ -192,7 +208,7 @@ def build_agent_packets(
             {case["capture_spec_id"] for case in cases if "capture_spec_id" in case}
         )
         projected_capture = {"screenshots": capture["screenshots"]}
-        if capture["screenshots"] == "required":
+        if capture["screenshots"] in {"best-effort", "required"}:
             projected_capture.update(
                 {
                     key: capture[key]
@@ -229,6 +245,15 @@ def build_agent_packets(
             )
 
         packet: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "skill_version": SKILL_VERSION,
+            "kind": "agent-packet",
+            "run_id": plan["run_id"],
+            "plan_digest": document_digest(plan),
+            "assignment_id": assignment["agent_id"],
+            "attempt_lineage_id": _attempt_lineage_id(
+                plan["run_id"], assignment["agent_id"]
+            ),
             "agent_id": assignment["agent_id"],
             "model": assignment["model"],
             "reasoning_effort": assignment["reasoning_effort"],
@@ -258,7 +283,7 @@ def build_agent_packets(
             packet["memory"] = memory_projection
         packet["context_bytes"] = len(canonical_json(packet).encode("utf-8"))
         packet["context_digest"] = digest("qap", packet)
-        packets.append(packet)
+        packets.append(seal_artifact(packet))
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -278,3 +303,126 @@ def build_agent_packets(
         "blocked_assignments": blocked_assignments,
         "blocked_work": plan["contract"]["intake"]["blocked_work"],
     }
+
+
+def build_agent_packet_index(
+    plan: dict[str, Any], packet_set: dict[str, Any]
+) -> dict[str, Any]:
+    """Build the Lead-only index without duplicating specialist packet contents."""
+
+    entries = [
+        {
+            "assignment_id": packet["assignment_id"],
+            "agent_id": packet["agent_id"],
+            "attempt_lineage_id": packet["attempt_lineage_id"],
+            "packet_path": f"{packet['assignment_id']}/packet.json",
+            "packet_digest": packet["content_digest"],
+            "context_bytes": packet["context_bytes"],
+        }
+        for packet in sorted(packet_set["packets"], key=lambda item: item["assignment_id"])
+    ]
+    return seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "skill_version": SKILL_VERSION,
+            "kind": "agent-packet-index",
+            "run_id": plan["run_id"],
+            "plan_digest": document_digest(plan),
+            "entries": entries,
+            "blocked_assignments": packet_set["blocked_assignments"],
+            "blocked_work": packet_set["blocked_work"],
+        }
+    )
+
+
+def validate_agent_packet(
+    value: Any,
+    plan: dict[str, Any],
+    *,
+    expected_assignment_id: str | None = None,
+    path: str = "$",
+) -> dict[str, Any]:
+    """Validate the immutable physical packet used to authorize one handoff."""
+
+    packet = expect_object(value, path)
+    expect_keys(
+        packet,
+        path,
+        required={
+            "schema_version",
+            "skill_version",
+            "kind",
+            "run_id",
+            "plan_digest",
+            "assignment_id",
+            "attempt_lineage_id",
+            "agent_id",
+            "model",
+            "reasoning_effort",
+            "roles",
+            "role_guidance",
+            "case_ids",
+            "fork_turns",
+            "contract",
+            "workflows",
+            "assignments",
+            "handoff_kind",
+            "context_bytes",
+            "context_digest",
+            "content_digest",
+        },
+        optional={"escalation_of", "model_capability_block", "memory"},
+    )
+    if packet["schema_version"] != SCHEMA_VERSION or packet["kind"] != "agent-packet":
+        fail("expected a sealed agent packet", path)
+    if packet["skill_version"] != SKILL_VERSION:
+        fail("agent packet skill_version does not match this harness", f"{path}.skill_version")
+    if packet["run_id"] != plan["run_id"]:
+        fail("agent packet run_id does not match plan", f"{path}.run_id")
+    if expect_digest(packet["plan_digest"], f"{path}.plan_digest") != document_digest(plan):
+        fail("agent packet is bound to a different plan", f"{path}.plan_digest")
+    assignment_id = expect_stable_id(
+        packet["assignment_id"], f"{path}.assignment_id"
+    )
+    if expected_assignment_id is not None and assignment_id != expected_assignment_id:
+        fail("agent packet assignment does not match its path", f"{path}.assignment_id")
+    if packet["agent_id"] != assignment_id:
+        fail("agent packet agent_id must equal assignment_id", f"{path}.agent_id")
+    assignment = next(
+        (
+            item
+            for item in plan["agent_assignments"]
+            if item["agent_id"] == assignment_id
+        ),
+        None,
+    )
+    if assignment is None:
+        fail("agent packet references an unknown assignment", f"{path}.assignment_id")
+    projection = assignment_intake_projection(plan, assignment)
+    expected_fields = {
+        "model": assignment["model"],
+        "reasoning_effort": assignment["reasoning_effort"],
+        "roles": projection["roles"],
+        "case_ids": projection["case_ids"],
+    }
+    for field, expected in expected_fields.items():
+        if packet[field] != expected:
+            fail(
+                f"agent packet {field} does not match its planned assignment",
+                f"{path}.{field}",
+            )
+    expect_stable_id(packet["attempt_lineage_id"], f"{path}.attempt_lineage_id")
+    if packet["attempt_lineage_id"] != _attempt_lineage_id(plan["run_id"], assignment_id):
+        fail("agent packet attempt lineage is not deterministic", f"{path}.attempt_lineage_id")
+    context_bytes = expect_int(packet["context_bytes"], f"{path}.context_bytes", minimum=1)
+    context_payload = dict(packet)
+    context_payload.pop("content_digest")
+    context_digest = context_payload.pop("context_digest")
+    context_payload_without_size = dict(context_payload)
+    context_payload_without_size.pop("context_bytes")
+    if context_bytes != len(canonical_json(context_payload_without_size).encode("utf-8")):
+        fail("agent packet context_bytes is not derived from its context", f"{path}.context_bytes")
+    if context_digest != digest("qap", context_payload):
+        fail("agent packet context_digest does not match its context", f"{path}.context_digest")
+    verify_artifact_seal(packet, path)
+    return packet

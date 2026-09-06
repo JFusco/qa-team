@@ -91,6 +91,7 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
             "results": [
                 {
                     "tracking_key": "qa-v1-000000000000000000000000",
+                    "ticket_action_digest": "REPLACE_WITH_TICKET_ACTION_DIGEST",
                     "status": "held",
                     "verified": False,
                     "message": "Replace with the exact manifest operation outcome.",

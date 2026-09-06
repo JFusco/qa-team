@@ -1,6 +1,5 @@
 """Run completion, orchestration, cleanup, and verdict reporting."""
 from __future__ import annotations
-
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -23,7 +22,10 @@ from ..core import (
 from ..tickets.tracking import validate_ticket_results
 from .ledger import validate_ledger
 from ..tickets.manifest import validate_manifest
-from ..tickets.summary import summarize_ticket_handoff
+from ..tickets.rendering import render_developer_action_board
+from ..tickets.summary import build_developer_action_review, summarize_ticket_completion, summarize_ticket_handoff
+from ..tickets.action_review import selected_actions_by_tracking, validate_action_authority, validate_selected_ticket_results
+from ..tickets.ticket_action import ticket_action_digests_by_tracking
 from ..remediation.pr import validate_pr_manifest, validate_pr_results
 from ..remediation.support import latest_fix_handoffs
 from ..remediation.workflow import (
@@ -39,11 +41,11 @@ from ..remediation.retest import (
 )
 from ..planning.routing import build_agent_packets
 from ..planning.intake import blocking_intake_questions
-
+from .outcomes import derive_independent_verdicts, with_orchestration_blockers
+from .report_context import append_runtime_observation_action_board, summarize_runtime_observations
 __all__ = [
     "finalize_run",
 ]
-
 def _summarize_coverage(
     plan: dict[str, Any], ledger: dict[str, Any]
 ) -> tuple[dict[str, int], dict[str, int], list[str], list[str]]:
@@ -69,9 +71,7 @@ def _summarize_coverage(
         blocked_attempts = [item["attempt_id"] for item in row["executions"] if item["status"] == "blocked"]
         if blocked_attempts and row["disposition"] != "blocked":
             residual.append(f"{case_id}: blocked attempts retained ({', '.join(sorted(blocked_attempts))})")
-
     return coverage_counts, checkpoint_counts, critical_gaps, residual
-
 
 def _summarize_agents(
     plan: dict[str, Any], ledger: dict[str, Any],
@@ -83,7 +83,10 @@ def _summarize_agents(
     executions_by_agent: dict[str, list[dict[str, Any]]] = {}
     for row in ledger["coverage"]:
         for execution in row["executions"]:
-            executions_by_agent.setdefault(execution["source_agent"], []).append(execution)
+            assignment_id = execution.get(
+                "source_assignment_id", execution["source_agent"]
+            )
+            executions_by_agent.setdefault(assignment_id, []).append(execution)
     agent_packets = build_agent_packets(plan, memory_selection)
     packet_by_agent = {
         packet["agent_id"]: packet for packet in agent_packets["packets"]
@@ -217,7 +220,6 @@ def _summarize_agents(
             all_logical_roles - invoked_roles - planned_roles - set(blocked_role_questions)
         )
     ]
-
     return (
         planned_agent_summaries,
         invoked_roles,
@@ -229,31 +231,14 @@ def _summarize_agents(
         discovery,
     )
 
-
 def _summarize_tickets_findings_cleanup(
     plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
     result_map: dict[str, dict[str, Any]], discovery: dict[str, Any],
-    residual: list[str],
+    residual: list[str], selected_ticket_actions: dict[str, str] | None = None,
 ) -> tuple[dict[str, int], list[str], list[str], list[str], list[dict[str, Any]], dict[str, int], list[str]]:
-    ticket_counts = {status: 0 for status in sorted(TICKET_RESULT_VALUES)}
-    ticket_incomplete: list[str] = []
-    for entry in manifest["entries"]:
-        operation = entry["operation"]
-        result = result_map.get(entry["tracking_key"])
-        if operation in {"create", "reuse"}:
-            if not result:
-                ticket_incomplete.append(f"{entry['tracking_key']}: missing ticket result")
-            elif result["status"] != {"create": "created", "reuse": "reused"}[operation] or not result["verified"]:
-                ticket_incomplete.append(f"{entry['tracking_key']}: ticket result is not successfully verified")
-        if result:
-            ticket_counts[result["status"]] += 1
-            if result["status"] in {"failed", "partial"}:
-                ticket_incomplete.append(f"{entry['tracking_key']}: {result['status']}")
-        if manifest["mode"] in {"auto", "draft"} and operation == "hold":
-            ticket_incomplete.append(
-                f"{entry['tracking_key']}: {manifest['mode']} ticket handling held "
-                f"({', '.join(entry['reason_codes']) or 'no rationale'})"
-            )
+    ticket_counts, ticket_incomplete = summarize_ticket_completion(
+        manifest, result_map, selected_ticket_actions
+    )
 
     finding_incomplete: list[str] = []
     for finding in ledger["findings"]:
@@ -321,7 +306,6 @@ def _summarize_tickets_findings_cleanup(
         cleanup_incomplete,
     )
 
-
 def _summarize_remediation(
     plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
     results: dict[str, Any] | None, scan: dict[str, Any] | None,
@@ -334,6 +318,8 @@ def _summarize_remediation(
     resolution_results: dict[str, Any] | None,
     decision_queue: dict[str, Any] | None,
     decision_results: dict[str, Any] | None,
+    action_review: dict[str, Any] | None,
+    action_selection: dict[str, Any] | None,
 ) -> tuple[dict[str, Any], list[str], dict[str, Any]]:
     remediation_contract = plan["contract"]["remediation"]
     remediation_incomplete: list[str] = []
@@ -343,12 +329,32 @@ def _summarize_remediation(
         "clusters": [],
         "decisions": [],
     }
-    if remediation_contract["mode"] == "auto":
+    fix_selected = bool((action_selection or {}).get("fix"))
+    if remediation_contract["mode"] == "auto" and not fix_selected:
+        if remediation_plan is not None:
+            fail(
+                "a remediation plan is allowed only after at least one FIX selection",
+                "remediation-plan:$",
+            )
+        remediation_summary["status"] = (
+            "awaiting-selection" if action_selection is None else "not-requested"
+        )
+    if remediation_contract["mode"] == "auto" and fix_selected:
         if remediation_plan is None:
             remediation_incomplete.append("remediation: verified remediation plan is missing")
             remediation_summary["status"] = "incomplete"
         else:
-            validate_remediation_plan(remediation_plan, plan, ledger, manifest, results, scan, "remediation-plan:$")
+            validate_remediation_plan(
+                remediation_plan,
+                plan,
+                ledger,
+                manifest,
+                results,
+                scan,
+                "remediation-plan:$",
+                action_review=action_review,
+                action_selection=action_selection,
+            )
             expected_queue = build_decision_queue(
                 remediation_plan,
                 fix_handoffs or [],
@@ -509,7 +515,6 @@ def _summarize_remediation(
 
     return remediation_contract, remediation_incomplete, remediation_summary
 
-
 def _derive_outcome(
     ledger: dict[str, Any], residual: list[str], critical_gaps: list[str],
     ticket_incomplete: list[str], finding_incomplete: list[str],
@@ -567,7 +572,6 @@ def _derive_outcome(
         exit_code,
     )
 
-
 def finalize_run(
     plan: dict[str, Any],
     ledger: dict[str, Any],
@@ -586,18 +590,39 @@ def finalize_run(
     decision_queue: dict[str, Any] | None = None,
     decision_results: dict[str, Any] | None = None,
     memory_selection: dict[str, Any] | None = None,
+    orchestration_summary: dict[str, Any] | None = None,
+    observation_log: dict[str, Any] | None = None,
+    observation_triage: dict[str, Any] | None = None,
+    action_review: dict[str, Any] | None = None,
+    action_selection: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], int]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
+    bound_action_review, action_selection = validate_action_authority(
+        action_review,
+        action_selection,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        scan=scan,
+    )
+    authorized_actions = selected_actions_by_tracking(action_selection) if action_selection is not None else None
+    authorized_ticket_actions = ticket_action_digests_by_tracking(
+        plan, ledger, manifest, bound_action_review, action_selection, scan
+    ) if action_selection is not None else None
     if results is not None:
         validate_ticket_results(
-            results,
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
+            results, plan["run_id"], "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest), manifest=manifest,
+            authorized_actions=authorized_actions,
+            authorized_ticket_action_digests=authorized_ticket_actions,
         )
     result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
+    action_review = bound_action_review or build_developer_action_review(
+        plan, ledger, manifest, scan
+    )
+    if action_selection is not None:
+        validate_selected_ticket_results(action_selection, results)
     coverage_counts, checkpoint_counts, critical_gaps, residual = _summarize_coverage(plan, ledger)
     (
         planned_agent_summaries, invoked_roles, blocked_roles, skipped_roles,
@@ -614,11 +639,14 @@ def finalize_run(
     (
         ticket_counts, ticket_incomplete, finding_incomplete, cleanup_gaps,
         cleanup_artifacts, cleanup_by_disposition, cleanup_incomplete,
-    ) = _summarize_tickets_findings_cleanup(plan, ledger, manifest, result_map, discovery, residual)
+    ) = _summarize_tickets_findings_cleanup(
+        plan, ledger, manifest, result_map, discovery, residual, authorized_actions
+    )
     remediation_contract, remediation_incomplete, remediation_summary = _summarize_remediation(
         plan, ledger, manifest, results, scan, remediation_plan, pr_manifest, pr_results,
         fix_handoffs, commit_results, retest_handoffs, retest_artifacts_root,
         resolution_results, decision_queue, decision_results,
+        bound_action_review, action_selection,
     )
     (
         validated_findings, severe_findings, known_test_outcome, incomplete_reasons,
@@ -627,8 +655,34 @@ def finalize_run(
         ledger, residual, critical_gaps, ticket_incomplete, finding_incomplete,
         cleanup_incomplete, remediation_incomplete,
     )
-    ticket_summary = summarize_ticket_handoff(manifest, result_map)
-    if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published":
+    observations, observation_blockers = summarize_runtime_observations(
+        plan["run_id"], ledger, observation_log, observation_triage
+    )
+    effective_orchestration = with_orchestration_blockers(
+        plan["run_id"], orchestration_summary, observation_blockers
+    )
+    independent, orchestration = derive_independent_verdicts(
+        ledger, effective_orchestration
+    )
+    if independent["completion_status"] == "incomplete":
+        completion_status = "incomplete"
+        verdict = "fail" if verdict == "fail" else "blocked"
+        exit_code = FINAL_INCOMPLETE
+        for blocker in orchestration["blockers"]:
+            if blocker["recoverability"] in {"await-user", "terminal"}:
+                incomplete_reasons.append(
+                    f"{blocker['domain']}: {blocker['code']}"
+                )
+        incomplete_reasons = sorted(set(incomplete_reasons))
+    board_has_actions = any(item["available_actions"] for item in action_review["items"])
+    ticket_summary = summarize_ticket_handoff(manifest, result_map, action_review, action_selection)
+    action_board = append_runtime_observation_action_board(
+        render_developer_action_board(
+            action_review, include_reply=action_selection is None and board_has_actions
+        ), observations
+    )
+    selected_fix = action_selection is None or bool(action_selection["fix"])
+    if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published" and selected_fix:
         ticket_summary["next_action"] = {
             "kind": "continue-remediation",
             "required": False,
@@ -640,6 +694,8 @@ def finalize_run(
         "run_id": plan["run_id"],
         "verdict": verdict,
         "known_test_outcome": known_test_outcome,
+        "product_verdict": independent["product_verdict"],
+        "qa_orchestration_status": independent["qa_orchestration_status"],
         "completion_status": completion_status,
         "coverage": {"total": len(ledger["coverage"]), "by_disposition": coverage_counts},
         "checkpoints": {
@@ -656,6 +712,36 @@ def finalize_run(
             "results": ticket_counts,
             **ticket_summary,
         },
+        "developer_action_board": {
+            "review_id": action_review["review_id"],
+            "markdown": action_board,
+            "network_action_items": observations["unresolved_action_items"],
+            "status": "observation-action-required" if observations["unresolved_action_items"] else (
+                "selected" if action_selection is not None else (
+                "awaiting-selection" if board_has_actions else (
+                    "preparation-required" if ticket_summary["next_action"]["kind"] in {
+                        "continue-ticket-preparation", "select-ticket-target"
+                    } else "no-actions"
+                )
+            )),
+            **(
+                {
+                    "selection_id": action_selection["selection_id"],
+                    "selection_digest": document_digest(action_selection),
+                    "file": action_selection["file"],
+                    "fix": action_selection["fix"],
+                    "deferred_by_user": action_selection["deferred_by_user"],
+                }
+                if action_selection is not None
+                else {}
+            ),
+            **(
+                {"reply_syntax": action_review["reply_syntax"]}
+                if action_selection is None and board_has_actions
+                else {}
+            ),
+        },
+        "observations": observations,
         "remediation": remediation_summary,
         "intake": {
             "status": intake["status"],
@@ -674,6 +760,14 @@ def finalize_run(
             "blocked_roles": blocked_roles,
             "skipped_roles": skipped_roles,
             "cost_proxy": agent_packets["cost_proxy"],
+            "status": independent["qa_orchestration_status"],
+            "blockers": orchestration["blockers"],
+            "incidents": orchestration["orchestration_incidents"],
+            **(
+                {"next_action": orchestration["last_reducer_action"]}
+                if "last_reducer_action" in orchestration
+                else {}
+            ),
         },
         "cleanup_status": "incomplete" if cleanup_gaps else "complete",
         "cleanup": {

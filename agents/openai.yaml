@@ -1,4 +1,4 @@
 interface:
   display_name: "QA Team"
   short_description: "Browser QA through tickets, fixes, PRs, and retests"
-  default_prompt: "Use $qa-team to test this workflow in the browser, create evidence-complete tickets, and, only when explicitly authorized, continue safe fixes through draft PRs and independent retesting."
+  default_prompt: "Use $qa-team to test this workflow in the browser, surface every actionable network failure, and return a developer action board with complete ticket drafts; only when explicitly authorized, continue selected safe fixes through draft PRs and independent retesting."

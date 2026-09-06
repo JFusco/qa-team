@@ -188,7 +188,14 @@ def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
             "repro_specs",
         },
     )
-    mode = expect_enum(capture["screenshots"], f"{path}.screenshots", {"required", "not-required"})
+    # ``not-required`` is accepted only as the legacy spelling of ``off`` so
+    # existing completed v8 fixtures remain readable during the v9 rollout.
+    # New contracts use the explicit off | best-effort | required policy.
+    mode = expect_enum(
+        capture["screenshots"],
+        f"{path}.screenshots",
+        {"off", "best-effort", "required", "not-required"},
+    )
     configured = {
         "adapter",
         "playwright_version",
@@ -197,14 +204,14 @@ def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
         "retest_index_path",
         "repro_specs",
     }
-    if mode == "not-required":
+    if mode in {"off", "not-required"}:
         unexpected = sorted(configured & set(capture))
         if unexpected:
             fail("screenshot-free capture contracts must not configure an adapter", path, details=unexpected)
         return mode, set()
     missing = sorted(configured - set(capture))
     if missing:
-        fail("screenshot-required capture contracts are incomplete", path, details=missing)
+        fail("screenshot-enabled capture contracts are incomplete", path, details=missing)
     if capture["adapter"] != "playwright":
         fail("Playwright is the required screenshot capture adapter", f"{path}.adapter")
     if capture["playwright_version"] != PLAYWRIGHT_VERSION:

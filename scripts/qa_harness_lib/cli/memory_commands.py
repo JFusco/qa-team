@@ -192,7 +192,7 @@ def _validate_exact_final_report(
         raise HarnessError(
             EXIT_GATE,
             "MEMORY_SOURCE_INCOMPLETE",
-            "only completed canonical v8 runs may contribute memory",
+            "only completed canonical current-schema runs may contribute memory",
             path="report:$.completion_status",
         )
     return expected

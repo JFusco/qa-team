@@ -47,6 +47,17 @@ def cli_json_bytes(value: Any) -> bytes:
     )
 
 
+def initialize_run_for_plan(workspace: Path, plan: dict[str, Any]) -> Path:
+    return qh.initialize_run_layout(workspace, plan["run_id"])["run_dir"]
+
+
+def read_physical_packets(run_dir: Path) -> list[dict[str, Any]]:
+    return [
+        json.loads(path.read_text(encoding="utf-8"))
+        for path in sorted((run_dir / "packets").glob("*/packet.json"))
+    ]
+
+
 class MemoryCliSurfaceTests(unittest.TestCase):
     def test_public_memory_commands_require_explicit_paths_and_namespaces(self) -> None:
         parser = qh.build_parser()
@@ -192,19 +203,20 @@ class MemoryCliSurfaceTests(unittest.TestCase):
             root = Path(temporary)
             plan = plan_fixture(mode="draft")
             plan_path = write_json(root / "plan.json", plan)
-            packets_path = root / "packets.json"
+            run_dir = initialize_run_for_plan(root / "workspace", plan)
             code, stdout, stderr = run_cli(
                 "agent-packets",
                 "--plan",
                 str(plan_path),
-                "--out",
-                str(packets_path),
+                "--run-dir",
+                str(run_dir),
             )
             self.assertEqual(qh.EXIT_OK, code, stderr)
             self.assertEqual("agent-packets", stdout[-1]["command"])
             expected_packets = qh.build_agent_packets(qh.validate_plan(plan))
-            self.assertEqual(expected_packets, json.loads(packets_path.read_text(encoding="utf-8")))
-            self.assertEqual(cli_json_bytes(expected_packets), packets_path.read_bytes())
+            self.assertEqual(expected_packets["packets"], read_physical_packets(run_dir))
+            index = json.loads((run_dir / "packets" / "index.json").read_text())
+            self.assertEqual(qh.build_agent_packet_index(plan, expected_packets), index)
             self.assertFalse(any("memory" in packet for packet in expected_packets["packets"]))
 
             intake = copy.deepcopy(plan["contract"]["intake"])

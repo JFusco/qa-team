@@ -1,6 +1,6 @@
 # Playwright Screenshot Capture
 
-Read this reference before a screenshot-enabled QA run or retest. The interactive browser remains the exploration surface; only this pinned Playwright adapter produces ticket-quality screenshots.
+Read this reference before a screenshot-enabled QA run or retest. First attempt an immediate image from the observing browser session. This adapter always launches its own pinned headless Chromium context from the sealed storage state; it cannot attach to the observing tab. Use it only when it was already part of the authorized test path for assertion-backed, reproducible evidence. Never invoke it merely as a fallback after an observing-session image attempt fails.
 
 ## Contents
 
@@ -17,7 +17,7 @@ The repository pins `@playwright/test` `1.62.1` and its hermetic Chromium `151.0
 node "$QA_SKILL_DIR/scripts/playwright_capture.mjs" doctor --json
 ```
 
-The doctor must report the exact Playwright and Chromium versions. A missing browser, version mismatch, or launch failure blocks screenshot capture; do not substitute an interactive-browser or full-page screenshot.
+The doctor must report the exact Playwright and Chromium versions. A missing browser, version mismatch, or launch failure blocks this adapter. Record that exact reason; it blocks the finding or ticket only when screenshots were explicitly sealed as `required`.
 
 ## Capture spec
 
@@ -103,6 +103,6 @@ The harness rereads the actual PNG and sidecar, validates the PNG signature, rec
 
 ## Failure and ticket gates
 
-A capture action, readiness assertion, redaction mask, PNG, sidecar, digest, or index failure leaves the capture index blocked. The finding cannot be finalized and receives a decision card with only two paths: retry the failed capture stage, or keep the finding blocked and unfiled.
+A capture action, readiness assertion, redaction mask, PNG, sidecar, digest, or index failure leaves that capture attempt blocked and records its exact reason. Under `best-effort`, the supported finding remains visible and fileable; under an explicitly `required` policy, the image failure remains a filing gate with retry or remain-blocked choices.
 
-For a new GitHub issue or Azure Bug, upload every qualifying screenshot selected for the finding. Download at least one attachment from the provider and verify that its SHA-256 matches the local PNG before recording the ticket as finalized. Partial uploads, unavailable attachment support, or digest mismatches remain blocked; there is no file-without-evidence bypass. An existing exact-key ticket is read-only and may be reused only when the tracker scan proves its screenshot evidence and requested metadata already satisfy the contract.
+For a new GitHub issue or Azure Bug, attempt every qualifying screenshot selected for the finding and record provider-stage `attachments[].status` as `attached`, `unavailable`, or `failed`. Verify an attached image by reading it back, matching its SHA-256 to the local PNG, and binding its provider relation to the exact created ticket ID. Under `best-effort`, partial uploads, unavailable attachment support, or digest mismatches remain visible evidence gaps without suppressing the ticket; under `required`, they remain filing gates. Final reporting may project these provider outcomes as `inline-and-attached`, `upload-unsupported`, or `upload-failed`; those are not pre-manifest capture states. An existing exact-key ticket is read-only, and screenshot proof is a reuse gate only when the current run explicitly requires it.

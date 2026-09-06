@@ -30,10 +30,13 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    materialize_handoff_authority_fixture,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
     triage_fixture,
+    validation_receipts_fixture,
 )
 
 
@@ -50,7 +53,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
@@ -70,12 +73,12 @@ class HarnessMergeTicketingTests(unittest.TestCase):
     def test_merge_is_order_independent_and_aggregates_observations(self) -> None:
         regression = handoff_fixture("functional-a", "functional", "b")
         qh.validate_handoff(regression, self.plan)
-        first = qh.merge_run(
+        first = merge_run_fixture(
             self.plan,
             [("functional.json", self.handoff), ("regression.json", regression)],
             self.triage,
         )
-        second = qh.merge_run(
+        second = merge_run_fixture(
             self.plan,
             [("regression.json", regression), ("functional.json", self.handoff)],
             self.triage,
@@ -89,7 +92,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         uncertain["findings"][0]["confidence"] = "low"
         uncertain["findings"][0]["reproduction_mode"] = "unconfirmed"
         qh.validate_handoff(uncertain, self.plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             self.plan,
             [("functional-a.json", self.handoff), ("functional-b.json", uncertain)],
             self.triage,
@@ -106,7 +109,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         )
         qh.validate_handoff(sensitive, self.plan)
         handoffs = [("functional.json", sensitive), *self.supporting]
-        ledger = qh.merge_run(self.plan, handoffs, self.triage)
+        ledger = merge_run_fixture(self.plan, handoffs, self.triage)
         tampered = copy.deepcopy(ledger)
         tampered["findings"][0]["sensitivity"].update(
             {"classification": "none", "public_safe": True, "redaction_reviewed": True}
@@ -114,7 +117,13 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         tampered = qh.seal_artifact(tampered)
         qh.validate_ledger(tampered, self.plan)
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_canonical_ledger(tampered, self.plan, handoffs, self.triage)
+            qh.validate_canonical_ledger(
+                tampered,
+                self.plan,
+                handoffs,
+                self.triage,
+                validation_receipts=validation_receipts_fixture(self.plan, handoffs),
+            )
         self.assertIn("canonical artifact", caught.exception.message)
 
     def test_ledger_rejects_missing_checkpoint_results(self) -> None:
@@ -132,16 +141,22 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             {"classification": "security", "public_safe": False}
         )
         handoffs = [("functional.json", sensitive), *self.supporting]
-        ledger = qh.merge_run(self.plan, handoffs, self.triage)
-        tampered = copy.deepcopy(ledger)
-        tampered["findings"][0]["sensitivity"].update(
-            {"classification": "none", "public_safe": True, "redaction_reviewed": True}
-        )
-        tampered = qh.seal_artifact(tampered)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            handoffs = materialize_handoff_authority_fixture(
+                root, self.plan, handoffs
+            )
             handoff_dir = root / "handoffs"
-            handoff_dir.mkdir()
+            ledger = merge_run_fixture(self.plan, handoffs, self.triage)
+            tampered = copy.deepcopy(ledger)
+            tampered["findings"][0]["sensitivity"].update(
+                {
+                    "classification": "none",
+                    "public_safe": True,
+                    "redaction_reviewed": True,
+                }
+            )
+            tampered = qh.seal_artifact(tampered)
             paths = {
                 "plan": root / "plan.json",
                 "triage": root / "triage.json",
@@ -151,8 +166,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             paths["plan"].write_text(json.dumps(self.plan), encoding="utf-8")
             paths["triage"].write_text(json.dumps(self.triage), encoding="utf-8")
             paths["ledger"].write_text(json.dumps(tampered), encoding="utf-8")
-            for filename, handoff in handoffs:
-                (handoff_dir / filename).write_text(json.dumps(handoff), encoding="utf-8")
             error = io.StringIO()
             with contextlib.redirect_stderr(error):
                 exit_code = qh.main(
@@ -181,7 +194,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         conflicting["findings"][0]["observed_attempt_ids"] = [self.handoff["executions"][0]["attempt_id"]]
         qh.validate_handoff(conflicting, self.plan)
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.merge_run(
+            merge_run_fixture(
                 self.plan,
                 [("functional.json", self.handoff), ("regression.json", conflicting)],
                 self.triage,
@@ -211,7 +224,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         regression["findings"][0]["acceptance_criteria"][0]["outcome"] = "A different outcome."
         qh.validate_handoff(regression, self.plan)
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.merge_run(
+            merge_run_fixture(
                 self.plan,
                 [("functional.json", self.handoff), ("regression.json", regression)],
                 self.triage,
@@ -256,7 +269,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         )
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
-        ledger = qh.merge_run(
+        ledger = merge_run_fixture(
             plan,
             [("functional.json", self.handoff), *self.supporting],
             self.triage,
@@ -284,7 +297,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
                 plan = copy.deepcopy(self.plan)
                 plan["contract"]["ticketing"][field] = value
                 qh.validate_plan(plan)
-                ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+                ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], self.triage)
                 manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
                 self.assertEqual("hold", manifest["entries"][0]["operation"])
                 self.assertIn("G015_METADATA_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
@@ -332,7 +345,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = copy.deepcopy(self.triage)
         triage["decisions"][0]["ticket_target_id"] = "azure-main"
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
         scan = scan_fixture(plan, provider_fields_status="failed")
         scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
         manifest = qh.build_manifest(plan, ledger, scan)
@@ -360,7 +373,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
                 qh.validate_plan(plan)
                 triage = copy.deepcopy(self.triage)
                 triage["decisions"][0]["ticket_target_id"] = plan["contract"]["ticketing"]["target"]["target_id"]
-                ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+                ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
                 key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
                 title = (
                     "[Bug] Rapid checkout submission creates duplicate orders"
@@ -477,7 +490,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         qh.validate_plan(plan)
         triage = triage_fixture()
         qh.validate_triage(triage, plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
         manifest = qh.build_manifest(plan, ledger, None)
         entry = manifest["entries"][0]
         self.assertEqual("draft", entry["operation"])
@@ -488,7 +501,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
     def test_untriaged_draft_cannot_finalize_complete(self) -> None:
         plan = plan_fixture(mode="draft")
         qh.validate_plan(plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], None)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], None)
         manifest = qh.build_manifest(plan, ledger, None)
         report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
         self.assertEqual("incomplete", report["completion_status"])
@@ -501,7 +514,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             self.plan["contract"]["ticketing"]["target"]
         )
         qh.validate_plan(plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], self.triage)
         manifest = qh.build_manifest(plan, ledger, None)
         entry = manifest["entries"][0]
         self.assertEqual("suppress", entry["operation"])
@@ -544,7 +557,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         plan = copy.deepcopy(self.plan)
         plan["contract"]["ticketing"]["max_new_tickets"] = 0
         qh.validate_plan(plan)
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff)], self.triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], self.triage)
         manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
         self.assertEqual("hold", manifest["entries"][0]["operation"])
         self.assertIn("G016_NEW_TICKET_LIMIT_REACHED", manifest["entries"][0]["reason_codes"])
@@ -555,24 +568,60 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         key = manifest["entries"][0]["tracking_key"]
+        review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
+        selection = qh.parse_action_selection(
+            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        )
+        ticket_actions = qh.ticket_action_digests_by_tracking(
+            self.plan, ledger, manifest, review, selection, scan
+        )
         record = {
             "tracking_key": key,
+            "ticket_action_digest": ticket_actions[key],
             "status": "created",
             "verified": True,
             "url": "https://github.com/example/web-app/issues/18",
             "external_id": "18",
-            "attachments": attachment_results(manifest["entries"][0]),
+            "attachments": attachment_results(manifest["entries"][0], "18"),
         }
-        results, operation = qh.record_ticket_result(self.plan, ledger, manifest, scan, None, record)
+        authorized_actions = {key: "FILE"}
+        results, operation = qh.record_ticket_result(
+            self.plan,
+            ledger,
+            manifest,
+            scan,
+            None,
+            record,
+            authorized_actions=authorized_actions,
+            authorized_ticket_action_digests=ticket_actions,
+        )
         self.assertEqual("created", operation)
-        unchanged, operation = qh.record_ticket_result(self.plan, ledger, manifest, scan, results, copy.deepcopy(record))
+        unchanged, operation = qh.record_ticket_result(
+            self.plan,
+            ledger,
+            manifest,
+            scan,
+            results,
+            copy.deepcopy(record),
+            authorized_actions=authorized_actions,
+            authorized_ticket_action_digests=ticket_actions,
+        )
         self.assertEqual("unchanged", operation)
         self.assertEqual(results, unchanged)
         conflict = copy.deepcopy(record)
         conflict["external_id"] = "19"
         conflict["url"] = "https://github.com/example/web-app/issues/19"
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(self.plan, ledger, manifest, scan, results, conflict)
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                results,
+                conflict,
+                authorized_actions=authorized_actions,
+                authorized_ticket_action_digests=ticket_actions,
+            )
         self.assertEqual(qh.EXIT_TICKET_CONFLICT, caught.exception.exit_code)
 
     def test_hold_manifest_entry_cannot_be_recorded_as_created(self) -> None:
@@ -581,15 +630,25 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         self.assertEqual("hold", entry["operation"])
         invalid = {
             "tracking_key": entry["tracking_key"],
+            "ticket_action_digest": qh.document_digest({"unauthorized": True}),
             "status": "created",
             "verified": True,
             "url": "https://github.com/example/web-app/issues/99",
             "external_id": "99",
         }
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(self.plan, self.merge(), manifest, None, None, invalid)
+            qh.record_ticket_result(
+                self.plan,
+                self.merge(),
+                manifest,
+                None,
+                None,
+                invalid,
+                authorized_actions={},
+                authorized_ticket_action_digests={},
+            )
         self.assertEqual(qh.EXIT_TICKET_CONFLICT, caught.exception.exit_code)
-        self.assertEqual("TICKET_OPERATION_RESULT_MISMATCH", caught.exception.error_code)
+        self.assertEqual("TICKET_ACTION_NOT_AUTHORIZED", caught.exception.error_code)
 
     def test_fabricated_create_manifest_is_rejected(self) -> None:
         ledger = self.merge()

@@ -30,6 +30,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
@@ -50,7 +51,7 @@ class HarnessContractTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
@@ -123,20 +124,17 @@ class HarnessContractTests(unittest.TestCase):
             qh.validate_plan(duplicate_name)
         self.assertIn("duplicate capture checkpoint filename", caught.exception.message)
 
-    def test_auto_ticketing_requires_capture_and_required_attachments(self) -> None:
-        screenshot_free = copy.deepcopy(self.plan)
-        screenshot_free["contract"]["capture"] = {"screenshots": "not-required"}
-        for case in screenshot_free["coverage"]:
-            case.pop("capture_spec_id")
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_plan(screenshot_free)
-        self.assertIn("automatic ticketing requires", caught.exception.message)
-
+    def test_capture_and_attachment_policies_remain_aligned(self) -> None:
         best_effort = copy.deepcopy(self.plan)
+        best_effort["contract"]["capture"]["screenshots"] = "best-effort"
         best_effort["contract"]["ticketing"]["attachment_policy"] = "best-effort"
+        qh.validate_plan(best_effort)
+
+        mismatched = copy.deepcopy(best_effort)
+        mismatched["contract"]["ticketing"]["attachment_policy"] = "required"
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_plan(best_effort)
-        self.assertIn("attachment_policy: required", caught.exception.message)
+            qh.validate_plan(mismatched)
+        self.assertIn("attachment_policy: best-effort", caught.exception.message)
 
     def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
         screenshot_free = plan_fixture(mode="off")
@@ -195,7 +193,19 @@ class HarnessContractTests(unittest.TestCase):
             {qh.evidence_dimension(item["kind"]) for item in finding["evidence"]}
         )
         ledger = qh.seal_artifact(ledger)
-        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan))
+        manifest = qh.build_manifest(
+            self.plan,
+            ledger,
+            scan_fixture(self.plan),
+            screenshot_outcomes={
+                finding["finding_key"]: {
+                    "mode": "required",
+                    "status": "capture-failed",
+                    "reason": "The observing browser session could not expose an image.",
+                    "evidence_ids": [],
+                }
+            },
+        )
         entry = manifest["entries"][0]
         self.assertEqual("hold", entry["operation"])
         self.assertIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", entry["reason_codes"])
@@ -234,7 +244,14 @@ class HarnessContractTests(unittest.TestCase):
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
-        attachments = attachment_results(entry)
+        review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
+        selection = qh.parse_action_selection(
+            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        )
+        ticket_actions = qh.ticket_action_digests_by_tracking(
+            self.plan, ledger, manifest, review, selection, scan
+        )
+        attachments = attachment_results(entry, "25")
         attachments[0]["remote_sha256"] = "sha256:" + "f" * 64
         results = {
             "schema_version": qh.SCHEMA_VERSION,
@@ -244,6 +261,7 @@ class HarnessContractTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": entry["tracking_key"],
+                    "ticket_action_digest": ticket_actions[entry["tracking_key"]],
                     "status": "created",
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/25",
@@ -253,7 +271,13 @@ class HarnessContractTests(unittest.TestCase):
             ],
         }
         with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_ticket_results(results, self.plan["run_id"], manifest=manifest)
+            qh.validate_ticket_results(
+                results,
+                self.plan["run_id"],
+                manifest=manifest,
+                authorized_actions={entry["tracking_key"]: "FILE"},
+                authorized_ticket_action_digests=ticket_actions,
+            )
         self.assertEqual("TICKET_ATTACHMENT_DIGEST_MISMATCH", caught.exception.error_code)
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
@@ -372,7 +396,7 @@ class HarnessContractTests(unittest.TestCase):
         decision_handoff["executions"][0]["status"] = "needs-product-decision"
         decision_handoff["executions"][0]["checkpoint_results"][2]["status"] = "needs-product-decision"
         qh.validate_handoff(decision_handoff, plan)
-        ledger = qh.merge_run(plan, [("functional.json", decision_handoff)], self.triage)
+        ledger = merge_run_fixture(plan, [("functional.json", decision_handoff)], self.triage)
         manifest = qh.build_manifest(plan, ledger, scan_fixture(plan))
         self.assertEqual("hold", manifest["entries"][0]["operation"])
         self.assertIn("G021_EXPECTATION_SOURCE_UNKNOWN", manifest["entries"][0]["reason_codes"])
@@ -521,7 +545,7 @@ class HarnessContractTests(unittest.TestCase):
             }
         )
         qh.validate_handoff(handoff, plan)
-        ledger = qh.merge_run(plan, [("coalesced.json", handoff)], self.triage)
+        ledger = merge_run_fixture(plan, [("coalesced.json", handoff)], self.triage)
         self.assertEqual("functional", ledger["coverage"][0]["executions"][0]["source_role"])
 
     def test_regression_tier_and_accessibility_criteria_activate_their_roles(self) -> None:

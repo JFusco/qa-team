@@ -30,6 +30,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
+    merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
@@ -50,7 +51,7 @@ class HarnessRemediationTests(unittest.TestCase):
             qh.validate_handoff(handoff, self.plan)
 
     def merge(self, handoffs: list[tuple[str, dict]] | None = None) -> dict:
-        return qh.merge_run(
+        return merge_run_fixture(
             self.plan,
             handoffs or [("functional.json", self.handoff), *self.supporting],
             self.triage,
@@ -67,10 +68,20 @@ class HarnessRemediationTests(unittest.TestCase):
                 "root_cause_evidence_ids": ["ev-a-network"],
             }
         )
-        ledger = qh.merge_run(plan, [("functional.json", self.handoff), *self.supporting], triage)
+        ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], triage)
         scan = scan_fixture(plan)
         ticket_manifest = qh.build_manifest(plan, ledger, scan)
         ticket_entry = ticket_manifest["entries"][0]
+        action_review = qh.build_developer_action_review(
+            plan, ledger, ticket_manifest, scan
+        )
+        action_selection = qh.parse_action_selection(
+            action_review,
+            f"QA ACTION {action_review['review_id']}: FIX Q1",
+        )
+        ticket_actions = qh.ticket_action_digests_by_tracking(
+            plan, ledger, ticket_manifest, action_review, action_selection, scan
+        )
         ticket_results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -79,19 +90,33 @@ class HarnessRemediationTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": ticket_entry["tracking_key"],
+                    "ticket_action_digest": ticket_actions[ticket_entry["tracking_key"]],
                     "status": "created",
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/23",
                     "external_id": "23",
-                    "attachments": attachment_results(ticket_entry),
+                    "attachments": attachment_results(ticket_entry, "23"),
                 }
             ],
         }
         remediation = qh.build_remediation_plan(
-            plan, ledger, ticket_manifest, ticket_results, scan
+            plan,
+            ledger,
+            ticket_manifest,
+            ticket_results,
+            scan,
+            action_review=action_review,
+            action_selection=action_selection,
         )
         qh.validate_remediation_plan(
-            remediation, plan, ledger, ticket_manifest, ticket_results, scan
+            remediation,
+            plan,
+            ledger,
+            ticket_manifest,
+            ticket_results,
+            scan,
+            action_review=action_review,
+            action_selection=action_selection,
         )
         self.assertEqual(1, len(remediation["clusters"]))
         self.assertEqual([], remediation["decisions"])
@@ -321,6 +346,8 @@ class HarnessRemediationTests(unittest.TestCase):
             retest_handoffs=[retest],
             retest_artifacts_root=retest_artifacts_root,
             resolution_results=resolution,
+            action_review=action_review,
+            action_selection=action_selection,
         )
         self.assertEqual(qh.FINAL_FAIL, exit_code)
         self.assertEqual("complete", report["completion_status"])
@@ -453,6 +480,8 @@ class HarnessRemediationTests(unittest.TestCase):
             retest_handoffs=[failed_retest, retest_two],
             retest_artifacts_root=retest_artifacts_root,
             resolution_results=resolution_two,
+            action_review=action_review,
+            action_selection=action_selection,
         )
         self.assertEqual(qh.FINAL_FAIL, retry_exit)
         self.assertEqual("e" * 40, retry_report["remediation"]["clusters"][0]["commit_sha"])
@@ -474,6 +503,8 @@ class HarnessRemediationTests(unittest.TestCase):
             retest_handoffs=[retest],
             retest_artifacts_root=retest_artifacts_root,
             resolution_results=resolution,
+            action_review=action_review,
+            action_selection=action_selection,
         )
         self.assertEqual(qh.FINAL_INCOMPLETE, incomplete_exit)
         self.assertEqual("incomplete", incomplete_report["completion_status"])
@@ -489,6 +520,13 @@ class HarnessRemediationTests(unittest.TestCase):
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
+        review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
+        selection = qh.parse_action_selection(
+            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        )
+        ticket_actions = qh.ticket_action_digests_by_tracking(
+            self.plan, ledger, manifest, review, selection, scan
+        )
         failed_attachments = [
             {
                 "evidence_id": attachment["evidence_id"],
@@ -511,6 +549,7 @@ class HarnessRemediationTests(unittest.TestCase):
             "results": [
                 {
                     "tracking_key": entry["tracking_key"],
+                    "ticket_action_digest": ticket_actions[entry["tracking_key"]],
                     "status": "partial",
                     "verified": False,
                     "url": "https://github.com/example/web-app/issues/25",
@@ -519,13 +558,24 @@ class HarnessRemediationTests(unittest.TestCase):
                 }
             ],
         }
-        qh.validate_ticket_results(results, self.plan["run_id"], manifest=manifest)
+        actions = {entry["tracking_key"]: "FILE"}
+        qh.validate_ticket_results(
+            results,
+            self.plan["run_id"],
+            manifest=manifest,
+            authorized_actions=actions,
+            authorized_ticket_action_digests=ticket_actions,
+        )
         invalid_created = copy.deepcopy(results)
         invalid_created["results"][0]["status"] = "created"
         invalid_created["results"][0]["verified"] = True
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_ticket_results(
-                invalid_created, self.plan["run_id"], manifest=manifest
+                invalid_created,
+                self.plan["run_id"],
+                manifest=manifest,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=ticket_actions,
             )
         self.assertEqual("TICKET_ATTACHMENT_REQUIRED", caught.exception.error_code)
 

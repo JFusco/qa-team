@@ -31,7 +31,9 @@ from ..core import (
 )
 
 __all__ = [
+    "build_action_context",
     "ticket_url_matches_target",
+    "validate_action_context",
     "validate_remediation_contract",
     "validate_source_repository",
     "validate_ticket_target",
@@ -196,6 +198,82 @@ def validate_source_repository(value: Any, path: str) -> dict[str, Any]:
     if forbidden:
         fail("provider-incompatible source repository field(s)", path, details=sorted(forbidden))
     return repository
+
+
+def validate_action_context(
+    value: Any,
+    actions: list[str],
+    ticket_readiness: str,
+    path: str,
+) -> dict[str, Any] | None:
+    """Validate the exact user-visible authority attached to one board row."""
+
+    if value is None:
+        if actions:
+            fail("actionable review rows require visible authority context", path)
+        return None
+    if not actions:
+        fail("non-actionable review rows must not expose action authority", path)
+    context = expect_object(value, path)
+    expect_keys(
+        context,
+        path,
+        required={
+            "ticket_target",
+            "requested_labels",
+            "requested_tags",
+            "existing_ticket",
+            "fix_source_repository",
+        },
+    )
+    target = validate_ticket_target(context["ticket_target"], f"{path}.ticket_target")
+    expect_string_list(context["requested_labels"], f"{path}.requested_labels")
+    expect_string_list(context["requested_tags"], f"{path}.requested_tags")
+    existing = context["existing_ticket"]
+    if existing is not None:
+        existing = expect_object(existing, f"{path}.existing_ticket")
+        expect_keys(existing, f"{path}.existing_ticket", required={"external_id", "url"})
+        external_id = expect_string(existing["external_id"], f"{path}.existing_ticket.external_id")
+        url = expect_string(existing["url"], f"{path}.existing_ticket.url")
+        if not ticket_url_matches_target(url, external_id, target):
+            fail("existing ticket does not match the visible destination", f"{path}.existing_ticket")
+    if (ticket_readiness == "existing-ticket") != (existing is not None):
+        fail("existing-ticket readiness requires its exact ID and URL", f"{path}.existing_ticket")
+    source = context["fix_source_repository"]
+    if source is not None:
+        validate_source_repository(source, f"{path}.fix_source_repository")
+    if ("FIX" in actions) != (source is not None):
+        fail("FIX availability requires its exact source repository authority", f"{path}.fix_source_repository")
+    return context
+
+
+def build_action_context(
+    ticket_target: dict[str, Any],
+    requested_labels: list[str],
+    requested_tags: list[str],
+    dedupe: dict[str, Any],
+    fix_source_repository: dict[str, Any] | None,
+    actions: list[str],
+    ticket_readiness: str,
+) -> dict[str, Any] | None:
+    """Project sealed ticket and FIX authority into one concise review context."""
+
+    if not actions:
+        return None
+    matched_id = dedupe.get("matched_external_id")
+    matched_url = dedupe.get("matched_url")
+    context = {
+        "ticket_target": ticket_target,
+        "requested_labels": requested_labels,
+        "requested_tags": requested_tags,
+        "existing_ticket": (
+            {"external_id": matched_id, "url": matched_url}
+            if matched_id and matched_url
+            else None
+        ),
+        "fix_source_repository": fix_source_repository,
+    }
+    return validate_action_context(context, actions, ticket_readiness, "action-context:$")
 
 
 def validate_remediation_contract(value: Any, ticketing: dict[str, Any], path: str) -> dict[str, Any]:

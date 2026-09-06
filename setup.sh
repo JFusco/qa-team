@@ -194,6 +194,7 @@ required_directories=(
   "scripts/qa_harness_lib/cms"
   "scripts/qa_harness_lib/execution"
   "scripts/qa_harness_lib/memory"
+  "scripts/qa_harness_lib/orchestration"
   "scripts/qa_harness_lib/planning"
   "scripts/qa_harness_lib/remediation"
   "scripts/qa_harness_lib/tickets"
