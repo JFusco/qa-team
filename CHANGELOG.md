@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/JFusco/qa-team/compare/v1.3.0...v1.4.0) (2026-09-06)
+
+### Features
+
+* **qa-team:** harden orchestration and developer handoff ([22bb08c](https://github.com/JFusco/qa-team/commit/22bb08cd43b968975eb0ae83d380de16f69547db))
+
 ## [1.3.0](https://github.com/JFusco/qa-team/compare/v1.2.0...v1.3.0) (2026-09-05)
 
 ### Features
