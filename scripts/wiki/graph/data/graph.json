@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 48,
-    "edges": 134,
+    "nodes": 50,
+    "edges": 140,
     "byType": {
       "index": 3,
-      "journal": 21,
-      "plan": 22,
+      "journal": 22,
+      "plan": 23,
       "topic": 2
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.965926,
-      "y": 0.258819,
+      "x": 0.968583,
+      "y": 0.24869,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.92388,
-      "y": 0.382683,
+      "x": 0.929776,
+      "y": 0.368125,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.866025,
-      "y": 0.5,
+      "x": 0.876307,
+      "y": 0.481754,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.793353,
-      "y": 0.608761,
+      "x": 0.809017,
+      "y": 0.587785,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.707107,
-      "y": 0.707107,
+      "x": 0.728969,
+      "y": 0.684547,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.608761,
-      "y": 0.793353,
+      "x": 0.637424,
+      "y": 0.770513,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.535827,
+      "y": 0.844328,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.382683,
-      "y": 0.92388,
+      "x": 0.425779,
+      "y": 0.904827,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.258819,
-      "y": 0.965926,
+      "x": 0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.130526,
-      "y": 0.991445,
+      "x": 0.187381,
+      "y": 0.982287,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.062791,
+      "y": 0.998027,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": -0.130526,
-      "y": 0.991445,
+      "x": -0.062791,
+      "y": 0.998027,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.258819,
-      "y": 0.965926,
+      "x": -0.187381,
+      "y": 0.982287,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.382683,
-      "y": 0.92388,
+      "x": -0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": -0.425779,
+      "y": 0.904827,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.608761,
-      "y": 0.793353,
+      "x": -0.535827,
+      "y": 0.844328,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.707107,
-      "y": 0.707107,
+      "x": -0.637424,
+      "y": 0.770513,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.793353,
-      "y": 0.608761,
+      "x": -0.728969,
+      "y": 0.684547,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.866025,
-      "y": 0.5,
+      "x": -0.809017,
+      "y": 0.587785,
       "size": 8
     },
     {
@@ -336,8 +336,8 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.92388,
-      "y": 0.382683,
+      "x": -0.876307,
+      "y": 0.481754,
       "size": 8
     },
     {
@@ -355,8 +355,27 @@
       ],
       "bytes": 2099,
       "degree": 4,
-      "x": -0.965926,
-      "y": 0.258819,
+      "x": -0.929776,
+      "y": 0.368125,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
+      "label": "Safe browser bootstrap and Lead-owned fallback",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 34,
+          "url": "https://github.com/jfusco/qa-team/issues/34"
+        }
+      ],
+      "bytes": 1737,
+      "degree": 4,
+      "x": -0.968583,
+      "y": 0.24869,
       "size": 8
     },
     {
@@ -367,8 +386,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.991445,
-      "y": 0.130526,
+      "x": 0.992115,
+      "y": 0.125333,
       "size": 12
     },
     {
@@ -379,8 +398,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.991445,
-      "y": 0.130526,
+      "x": -0.992115,
+      "y": 0.125333,
       "size": 8
     },
     {
@@ -423,8 +442,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.991445,
-      "y": -0.130526,
+      "x": -0.992115,
+      "y": -0.125333,
       "size": 8
     },
     {
@@ -435,8 +454,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.965926,
-      "y": -0.258819,
+      "x": -0.968583,
+      "y": -0.24869,
       "size": 8
     },
     {
@@ -447,8 +466,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.92388,
-      "y": -0.382683,
+      "x": -0.929776,
+      "y": -0.368125,
       "size": 8
     },
     {
@@ -459,8 +478,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.866025,
-      "y": -0.5,
+      "x": -0.876307,
+      "y": -0.481754,
       "size": 8
     },
     {
@@ -478,8 +497,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.793353,
-      "y": -0.608761,
+      "x": -0.809017,
+      "y": -0.587785,
       "size": 8
     },
     {
@@ -497,8 +516,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.707107,
-      "y": -0.707107,
+      "x": -0.728969,
+      "y": -0.684547,
       "size": 8
     },
     {
@@ -509,8 +528,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.608761,
-      "y": -0.793353,
+      "x": -0.637424,
+      "y": -0.770513,
       "size": 8
     },
     {
@@ -521,8 +540,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.535827,
+      "y": -0.844328,
       "size": 8
     },
     {
@@ -533,8 +552,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.382683,
-      "y": -0.92388,
+      "x": -0.425779,
+      "y": -0.904827,
       "size": 8
     },
     {
@@ -545,8 +564,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.258819,
-      "y": -0.965926,
+      "x": -0.309017,
+      "y": -0.951057,
       "size": 8
     },
     {
@@ -557,8 +576,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.130526,
-      "y": -0.991445,
+      "x": -0.187381,
+      "y": -0.982287,
       "size": 8
     },
     {
@@ -569,8 +588,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": 0,
-      "y": -1,
+      "x": -0.062791,
+      "y": -0.998027,
       "size": 8
     },
     {
@@ -581,8 +600,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0.130526,
-      "y": -0.991445,
+      "x": 0.062791,
+      "y": -0.998027,
       "size": 8
     },
     {
@@ -593,8 +612,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.258819,
-      "y": -0.965926,
+      "x": 0.187381,
+      "y": -0.982287,
       "size": 8
     },
     {
@@ -605,8 +624,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.382683,
-      "y": -0.92388,
+      "x": 0.309017,
+      "y": -0.951057,
       "size": 8
     },
     {
@@ -617,8 +636,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.5,
-      "y": -0.866025,
+      "x": 0.425779,
+      "y": -0.904827,
       "size": 8
     },
     {
@@ -629,8 +648,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.608761,
-      "y": -0.793353,
+      "x": 0.535827,
+      "y": -0.844328,
       "size": 8
     },
     {
@@ -648,8 +667,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.707107,
-      "y": -0.707107,
+      "x": 0.637424,
+      "y": -0.770513,
       "size": 8
     },
     {
@@ -660,8 +679,8 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": 0.793353,
-      "y": -0.608761,
+      "x": 0.728969,
+      "y": -0.684547,
       "size": 8
     },
     {
@@ -672,8 +691,20 @@
       "githubRefs": [],
       "bytes": 1156,
       "degree": 4,
-      "x": 0.866025,
-      "y": -0.5,
+      "x": 0.809017,
+      "y": -0.587785,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
+      "label": "QA Team Safe Browser Bootstrap and Lead-Owned Fallback",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1190,
+      "degree": 4,
+      "x": 0.876307,
+      "y": -0.481754,
       "size": 8
     },
     {
@@ -713,10 +744,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 9234,
-      "degree": 24,
-      "x": 0.92388,
-      "y": -0.382683,
+      "bytes": 9580,
+      "degree": 25,
+      "x": 0.929776,
+      "y": -0.368125,
       "size": 12
     },
     {
@@ -741,8 +772,8 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.965926,
-      "y": -0.258819,
+      "x": 0.968583,
+      "y": -0.24869,
       "size": 8
     },
     {
@@ -751,10 +782,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 40253,
-      "degree": 62,
-      "x": 0.991445,
-      "y": -0.130526,
+      "bytes": 40308,
+      "degree": 65,
+      "x": 0.992115,
+      "y": -0.125333,
       "size": 8
     }
   ],
@@ -963,6 +994,13 @@
       "relation": "topic"
     },
     {
+      "id": "46c7f8b26cb57146",
+      "source": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
+      "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "46e4d81461b21d59",
       "source": "wiki/plans/2026-09-03-build-and-publish-the-qa-team-skill-805238229c.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -973,6 +1011,13 @@
       "id": "475fbcdd3851a93b",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "47668ce23cb4e069",
+      "source": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
+      "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
     },
@@ -1031,6 +1076,13 @@
       "target": "wiki/plans/2026-09-03-enforce-single-provider-ticket-routing-9314cd3e9f.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "597f9335df8a27d3",
+      "source": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
+      "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "5c20840b8d4d53ec",
@@ -1285,6 +1337,13 @@
       "relation": "link"
     },
     {
+      "id": "8e181340cd7c45f2",
+      "source": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "90349ad6e151a8a1",
       "source": "wiki/journal/2026-09-03-readme-and-corepack-ci-fix.md",
       "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
@@ -1509,6 +1568,13 @@
       "relation": "plan"
     },
     {
+      "id": "ce39362cbd9f9f8c",
+      "source": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "ceddc4447d97b52c",
       "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1535,6 +1601,13 @@
       "target": "wiki/plans/2026-09-05-evidence-backed-cross-run-qa-memory-89c9dca872.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "d393d7ff94a8c377",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "d496a169ac3e6e89",

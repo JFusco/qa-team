@@ -6,6 +6,7 @@ from typing import Any
 from ..core import canonical_json, expect_digest, fail, validate_top, verify_artifact_seal
 from .blockers import validate_blockers
 from .browser import validate_authorizations, validate_browser_call_sidecars
+from .bootstrap import validate_browser_bootstrap_decision
 from .claims import validate_claim_history
 from .lineage import validate_attempt_lineages, validate_recovery_policy
 from .resources import validate_browser_resources, validate_serialization_locks
@@ -38,10 +39,18 @@ def validate_orchestration_state(
             "blockers",
             "content_digest",
         },
+        optional={"browser_bootstrap"},
     )
     plan_digest = expect_digest(document["plan_digest"], f"{path}.plan_digest")
     if expected_plan_digest is not None and plan_digest != expected_plan_digest:
         fail("orchestration state is bound to a different plan", f"{path}.plan_digest")
+    if "browser_bootstrap" in document:
+        validate_browser_bootstrap_decision(
+            document["browser_bootstrap"],
+            f"{path}.browser_bootstrap",
+            expected_run_id=document["run_id"],
+            expected_plan_digest=plan_digest,
+        )
     resources = validate_browser_resources(
         document["browser_resources"], f"{path}.browser_resources"
     )

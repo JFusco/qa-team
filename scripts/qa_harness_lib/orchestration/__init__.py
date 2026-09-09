@@ -9,6 +9,10 @@ from .browser import (
     validate_browser_call_before,
     validate_browser_call_sidecars,
 )
+from .bootstrap import (
+    build_browser_bootstrap_decision,
+    validate_browser_bootstrap_decision,
+)
 from .claims import validate_accessibility_snapshot, validate_claim_history
 from .contract import validate_orchestration_state
 from .lineage import (
@@ -61,6 +65,7 @@ __all__ = [
     "bind_browser_session_alias",
     "browser_session_alias",
     "browser_call_sidecar_path",
+    "build_browser_bootstrap_decision",
     "build_reference_set_paths",
     "build_run_paths",
     "build_orchestration_summary",
@@ -86,6 +91,7 @@ __all__ = [
     "validate_browser_call_after",
     "validate_browser_call_before",
     "validate_browser_call_sidecars",
+    "validate_browser_bootstrap_decision",
     "validate_browser_identity_observation",
     "validate_browser_resources",
     "validate_claim_history",

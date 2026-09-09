@@ -19,6 +19,7 @@ from ..core import (
 )
 from ..memory import validate_memory_artifact
 from ..orchestration import (
+    build_browser_bootstrap_decision,
     initialize_reference_set_layout,
     initialize_run_layout,
     advance_browser_claim,
@@ -48,6 +49,7 @@ __all__ = [
     "agent_packets",
     "advance_claim",
     "bind_browser_alias",
+    "browser_bootstrap_preflight",
     "complete_call",
     "init_reference_set",
     "init_run",
@@ -144,6 +146,39 @@ def _canonical_state_path(run_dir: Any) -> Any:
     return run_dir / "orchestration" / "state.json"
 
 
+def _bootstrap_path(run_dir: Any) -> Any:
+    return run_dir / "orchestration" / "browser-bootstrap.json"
+
+
+def browser_bootstrap_preflight(args: Any, emit: Emit) -> int:
+    """Seal the browser handoff capability decision before orchestration initialization."""
+
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    if _canonical_state_path(run_dir).exists():
+        fail("browser bootstrap preflight must precede orchestration initialization", str(run_dir))
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    _require_plan_run(plan, run_id)
+    decision = build_browser_bootstrap_decision(
+        run_id=run_id,
+        plan_digest=document_digest(plan),
+        observation=read_json(args.input),
+    )
+    output = _bootstrap_path(run_dir)
+    if output.exists() and canonical_json(read_json(output)) != canonical_json(decision):
+        fail("browser bootstrap decision is immutable", str(output))
+    atomic_write_json(output, decision)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-bootstrap-preflight",
+            "browser_execution_mode": decision["browser_execution_mode"],
+            "degraded_reasons": decision["degraded_reasons"],
+            "output": str(output),
+        }
+    )
+    return EXIT_OK
+
+
 def _load_packets(run_dir: Any, plan: dict[str, Any]) -> dict[str, dict[str, Any]]:
     index_path = run_dir / "packets" / "index.json"
     index = read_json(index_path)
@@ -179,7 +214,10 @@ def init_orchestration(args: Any, emit: Emit) -> int:
     if state_path.exists():
         fail("orchestration state is already initialized", str(state_path))
     state = build_initial_orchestration_state(
-        plan, read_json(args.input), _load_packets(run_dir, plan)
+        plan,
+        read_json(args.input),
+        _load_packets(run_dir, plan),
+        read_json(_bootstrap_path(run_dir)) if _bootstrap_path(run_dir).exists() else None,
     )
     atomic_write_json(state_path, state)
     emit(
