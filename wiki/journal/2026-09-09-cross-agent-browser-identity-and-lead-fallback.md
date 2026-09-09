@@ -4,6 +4,8 @@ topics:
   - qa-team-architecture
 plans:
   - 2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md
+issue: "https://github.com/jfusco/qa-team/issues/31"
+issues: ["https://github.com/jfusco/qa-team/issues/31"]
 ---
 # Cross-agent browser identity and Lead fallback
 
