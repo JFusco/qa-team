@@ -4,6 +4,8 @@ topics:
   - qa-team-architecture
 plans:
   - 2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md
+issue: "https://github.com/jfusco/qa-team/issues/34"
+issues: ["https://github.com/jfusco/qa-team/issues/34"]
 ---
 # Safe browser bootstrap and Lead-owned fallback
 
