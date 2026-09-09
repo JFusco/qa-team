@@ -1,3 +1,9 @@
+## [1.5.2](https://github.com/JFusco/qa-team/compare/v1.5.1...v1.5.2) (2026-09-09)
+
+### Bug Fixes
+
+* **qa:** add safe browser bootstrap fallback ([73ac913](https://github.com/JFusco/qa-team/commit/73ac913f73ce88271ebb2fab4d2fbe7c0cb80074))
+
 ## [1.5.1](https://github.com/JFusco/qa-team/compare/v1.5.0...v1.5.1) (2026-09-09)
 
 ### Bug Fixes
