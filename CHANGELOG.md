@@ -1,3 +1,9 @@
+## [1.5.1](https://github.com/JFusco/qa-team/compare/v1.5.0...v1.5.1) (2026-09-09)
+
+### Bug Fixes
+
+* **qa:** stabilize cross-agent browser identity ([d101ed5](https://github.com/JFusco/qa-team/commit/d101ed5f16458398640bac5077593ec7e2af50ec))
+
 ## [1.5.0](https://github.com/JFusco/qa-team/compare/v1.4.0...v1.5.0) (2026-09-09)
 
 ### Features
