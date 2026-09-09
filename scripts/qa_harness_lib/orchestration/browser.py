@@ -21,7 +21,7 @@ from ..core import (
     verify_artifact_seal,
 )
 from .claims import validate_accessibility_snapshot
-from .resources import validate_browser_resources
+from .resources import browser_session_alias, validate_browser_resources
 
 __all__ = [
     "ELIGIBLE_ACCESS_INTERRUPTION_REASONS",
@@ -270,6 +270,7 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
             "recovery_steps",
             "authorization_id",
             "action_id",
+            "session_browser_id",
         },
     )
     for field in (
@@ -284,6 +285,8 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
         expect_stable_id(before[field], f"{path}.{field}")
     expect_string(before["browser_id"], f"{path}.browser_id")
     expect_string(before["tab_id"], f"{path}.tab_id")
+    if "session_browser_id" in before:
+        expect_string(before["session_browser_id"], f"{path}.session_browser_id")
     expect_int(before["sequence"], f"{path}.sequence", minimum=1)
     expect_int(before["lease_generation"], f"{path}.lease_generation", minimum=1)
     expect_string(before["operation"], f"{path}.operation")
@@ -399,6 +402,12 @@ def validate_browser_call_before(
         fail("browser call references an unknown browser resource", f"{path}.resource_id")
     if before["browser_id"] != resource["browser_id"] or before["tab_id"] != resource["tab_id"]:
         fail("browser call coordinates do not match the browser resource", path)
+    expected_alias = browser_session_alias(resource, before["owner_agent_id"], path)
+    if expected_alias is not None:
+        if before.get("session_browser_id") != expected_alias:
+            fail("browser call uses the wrong executor-local browser alias", f"{path}.session_browser_id")
+    elif "session_browser_id" in before:
+        fail("legacy browser resources cannot use a session alias", f"{path}.session_browser_id")
     claim, _ = _claim_for_call(before, claim_state, path)
     if require_current_claim:
         current = claim_state["resources"].get(before["resource_id"])
@@ -451,6 +460,7 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
             "authorized_intermediate",
             "access_recovered",
             "reconciled_mutation_outcome",
+            "session_browser_id",
         },
     )
     for field in (
@@ -465,6 +475,8 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
         expect_stable_id(after[field], f"{path}.{field}")
     expect_string(after["browser_id"], f"{path}.browser_id")
     expect_string(after["tab_id"], f"{path}.tab_id")
+    if "session_browser_id" in after:
+        expect_string(after["session_browser_id"], f"{path}.session_browser_id")
     expect_int(after["sequence"], f"{path}.sequence", minimum=1)
     expect_int(after["lease_generation"], f"{path}.lease_generation", minimum=1)
     expect_string(after["before_digest"], f"{path}.before_digest")
@@ -513,8 +525,9 @@ def validate_browser_call_after(
         "owner_agent_id",
         "assignment_id",
         "attempt_lineage_id",
+        "session_browser_id",
     ):
-        if after[field] != before[field]:
+        if after.get(field) != before.get(field):
             fail("browser after-sidecar does not match its before-sidecar", f"{path}.{field}")
     if after["before_digest"] != before["content_digest"]:
         fail("after-sidecar before_digest does not match the before-sidecar", f"{path}.before_digest")
@@ -537,7 +550,12 @@ def validate_browser_call_after(
         if after["state_class"] != "access-interruption":
             if after["status"] != "completed":
                 fail("accessibility readiness must complete before ownership is established", f"{path}.status")
-            validate_accessibility_snapshot(after.get("accessibility"), resource, f"{path}.accessibility")
+            validate_accessibility_snapshot(
+                after.get("accessibility"),
+                resource,
+                f"{path}.accessibility",
+                executor_agent_id=before["owner_agent_id"],
+            )
         elif "accessibility" in after:
             fail("failed readiness must not claim successful accessibility proof", f"{path}.accessibility")
     elif "accessibility" in after and before["operation_kind"] != "access-recovery":
@@ -564,7 +582,12 @@ def validate_browser_call_after(
         if recovered:
             if after["status"] != "completed":
                 fail("successful access recovery requires completed status", f"{path}.status")
-            validate_accessibility_snapshot(after.get("accessibility"), resource, f"{path}.accessibility")
+            validate_accessibility_snapshot(
+                after.get("accessibility"),
+                resource,
+                f"{path}.accessibility",
+                executor_agent_id=before["owner_agent_id"],
+            )
             expect_enum(
                 after.get("reconciled_mutation_outcome"),
                 f"{path}.reconciled_mutation_outcome",

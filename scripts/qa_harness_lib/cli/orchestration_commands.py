@@ -22,6 +22,7 @@ from ..orchestration import (
     initialize_reference_set_layout,
     initialize_run_layout,
     advance_browser_claim,
+    bind_browser_session_alias,
     build_initial_orchestration_state,
     complete_browser_call,
     persist_browser_call_after,
@@ -29,6 +30,7 @@ from ..orchestration import (
     reduce_next_action,
     validate_run_layout,
     start_browser_call,
+    transition_to_lead_fallback,
 )
 from ..planning.escalation import escalate_delegated_model_rejection
 from ..planning.plan import validate_plan
@@ -45,10 +47,12 @@ Emit = Callable[[Any], None]
 __all__ = [
     "agent_packets",
     "advance_claim",
+    "bind_browser_alias",
     "complete_call",
     "init_reference_set",
     "init_run",
     "init_orchestration",
+    "lead_fallback",
     "model_capability_escalate",
     "persist_browser_call",
     "run_status",
@@ -221,6 +225,22 @@ def advance_claim(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def bind_browser_alias(args: Any, emit: Emit) -> int:
+    run_dir, _ = validated_run_dir(args.run_dir)
+    state = bind_browser_session_alias(_load_state(run_dir), read_json(args.input))
+    state_path = _canonical_state_path(run_dir)
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-alias-bind",
+            "state_digest": state["content_digest"],
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
 def start_call(args: Any, emit: Emit) -> int:
     run_dir, _ = validated_run_dir(args.run_dir)
     state = start_browser_call(_load_state(run_dir), read_json(args.input))
@@ -257,6 +277,37 @@ def complete_call(args: Any, emit: Emit) -> int:
             "call_id": call_id,
             "state_digest": state["content_digest"],
             "after_sidecar": str(after_path),
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
+def lead_fallback(args: Any, emit: Emit) -> int:
+    """Atomically seal a failed specialist readiness call and open Lead readiness."""
+
+    run_dir, _ = validated_run_dir(args.run_dir)
+    source = read_json(args.input)
+    state = transition_to_lead_fallback(
+        _load_state(run_dir, allow_open_final=True), source
+    )
+    failed_call_id = source["failed_call_id"]
+    lead_call_id = source["lead_readiness_call_id"]
+    after_path = persist_browser_call_after(
+        run_dir, state, failed_call_id, allow_open_final=True
+    )
+    before_path = persist_browser_call_before(run_dir, state, lead_call_id)
+    state_path = _canonical_state_path(run_dir)
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-lead-fallback",
+            "failed_call_id": failed_call_id,
+            "lead_readiness_call_id": lead_call_id,
+            "state_digest": state["content_digest"],
+            "specialist_after_sidecar": str(after_path),
+            "lead_before_sidecar": str(before_path),
             "output": str(state_path),
         }
     )

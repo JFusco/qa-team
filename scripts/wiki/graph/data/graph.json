@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 46,
-    "edges": 128,
+    "nodes": 48,
+    "edges": 134,
     "byType": {
       "index": 3,
-      "journal": 20,
-      "plan": 21,
+      "journal": 21,
+      "plan": 22,
       "topic": 2
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.962917,
-      "y": 0.269797,
+      "x": 0.965926,
+      "y": 0.258819,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.917211,
-      "y": 0.398401,
+      "x": 0.92388,
+      "y": 0.382683,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.854419,
-      "y": 0.519584,
+      "x": 0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.775711,
-      "y": 0.631088,
+      "x": 0.793353,
+      "y": 0.608761,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.682553,
-      "y": 0.730836,
+      "x": 0.707107,
+      "y": 0.707107,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.57668,
-      "y": 0.81697,
+      "x": 0.608761,
+      "y": 0.793353,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.460065,
-      "y": 0.887885,
+      "x": 0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.33488,
-      "y": 0.942261,
+      "x": 0.382683,
+      "y": 0.92388,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.203456,
-      "y": 0.979084,
+      "x": 0.258819,
+      "y": 0.965926,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.068242,
-      "y": 0.997669,
+      "x": 0.130526,
+      "y": 0.991445,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": -0.068242,
-      "y": 0.997669,
+      "x": 0,
+      "y": 1,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": -0.203456,
-      "y": 0.979084,
+      "x": -0.130526,
+      "y": 0.991445,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.33488,
-      "y": 0.942261,
+      "x": -0.258819,
+      "y": 0.965926,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.460065,
-      "y": 0.887885,
+      "x": -0.382683,
+      "y": 0.92388,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.57668,
-      "y": 0.81697,
+      "x": -0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.682553,
-      "y": 0.730836,
+      "x": -0.608761,
+      "y": 0.793353,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.775711,
-      "y": 0.631088,
+      "x": -0.707107,
+      "y": 0.707107,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.854419,
-      "y": 0.519584,
+      "x": -0.793353,
+      "y": 0.608761,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.917211,
-      "y": 0.398401,
+      "x": -0.866025,
+      "y": 0.5,
       "size": 8
     },
     {
@@ -336,8 +336,27 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.962917,
-      "y": 0.269797,
+      "x": -0.92388,
+      "y": 0.382683,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
+      "label": "Cross-agent browser identity and Lead fallback",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 31,
+          "url": "https://github.com/jfusco/qa-team/issues/31"
+        }
+      ],
+      "bytes": 1990,
+      "degree": 4,
+      "x": -0.965926,
+      "y": 0.258819,
       "size": 8
     },
     {
@@ -348,8 +367,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.990686,
-      "y": 0.136167,
+      "x": 0.991445,
+      "y": 0.130526,
       "size": 12
     },
     {
@@ -360,8 +379,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.990686,
-      "y": 0.136167,
+      "x": -0.991445,
+      "y": 0.130526,
       "size": 8
     },
     {
@@ -404,8 +423,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.990686,
-      "y": -0.136167,
+      "x": -0.991445,
+      "y": -0.130526,
       "size": 8
     },
     {
@@ -416,8 +435,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.962917,
-      "y": -0.269797,
+      "x": -0.965926,
+      "y": -0.258819,
       "size": 8
     },
     {
@@ -428,8 +447,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.917211,
-      "y": -0.398401,
+      "x": -0.92388,
+      "y": -0.382683,
       "size": 8
     },
     {
@@ -440,8 +459,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.854419,
-      "y": -0.519584,
+      "x": -0.866025,
+      "y": -0.5,
       "size": 8
     },
     {
@@ -459,8 +478,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.775711,
-      "y": -0.631088,
+      "x": -0.793353,
+      "y": -0.608761,
       "size": 8
     },
     {
@@ -478,8 +497,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.682553,
-      "y": -0.730836,
+      "x": -0.707107,
+      "y": -0.707107,
       "size": 8
     },
     {
@@ -490,8 +509,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.57668,
-      "y": -0.81697,
+      "x": -0.608761,
+      "y": -0.793353,
       "size": 8
     },
     {
@@ -502,8 +521,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.460065,
-      "y": -0.887885,
+      "x": -0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -514,8 +533,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.33488,
-      "y": -0.942261,
+      "x": -0.382683,
+      "y": -0.92388,
       "size": 8
     },
     {
@@ -526,8 +545,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.203456,
-      "y": -0.979084,
+      "x": -0.258819,
+      "y": -0.965926,
       "size": 8
     },
     {
@@ -538,8 +557,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.068242,
-      "y": -0.997669,
+      "x": -0.130526,
+      "y": -0.991445,
       "size": 8
     },
     {
@@ -550,8 +569,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": 0.068242,
-      "y": -0.997669,
+      "x": 0,
+      "y": -1,
       "size": 8
     },
     {
@@ -562,8 +581,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0.203456,
-      "y": -0.979084,
+      "x": 0.130526,
+      "y": -0.991445,
       "size": 8
     },
     {
@@ -574,8 +593,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.33488,
-      "y": -0.942261,
+      "x": 0.258819,
+      "y": -0.965926,
       "size": 8
     },
     {
@@ -586,8 +605,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.460065,
-      "y": -0.887885,
+      "x": 0.382683,
+      "y": -0.92388,
       "size": 8
     },
     {
@@ -598,8 +617,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.57668,
-      "y": -0.81697,
+      "x": 0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -610,8 +629,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.682553,
-      "y": -0.730836,
+      "x": 0.608761,
+      "y": -0.793353,
       "size": 8
     },
     {
@@ -629,8 +648,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.775711,
-      "y": -0.631088,
+      "x": 0.707107,
+      "y": -0.707107,
       "size": 8
     },
     {
@@ -641,8 +660,20 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": 0.854419,
-      "y": -0.519584,
+      "x": 0.793353,
+      "y": -0.608761,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "label": "QA Team Cross-Agent Browser Identity and Lead Fallback",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1156,
+      "degree": 4,
+      "x": 0.866025,
+      "y": -0.5,
       "size": 8
     },
     {
@@ -682,10 +713,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 8877,
-      "degree": 23,
-      "x": 0.917211,
-      "y": -0.398401,
+      "bytes": 9234,
+      "degree": 24,
+      "x": 0.92388,
+      "y": -0.382683,
       "size": 12
     },
     {
@@ -710,8 +741,8 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.962917,
-      "y": -0.269797,
+      "x": 0.965926,
+      "y": -0.258819,
       "size": 8
     },
     {
@@ -720,10 +751,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 39854,
-      "degree": 59,
-      "x": 0.990686,
-      "y": -0.136167,
+      "bytes": 40253,
+      "degree": 62,
+      "x": 0.991445,
+      "y": -0.130526,
       "size": 8
     }
   ],
@@ -883,6 +914,13 @@
       "relation": "link"
     },
     {
+      "id": "34800b40920860d3",
+      "source": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "355b085344694472",
       "source": "wiki/INDEX.md",
       "target": "wiki/MECHANICS.md",
@@ -930,6 +968,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "475fbcdd3851a93b",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "47e7f518c17774d9",
@@ -1037,6 +1082,13 @@
       "relation": "topic"
     },
     {
+      "id": "69c70e903020d061",
+      "source": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "6ace772b2a4b8e8d",
       "source": "wiki/topics/qa-team-architecture.md",
       "target": "wiki/topics/graph-wiki-subsystem.md",
@@ -1084,6 +1136,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "73dd9b001fd80983",
+      "source": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "74910e82d230cf93",
@@ -1252,6 +1311,13 @@
       "target": "wiki/plans/2026-09-04-python-module-readability-cleanup-1d89452e81.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "99b76f3958bd9143",
+      "source": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
+      "target": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "9aa3bceaaa277486",
@@ -1497,6 +1563,13 @@
       "target": "wiki/plans/2026-09-03-add-repository-readme-and-repair-corepack-ci-334dceffb8.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "d8838e69961c95d2",
+      "source": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
+      "target": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "d959ad6ad562711e",
