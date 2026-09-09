@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/JFusco/qa-team/compare/v1.4.0...v1.5.0) (2026-09-09)
+
+### Features
+
+* **qa:** harden browser orchestration and model routing ([381029c](https://github.com/JFusco/qa-team/commit/381029c820fdb6102455abc2743f4b9e317b738e))
+
 ## [1.4.0](https://github.com/JFusco/qa-team/compare/v1.3.0...v1.4.0) (2026-09-06)
 
 ### Features
