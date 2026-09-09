@@ -33,6 +33,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             "browser_identity": dict(IDENTITY),
             "session_aliases": [
                 {"agent_id": "lead", "session_browser_id": "2"},
+                {"agent_id": "functional-a", "session_browser_id": "1"},
             ],
             "authentication_state_id": "auth-a",
             "allowed_origins": ["https://qa.example.test"],
@@ -78,6 +79,40 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 str(run_dir),
             )[0],
         )
+        preflight = write_json(
+            workspace / "browser-bootstrap.json",
+            {
+                "coordination": {
+                    "checked_before_allocation": True,
+                    "mid_turn_coordinate_handoff": True,
+                    "same_turn_resume": True,
+                    "collaboration_channel": True,
+                    "evidence_ids": ["same-turn-handoff-proof"],
+                },
+                "allocations": [
+                    {
+                        "specialist_agent_id": "functional-a",
+                        "browser_resource_id": "browser-a",
+                        "attempt_count": 1,
+                        "target_url": "https://qa.example.test/checkout",
+                        "outcome": "ready",
+                        "binding_status": "live",
+                        "cleanup_status": "not-required",
+                        "evidence_ids": ["live-binding-proof"],
+                    }
+                ],
+            },
+        )
+        code, _, errors = run_cli(
+            "browser-bootstrap-preflight",
+            "--plan",
+            str(plan_path),
+            "--run-dir",
+            str(run_dir),
+            "--input",
+            str(preflight),
+        )
+        self.assertEqual(0, code, errors)
         setup = write_json(
             workspace / "setup.json",
             {

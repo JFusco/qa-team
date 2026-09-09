@@ -55,6 +55,7 @@ EXPECTED_FILES = {
     "memory/templates.py",
     "orchestration/__init__.py",
     "orchestration/blockers.py",
+    "orchestration/bootstrap.py",
     "orchestration/browser.py",
     "orchestration/claims.py",
     "orchestration/contract.py",

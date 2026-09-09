@@ -2,6 +2,16 @@
 
 Use this reference to turn a test charter into observable browser evidence. Scale combinations to risk; do not attempt a full Cartesian product unless the user requests exhaustive coverage.
 
+## Contents
+
+- [Operating rules](#operating-rules)
+- [Browser ownership and call envelope](#browser-ownership-and-call-envelope)
+- [Coverage dimensions](#coverage-dimensions)
+- [Network evidence](#network-evidence)
+- [Console evidence](#console-evidence)
+- [Evidence quality](#evidence-quality)
+- [Cleanup](#cleanup)
+
 ## Operating rules
 
 - Use the selected real browser and complete workflows through visible user actions. DOM or accessibility inspection may locate and verify elements, but must not invoke handlers, inject application state, call internal APIs, or bypass the user journey.
@@ -21,9 +31,11 @@ One physical agent owns a tab at a time. Serialize work that shares a tab, authe
 
 `claim-requested → claim-granted → claim-accepted → accessibility-verified/owned → release-requested → release-confirmed`
 
-Allocating a new empty or target-addressed tab is a control-plane resource-discovery call that may occur before orchestration initialization solely to obtain its browser identity and provider tab coordinates. Do not inspect, navigate, or count any initial UI state returned by allocation as product evidence. For an extension browser, the portable identity is browser family plus profile name plus extension-instance ID; the provider tab ID identifies the tab. A numeric CUA browser ID is only an alias inside the observing agent's CUA session. Two agents may therefore see aliases `2` and `1` for the same physical browser without an ownership conflict, while the same alias says nothing about identity in another session.
+Before allocating a specialist tab, run the bootstrap capability preflight. Specialist browser ownership is viable only when the runtime can return coordinates during the active worker turn and then resume that exact live CUA turn. If mid-turn handoff, same-turn resume, or the collaboration channel is unavailable, do not allocate a specialist tab: record `lead-owned-degraded`, keep specialists to non-browser analysis, and let the Lead own the browser calls and evidence from the first claim. This is degraded orchestration, not specialist coverage.
 
-Initialize the stable resource immediately with the Lead's alias, then have each executor call `getState` and bind its own observation through `browser-alias-bind`. The observation must match the entire stable identity and provider tab; a changed extension instance, missing tab, or previously bound different local alias fails closed. Exact rebinding is a safe idempotent retry. After an initial claim or transfer, make one read-only accessibility-tree request against the stable resource, executor-local alias, provider tab, claim ID, and lease generation. It must prove an allowed origin and either a readable product document or an attributable browser-native dialog. A valid product confirmation dialog is ready; an operating-system lock screen, extension page, unrelated browser chrome, wrong tab, or off-origin surface is not. This snapshot is control-plane proof, not product accessibility evidence. Reject every other browser call until it passes.
+When specialist ownership is viable, allocate at most once per specialist and go directly to the target HTTP(S) URL. An `about:blank` tab is not a retry strategy. Close or release any failed, timed-out, expired, or unresumable allocation before the active turn ends and bind direct cleanup evidence. Control-plane allocation is never product evidence. For an extension browser, the portable identity is browser family plus profile name plus extension-instance ID; the provider tab ID identifies the tab. A numeric CUA browser ID is only an alias inside the observing agent's CUA session. Two agents may therefore see aliases `2` and `1` for the same physical browser without an ownership conflict, while the same alias says nothing about identity in another session.
+
+Initialize only a live resource owned by the execution mode selected in the sealed bootstrap decision. `orchestration-init` rejects an expired or unresumable specialist alias when degraded mode selected the Lead. The active executor calls `getState` and binds its own observation through `browser-alias-bind`. The observation must match the entire stable identity and provider tab; a changed extension instance, missing tab, wrong executor, or previously bound different local alias fails closed. Exact rebinding is a safe idempotent retry. After an initial claim or transfer, make one read-only accessibility-tree request against the stable resource, executor-local alias, provider tab, claim ID, and lease generation. It must prove an allowed origin and either a readable product document or an attributable browser-native dialog. A valid product confirmation dialog is ready; an operating-system lock screen, extension page, unrelated browser chrome, wrong tab, or off-origin surface is not. This snapshot is control-plane proof, not product accessibility evidence. Reject every other browser call until it passes.
 
 Every browser call declares `1 ≤ timeout_ms ≤ 30000`. Immediately before and after each call, atomically write immutable sidecars containing the attempt lineage, assignment, owner, browser/tab, claim, lease generation, call ID, operation class, timeout, origin/effect guard, and result. A heartbeat cannot extend a deadline. A missing after-sidecar or recoverable ownership incident transfers control directly to the Lead. An ownership, fencing, or sidecar-chain integrity violation closes the run as QA-orchestration-blocked because the execution can no longer be trusted.
 

@@ -89,8 +89,20 @@ def _validate_lineage(raw: Any, path: str) -> dict[str, Any]:
     if len(segments) > 2:
         fail("an attempt lineage may contain only specialist and optional Lead segments", f"{path}.segments")
     first = segments[0]
-    if first["role"] != "specialist" or first["executor_agent_id"] != lineage["specialist_agent_id"]:
-        fail("the first lineage segment must belong to the assigned specialist", f"{path}.segments[0]")
+    specialist_first = (
+        first["role"] == "specialist"
+        and first["executor_agent_id"] == lineage["specialist_agent_id"]
+    )
+    degraded_lead_first = (
+        len(segments) == 1
+        and first["role"] == "lead"
+        and first["executor_agent_id"] == lineage["lead_agent_id"]
+    )
+    if not specialist_first and not degraded_lead_first:
+        fail(
+            "the first segment must be the specialist or an explicit Lead-only degraded execution",
+            f"{path}.segments[0]",
+        )
     if first["browser_resource_id"] != lineage["browser_resource_id"]:
         fail("lineage segments must retain one browser resource", f"{path}.segments[0].browser_resource_id")
     if len(segments) == 2:

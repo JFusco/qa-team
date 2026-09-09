@@ -280,6 +280,13 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     init_run_parser.add_argument("--workspace-root", type=Path, required=True)
     init_run_parser.add_argument("--run-id", required=True)
+    bootstrap_parser = sub.add_parser(
+        "browser-bootstrap-preflight",
+        help="seal one bounded browser handoff capability and allocation decision",
+    )
+    bootstrap_parser.add_argument("--plan", type=Path, required=True)
+    bootstrap_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(bootstrap_parser)
     orchestration_init_parser = sub.add_parser(
         "orchestration-init",
         help="initialize canonical browser resources and assignment locks from generated packets",

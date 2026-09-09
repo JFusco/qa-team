@@ -27,6 +27,7 @@ from ..core import (
 from ..planning.routing import validate_agent_packet
 from .contract import validate_orchestration_state
 from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
+from .bootstrap import validate_browser_bootstrap_decision
 from .resources import (
     browser_session_alias,
     validate_browser_identity_observation,
@@ -77,6 +78,13 @@ def bind_browser_session_alias(state: dict[str, Any], observation: Any) -> dict[
     agent_id = validated["agent_id"]
     if agent_id not in {assignment_id, current["lead_agent_id"]}:
         fail("browser alias may be bound only for the assigned specialist or Lead", "browser-alias-observation:$.agent_id")
+    bootstrap = current.get("browser_bootstrap")
+    if (
+        bootstrap is not None
+        and bootstrap["browser_execution_mode"] == "lead-owned-degraded"
+        and agent_id != current["lead_agent_id"]
+    ):
+        fail("degraded Lead-owned execution cannot bind a specialist browser session", "browser-alias-observation:$.agent_id")
     existing = [item for item in resource["session_aliases"] if item["agent_id"] == agent_id]
     if existing:
         if existing[0]["session_browser_id"] != validated["session_browser_id"]:
@@ -100,6 +108,7 @@ def build_initial_orchestration_state(
     plan: dict[str, Any],
     setup: Any,
     packets: dict[str, dict[str, Any]],
+    bootstrap: Any | None = None,
 ) -> dict[str, Any]:
     """Build the first canonical state from generated packets and real tab coordinates."""
 
@@ -160,6 +169,42 @@ def build_initial_orchestration_state(
             details={"missing": missing, "extra": extra},
         )
     validate_serialization_locks(assignment_locks, resource_map)
+    alias_aware = any("browser_identity" in item for item in resources)
+    validated_bootstrap = None
+    if alias_aware:
+        if bootstrap is None:
+            fail("alias-aware browser resources require a bootstrap preflight", "orchestration-setup:$.browser_resources")
+        validated_bootstrap = validate_browser_bootstrap_decision(
+            bootstrap,
+            "browser-bootstrap:$",
+            expected_run_id=plan["run_id"],
+            expected_plan_digest=document_digest(plan),
+        )
+        mode = validated_bootstrap["browser_execution_mode"]
+        allocations = {
+            item["specialist_agent_id"]: item
+            for item in validated_bootstrap["allocations"]
+        }
+        for assignment in assignment_locks:
+            resource = resource_map[assignment["browser_resource_id"]]
+            if "browser_identity" not in resource:
+                continue
+            aliases = {item["agent_id"] for item in resource["session_aliases"]}
+            if mode == "specialist-owned":
+                allocation = allocations.get(assignment["assignment_id"])
+                if (
+                    allocation is None
+                    or allocation["browser_resource_id"] != resource["resource_id"]
+                    or allocation["outcome"] != "ready"
+                    or allocation["binding_status"] != "live"
+                    or assignment["assignment_id"] not in aliases
+                ):
+                    fail("specialist execution requires one current live allocated binding", "orchestration-setup:$.browser_resources")
+            else:
+                if lead_agent_id not in aliases:
+                    fail("degraded execution requires a Lead-owned browser alias", "orchestration-setup:$.browser_resources")
+                if assignment["assignment_id"] in aliases:
+                    fail("expired or unresumable specialist binding cannot enter orchestration", "orchestration-setup:$.browser_resources")
     return _seal_state(
         {
             "schema_version": SCHEMA_VERSION,
@@ -176,6 +221,7 @@ def build_initial_orchestration_state(
             "attempt_lineages": [],
             "browser_calls": [],
             "blockers": [],
+            **({"browser_bootstrap": validated_bootstrap} if validated_bootstrap is not None else {}),
         }
     )
 
@@ -264,19 +310,25 @@ def advance_browser_claim(
             if item["resource_id"] == resource["resource_id"]
         ]
         generation = max(generations, default=0) + 1
-        owner = assignment_id
+        bootstrap = current.get("browser_bootstrap")
+        degraded = (
+            bootstrap is not None
+            and bootstrap["browser_execution_mode"] == "lead-owned-degraded"
+        )
+        owner = current["lead_agent_id"] if degraded else assignment_id
+        role = "lead" if degraded else "specialist"
         updated["attempt_lineages"].append(
             {
                 "attempt_lineage_id": assignment["attempt_lineage_id"],
                 "assignment_id": assignment_id,
-                "specialist_agent_id": owner,
+                "specialist_agent_id": assignment_id,
                 "lead_agent_id": current["lead_agent_id"],
                 "browser_resource_id": resource["resource_id"],
                 "segments": [
                     {
-                        "segment_id": f"{claim_id}-specialist",
+                        "segment_id": f"{claim_id}-{role}",
                         "executor_agent_id": owner,
-                        "role": "specialist",
+                        "role": role,
                         "browser_resource_id": resource["resource_id"],
                         "claim_id": claim_id,
                         "lease_generation": generation,
