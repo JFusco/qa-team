@@ -89,12 +89,16 @@ def persist_browser_call_before(
 
 
 def persist_browser_call_after(
-    run_dir: Path, state: dict[str, Any], call_id: str
+    run_dir: Path,
+    state: dict[str, Any],
+    call_id: str,
+    *,
+    allow_open_final: bool = False,
 ) -> Path:
     """Persist a validated result immediately after browser execution."""
 
     _, pair = _call_pair(
-        run_dir, state, call_id, allow_open_final=False
+        run_dir, state, call_id, allow_open_final=allow_open_final
     )
     if pair.get("after") is None:
         fail("after persistence requires a completed browser-call result", "browser_calls")

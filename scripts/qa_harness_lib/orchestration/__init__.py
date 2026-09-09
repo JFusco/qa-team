@@ -31,7 +31,9 @@ from .reducer import (
     validate_orchestration_summary,
 )
 from .resources import (
+    browser_session_alias,
     derive_assignment_lock_keys,
+    validate_browser_identity_observation,
     validate_browser_resources,
     validate_serialization_locks,
 )
@@ -45,15 +47,19 @@ from .storage import (
 )
 from .workflow import (
     advance_browser_claim,
+    bind_browser_session_alias,
     build_initial_orchestration_state,
     complete_browser_call,
     start_browser_call,
+    transition_to_lead_fallback,
 )
 
 __all__ = [
     "ELIGIBLE_ACCESS_INTERRUPTION_REASONS",
     "assess_authorized_intermediate",
     "advance_browser_claim",
+    "bind_browser_session_alias",
+    "browser_session_alias",
     "browser_call_sidecar_path",
     "build_reference_set_paths",
     "build_run_paths",
@@ -69,6 +75,7 @@ __all__ = [
     "persist_browser_call_before",
     "reduce_next_action",
     "start_browser_call",
+    "transition_to_lead_fallback",
     "validate_accessibility_snapshot",
     "validate_attempt_lineages",
     "validate_handoff_terminal_segment",
@@ -79,6 +86,7 @@ __all__ = [
     "validate_browser_call_after",
     "validate_browser_call_before",
     "validate_browser_call_sidecars",
+    "validate_browser_identity_observation",
     "validate_browser_resources",
     "validate_claim_history",
     "validate_orchestration_state",

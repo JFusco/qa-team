@@ -305,6 +305,12 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     claim_parser.add_argument("--assignment-id", required=True)
     claim_parser.add_argument("--claim-id", required=True)
+    alias_parser = sub.add_parser(
+        "browser-alias-bind",
+        help="bind one executor-local CUA browser alias to a stable browser identity",
+    )
+    alias_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(alias_parser)
     for command, help_text in (
         ("browser-call-start", "seal and persist one before-sidecar before browser execution"),
         ("browser-call-complete", "seal and persist one result immediately after browser execution"),
@@ -312,6 +318,12 @@ def _add_orchestration_parsers(sub: Any) -> None:
         call_parser = sub.add_parser(command, help=help_text)
         call_parser.add_argument("--run-dir", type=Path, required=True)
         add_common_input(call_parser)
+    fallback_parser = sub.add_parser(
+        "browser-lead-fallback",
+        help="seal an ineligible specialist readiness interruption and open fenced Lead readiness",
+    )
+    fallback_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(fallback_parser)
     escalation_parser = sub.add_parser(
         "model-capability-escalate",
         help="record a delegated Luna rejection and authorized Terra retry before browser ownership",

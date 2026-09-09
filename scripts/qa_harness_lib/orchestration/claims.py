@@ -18,7 +18,7 @@ from ..core import (
     validate_top,
     verify_artifact_seal,
 )
-from .resources import validate_browser_resources
+from .resources import browser_session_alias, validate_browser_resources
 
 __all__ = ["validate_accessibility_snapshot", "validate_claim_history"]
 
@@ -62,10 +62,13 @@ def validate_accessibility_snapshot(
     value: Any,
     resource: dict[str, Any],
     path: str = "accessibility",
+    *,
+    executor_agent_id: str | None = None,
 ) -> dict[str, Any]:
     """Validate read-only proof that the exact claimed tab is accessible."""
 
     snapshot = expect_object(value, path)
+    alias_aware = "browser_identity" in resource
     expect_keys(
         snapshot,
         path,
@@ -78,8 +81,16 @@ def validate_accessibility_snapshot(
             "attributable",
             "control_plane_only",
             "summary",
-        },
+        }
+        | ({"session_browser_id"} if alias_aware else set()),
+        optional=set() if alias_aware else {"session_browser_id"},
     )
+    if alias_aware:
+        if executor_agent_id is None:
+            fail("alias-aware accessibility proof requires an executor identity", path)
+        expected_alias = browser_session_alias(resource, executor_agent_id, path)
+        if expect_string(snapshot.get("session_browser_id"), f"{path}.session_browser_id") != expected_alias:
+            fail("accessibility snapshot uses the wrong executor-local browser alias", f"{path}.session_browser_id")
     if expect_string(snapshot["browser_id"], f"{path}.browser_id") != resource["browser_id"]:
         fail("accessibility snapshot browser_id does not match the claim", f"{path}.browser_id")
     if expect_string(snapshot["tab_id"], f"{path}.tab_id") != resource["tab_id"]:
@@ -128,6 +139,7 @@ def _validate_event_shape(raw: Any, path: str) -> dict[str, Any]:
             "accessibility",
             "readiness_call_id",
             "readiness_after_digest",
+            "session_browser_id",
         },
     )
     expect_stable_id(event["event_id"], f"{path}.event_id")
@@ -144,6 +156,8 @@ def _validate_event_shape(raw: Any, path: str) -> dict[str, Any]:
         expect_stable_id(event[field], f"{path}.{field}")
     expect_string(event["browser_id"], f"{path}.browser_id")
     expect_string(event["tab_id"], f"{path}.tab_id")
+    if "session_browser_id" in event:
+        expect_string(event["session_browser_id"], f"{path}.session_browser_id")
     expect_int(event["lease_generation"], f"{path}.lease_generation", minimum=1)
     if event["event_type"] == "accessibility-verified":
         expect_stable_id(event.get("readiness_call_id"), f"{path}.readiness_call_id")
@@ -230,7 +244,12 @@ def _transition_claim(
     if event_type == "claim-accepted":
         updated["accepted_event_id"] = event["event_id"]
     if event_type == "accessibility-verified":
-        validate_accessibility_snapshot(event.get("accessibility"), resource, f"{path}.accessibility")
+        validate_accessibility_snapshot(
+            event.get("accessibility"),
+            resource,
+            f"{path}.accessibility",
+            executor_agent_id=owner,
+        )
         updated["accessibility_event_id"] = event["event_id"]
     elif "accessibility" in event:
         fail("accessibility proof is allowed only on accessibility-verified", f"{path}.accessibility")
@@ -282,6 +301,12 @@ def validate_claim_history(
             fail("claim references an unknown browser resource", f"{item_path}.resource_id")
         if event["browser_id"] != resource["browser_id"] or event["tab_id"] != resource["tab_id"]:
             fail("claim browser/tab coordinates do not match the resource", item_path)
+        expected_alias = browser_session_alias(resource, event["owner_agent_id"], item_path)
+        if expected_alias is not None:
+            if event.get("session_browser_id") != expected_alias:
+                fail("claim uses the wrong executor-local browser alias", f"{item_path}.session_browser_id")
+        elif "session_browser_id" in event:
+            fail("legacy browser resources cannot claim a session alias", f"{item_path}.session_browser_id")
         current = current_by_resource.get(event["resource_id"])
         updated = _transition_claim(
             event,
