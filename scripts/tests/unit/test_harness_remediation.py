@@ -250,7 +250,7 @@ class HarnessRemediationTests(unittest.TestCase):
             "cluster_id": cluster["cluster_id"],
             "source": {
                 "agent_id": "regression-retest",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["independent-retest"],
             },

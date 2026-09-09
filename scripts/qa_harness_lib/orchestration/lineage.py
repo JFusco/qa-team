@@ -124,7 +124,10 @@ def validate_attempt_lineages(
     segment_ids: set[str] = set()
     handoff_tips: set[str] = set()
     cleanup_ids: set[str] = set()
-    for index, raw in enumerate(expect_list(value, path, nonempty=True)):
+    # A freshly initialized orchestration state has assignment locks but no
+    # attempt lineage until the assigned specialist requests its real browser
+    # claim.  Once requested, every lineage still requires a non-empty segment.
+    for index, raw in enumerate(expect_list(value, path)):
         item_path = f"{path}[{index}]"
         lineage = _validate_lineage(raw, item_path)
         lineage_id = lineage["attempt_lineage_id"]

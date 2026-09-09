@@ -148,7 +148,7 @@ class RetestCaptureBindingTests(unittest.TestCase):
             "cluster_id": CLUSTER_ID,
             "source": {
                 "agent_id": "independent-retest-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["independent-retest"],
             },

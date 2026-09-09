@@ -311,7 +311,7 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
         "agent_assignments": [
             {
                 "agent_id": "qa-example",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "case_ids": [

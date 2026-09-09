@@ -295,7 +295,7 @@ class HarnessContractTests(unittest.TestCase):
             "status": "performed",
             "reasons": ["The gated checkout behavior was not documented."],
             "agent_id": "workflow-mapper-a",
-            "model": "gpt-5.4-mini",
+            "model": "gpt-5.6-luna",
             "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
@@ -418,7 +418,7 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
@@ -437,7 +437,7 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
@@ -463,7 +463,7 @@ class HarnessContractTests(unittest.TestCase):
 
         ledger = self.merge()
         execution = ledger["coverage"][0]["executions"][0]
-        self.assertEqual("gpt-5.4-mini", execution["source_model"])
+        self.assertEqual("gpt-5.6-luna", execution["source_model"])
         self.assertEqual("low", execution["source_reasoning_effort"])
 
     def test_escalation_model_requires_recorded_provenance(self) -> None:
@@ -478,12 +478,24 @@ class HarnessContractTests(unittest.TestCase):
             {
                 "block_id": "functional-mini-capability-block",
                 "agent_id": "functional-mini-attempt",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional"],
                 "case_ids": ["checkout.rapid-submit.desktop"],
                 "observed_at": "2026-09-04T12:00:00Z",
-                "reason": "The Mini assignment recorded a model-capability block.",
+                "reason": "The Luna assignment recorded a model-capability block.",
+                "execution_surface": "delegated-agent",
+                "error_category": "model-not-supported",
+                "runtime_error_code": "invalid_request_error",
+                "delegation_attempt_id": "delegate-functional-luna",
+                "failure_phase": "before-execution",
+                "runtime_evidence": "The delegated runtime rejected Luna before execution.",
+                "ui_model_picker_visible": True,
+                "terra_authorization": {
+                    "source": "user-instruction",
+                    "observed_at": "2026-09-04T12:01:00Z",
+                    "evidence": "The user explicitly authorized Terra for this assignment.",
+                },
             }
         ]
         plan["agent_assignments"][0]["escalation_of"] = "functional-mini-capability-block"
@@ -530,7 +542,7 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],

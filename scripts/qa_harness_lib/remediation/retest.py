@@ -166,9 +166,9 @@ def validate_retest_handoff(
             "retest handoff source roles must contain only independent-retest",
             f"{path}.source.roles",
         )
-    if source["model"] != "gpt-5.4-mini" or source["reasoning_effort"] != "low":
+    if source["model"] != "gpt-5.6-luna" or source["reasoning_effort"] != "low":
         fail(
-            "independent retest requires gpt-5.4-mini with low reasoning",
+            "independent retest requires gpt-5.6-luna with low reasoning",
             f"{path}.source",
         )
     if source["agent_id"] == pr_entry["fixer_agent_id"]:

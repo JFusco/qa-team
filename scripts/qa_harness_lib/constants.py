@@ -181,12 +181,12 @@ REQUIRED_EVIDENCE_VALUES = {"ui", "console", "network", "accessibility"}
 
 
 MODEL_REASONING_EFFORTS = {
-    "gpt-5.4-mini": {"low"},
+    "gpt-5.6-luna": {"low"},
     "gpt-5.6-terra": {"medium"},
 }
 
 
-ROUTINE_MODEL = "gpt-5.4-mini"
+ROUTINE_MODEL = "gpt-5.6-luna"
 
 
 ROUTINE_REASONING_EFFORT = "low"

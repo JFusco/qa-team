@@ -13,6 +13,7 @@ from .claims import validate_accessibility_snapshot, validate_claim_history
 from .contract import validate_orchestration_state
 from .lineage import (
     validate_attempt_lineages,
+    validate_handoff_terminal_segment,
     validate_lead_takeover_authority,
     validate_recovery_policy,
 )
@@ -42,14 +43,23 @@ from .storage import (
     validate_reference_set_layout,
     validate_run_layout,
 )
+from .workflow import (
+    advance_browser_claim,
+    build_initial_orchestration_state,
+    complete_browser_call,
+    start_browser_call,
+)
 
 __all__ = [
     "ELIGIBLE_ACCESS_INTERRUPTION_REASONS",
     "assess_authorized_intermediate",
+    "advance_browser_claim",
     "browser_call_sidecar_path",
     "build_reference_set_paths",
     "build_run_paths",
     "build_orchestration_summary",
+    "build_initial_orchestration_state",
+    "complete_browser_call",
     "derive_assignment_lock_keys",
     "derive_orchestration_verdicts",
     "derive_verdicts",
@@ -58,8 +68,10 @@ __all__ = [
     "persist_browser_call_after",
     "persist_browser_call_before",
     "reduce_next_action",
+    "start_browser_call",
     "validate_accessibility_snapshot",
     "validate_attempt_lineages",
+    "validate_handoff_terminal_segment",
     "validate_lead_takeover_authority",
     "validate_authorized_intermediate",
     "validate_authorizations",

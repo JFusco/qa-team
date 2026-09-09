@@ -280,6 +280,46 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     init_run_parser.add_argument("--workspace-root", type=Path, required=True)
     init_run_parser.add_argument("--run-id", required=True)
+    orchestration_init_parser = sub.add_parser(
+        "orchestration-init",
+        help="initialize canonical browser resources and assignment locks from generated packets",
+    )
+    orchestration_init_parser.add_argument("--plan", type=Path, required=True)
+    orchestration_init_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(orchestration_init_parser)
+    claim_parser = sub.add_parser(
+        "browser-claim-event",
+        help="advance one explicit browser claim or release handshake transition",
+    )
+    claim_parser.add_argument("--run-dir", type=Path, required=True)
+    claim_parser.add_argument(
+        "--event-type",
+        required=True,
+        choices=(
+            "claim-requested",
+            "claim-granted",
+            "claim-accepted",
+            "release-requested",
+            "release-confirmed",
+        ),
+    )
+    claim_parser.add_argument("--assignment-id", required=True)
+    claim_parser.add_argument("--claim-id", required=True)
+    for command, help_text in (
+        ("browser-call-start", "seal and persist one before-sidecar before browser execution"),
+        ("browser-call-complete", "seal and persist one result immediately after browser execution"),
+    ):
+        call_parser = sub.add_parser(command, help=help_text)
+        call_parser.add_argument("--run-dir", type=Path, required=True)
+        add_common_input(call_parser)
+    escalation_parser = sub.add_parser(
+        "model-capability-escalate",
+        help="record a delegated Luna rejection and authorized Terra retry before browser ownership",
+    )
+    escalation_parser.add_argument("--plan", type=Path, required=True)
+    escalation_parser.add_argument("--run-dir", type=Path, required=True)
+    escalation_parser.add_argument("--input", type=Path, required=True)
+    escalation_parser.add_argument("--out", type=Path, required=True)
     status_parser = sub.add_parser(
         "run-status", help="reduce current browser state to one deterministic next action"
     )
