@@ -320,21 +320,21 @@ def plan_fixture(*, mode: str = "auto") -> dict:
         "agent_assignments": [
             {
                 "agent_id": "functional-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional"],
                 "case_ids": ["checkout.rapid-submit.desktop"],
             },
             {
                 "agent_id": "regression-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["regression"],
                 "case_ids": ["checkout.regression.desktop"],
             },
             {
                 "agent_id": "ux-accessibility-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["ux-accessibility"],
                 "case_ids": ["checkout.ux.desktop"],
@@ -414,7 +414,7 @@ def cms_plan_fixture(*, publish_boundary: str = "draft-only") -> dict:
     plan["agent_assignments"] = [
         {
             "agent_id": "cms-author-a",
-            "model": "gpt-5.4-mini",
+            "model": "gpt-5.6-luna",
             "reasoning_effort": "low",
             "roles": ["cms-authoring"],
             "case_ids": [case["case_id"]],

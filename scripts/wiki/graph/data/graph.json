@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 44,
-    "edges": 122,
+    "nodes": 46,
+    "edges": 128,
     "byType": {
       "index": 3,
-      "journal": 19,
-      "plan": 20,
+      "journal": 20,
+      "plan": 21,
       "topic": 2
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.959493,
-      "y": 0.281733,
+      "x": 0.962917,
+      "y": 0.269797,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.909632,
-      "y": 0.415415,
+      "x": 0.917211,
+      "y": 0.398401,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.841254,
-      "y": 0.540641,
+      "x": 0.854419,
+      "y": 0.519584,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.75575,
-      "y": 0.654861,
+      "x": 0.775711,
+      "y": 0.631088,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.654861,
-      "y": 0.75575,
+      "x": 0.682553,
+      "y": 0.730836,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.540641,
-      "y": 0.841254,
+      "x": 0.57668,
+      "y": 0.81697,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.415415,
-      "y": 0.909632,
+      "x": 0.460065,
+      "y": 0.887885,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.281733,
-      "y": 0.959493,
+      "x": 0.33488,
+      "y": 0.942261,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.142315,
-      "y": 0.989821,
+      "x": 0.203456,
+      "y": 0.979084,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.068242,
+      "y": 0.997669,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": -0.142315,
-      "y": 0.989821,
+      "x": -0.068242,
+      "y": 0.997669,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": -0.281733,
-      "y": 0.959493,
+      "x": -0.203456,
+      "y": 0.979084,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.415415,
-      "y": 0.909632,
+      "x": -0.33488,
+      "y": 0.942261,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.540641,
-      "y": 0.841254,
+      "x": -0.460065,
+      "y": 0.887885,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.654861,
-      "y": 0.75575,
+      "x": -0.57668,
+      "y": 0.81697,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.75575,
-      "y": 0.654861,
+      "x": -0.682553,
+      "y": 0.730836,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.841254,
-      "y": 0.540641,
+      "x": -0.775711,
+      "y": 0.631088,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.909632,
-      "y": 0.415415,
+      "x": -0.854419,
+      "y": 0.519584,
       "size": 8
     },
     {
@@ -311,8 +311,33 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.959493,
-      "y": 0.281733,
+      "x": -0.917211,
+      "y": 0.398401,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-09-browser-orchestration-and-model-routing-gaps.md",
+      "label": "Browser orchestration and model routing gaps",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 28,
+          "url": "https://github.com/jfusco/qa-team/issues/28"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 29,
+          "url": "https://github.com/jfusco/qa-team/issues/29"
+        }
+      ],
+      "bytes": 2234,
+      "degree": 4,
+      "x": -0.962917,
+      "y": 0.269797,
       "size": 8
     },
     {
@@ -323,8 +348,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.989821,
-      "y": 0.142315,
+      "x": 0.990686,
+      "y": 0.136167,
       "size": 12
     },
     {
@@ -335,8 +360,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.989821,
-      "y": 0.142315,
+      "x": -0.990686,
+      "y": 0.136167,
       "size": 8
     },
     {
@@ -379,8 +404,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.989821,
-      "y": -0.142315,
+      "x": -0.990686,
+      "y": -0.136167,
       "size": 8
     },
     {
@@ -391,8 +416,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.959493,
-      "y": -0.281733,
+      "x": -0.962917,
+      "y": -0.269797,
       "size": 8
     },
     {
@@ -403,8 +428,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.909632,
-      "y": -0.415415,
+      "x": -0.917211,
+      "y": -0.398401,
       "size": 8
     },
     {
@@ -415,8 +440,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.841254,
-      "y": -0.540641,
+      "x": -0.854419,
+      "y": -0.519584,
       "size": 8
     },
     {
@@ -434,8 +459,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.75575,
-      "y": -0.654861,
+      "x": -0.775711,
+      "y": -0.631088,
       "size": 8
     },
     {
@@ -453,8 +478,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.654861,
-      "y": -0.75575,
+      "x": -0.682553,
+      "y": -0.730836,
       "size": 8
     },
     {
@@ -465,8 +490,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.540641,
-      "y": -0.841254,
+      "x": -0.57668,
+      "y": -0.81697,
       "size": 8
     },
     {
@@ -477,8 +502,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.415415,
-      "y": -0.909632,
+      "x": -0.460065,
+      "y": -0.887885,
       "size": 8
     },
     {
@@ -489,8 +514,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.281733,
-      "y": -0.959493,
+      "x": -0.33488,
+      "y": -0.942261,
       "size": 8
     },
     {
@@ -501,8 +526,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.142315,
-      "y": -0.989821,
+      "x": -0.203456,
+      "y": -0.979084,
       "size": 8
     },
     {
@@ -513,8 +538,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": 0,
-      "y": -1,
+      "x": -0.068242,
+      "y": -0.997669,
       "size": 8
     },
     {
@@ -525,8 +550,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": 0.142315,
-      "y": -0.989821,
+      "x": 0.068242,
+      "y": -0.997669,
       "size": 8
     },
     {
@@ -537,8 +562,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0.281733,
-      "y": -0.959493,
+      "x": 0.203456,
+      "y": -0.979084,
       "size": 8
     },
     {
@@ -549,8 +574,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.415415,
-      "y": -0.909632,
+      "x": 0.33488,
+      "y": -0.942261,
       "size": 8
     },
     {
@@ -561,8 +586,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.540641,
-      "y": -0.841254,
+      "x": 0.460065,
+      "y": -0.887885,
       "size": 8
     },
     {
@@ -573,8 +598,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.654861,
-      "y": -0.75575,
+      "x": 0.57668,
+      "y": -0.81697,
       "size": 8
     },
     {
@@ -585,8 +610,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.75575,
-      "y": -0.654861,
+      "x": 0.682553,
+      "y": -0.730836,
       "size": 8
     },
     {
@@ -604,8 +629,20 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.841254,
-      "y": -0.540641,
+      "x": 0.775711,
+      "y": -0.631088,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
+      "label": "Close QA Team browser-orchestration and delegated-model gaps",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1169,
+      "degree": 4,
+      "x": 0.854419,
+      "y": -0.519584,
       "size": 8
     },
     {
@@ -645,10 +682,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 8392,
-      "degree": 22,
-      "x": 0.909632,
-      "y": -0.415415,
+      "bytes": 8877,
+      "degree": 23,
+      "x": 0.917211,
+      "y": -0.398401,
       "size": 12
     },
     {
@@ -673,8 +710,8 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.959493,
-      "y": -0.281733,
+      "x": 0.962917,
+      "y": -0.269797,
       "size": 8
     },
     {
@@ -683,10 +720,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 38911,
-      "degree": 56,
-      "x": 0.989821,
-      "y": -0.142315,
+      "bytes": 39854,
+      "degree": 59,
+      "x": 0.990686,
+      "y": -0.136167,
       "size": 8
     }
   ],
@@ -767,6 +804,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "2264b81b3cb61597",
+      "source": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "24b81d93403992ac",
@@ -1000,6 +1044,13 @@
       "relation": "link"
     },
     {
+      "id": "6c503a44eacc1519",
+      "source": "wiki/journal/2026-09-09-browser-orchestration-and-model-routing-gaps.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "6cfeaabee6fe48a9",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md",
@@ -1136,6 +1187,13 @@
       "id": "8785655b2470793c",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "88324eacb3b64f76",
+      "source": "wiki/journal/2026-09-09-browser-orchestration-and-model-routing-gaps.md",
+      "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
     },
@@ -1357,6 +1415,13 @@
       "relation": "topic"
     },
     {
+      "id": "c9f7343db7ee8a35",
+      "source": "wiki/journal/2026-09-09-browser-orchestration-and-model-routing-gaps.md",
+      "target": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "cd3a9d74e4a20329",
       "source": "wiki/journal/2026-09-05-evidence-backed-cross-run-qa-memory.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1476,6 +1541,13 @@
       "relation": "plan"
     },
     {
+      "id": "de4f6ffb957525d0",
+      "source": "wiki/journal/2026-09-09-browser-orchestration-and-model-routing-gaps.md",
+      "target": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "e1077a85ee07ad57",
       "source": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-ae23f6d377.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1537,6 +1609,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "f575d1db40f5cb0d",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "f58efb2cfbb027d9",

@@ -18,11 +18,16 @@ from .authority import (
 from .validation import require_arguments, validate_artifact
 from .orchestration_commands import (
     agent_packets,
+    advance_claim,
+    complete_call,
     init_reference_set,
     init_run,
+    init_orchestration,
+    model_capability_escalate,
     persist_browser_call,
     run_status,
     screenshot_outcomes,
+    start_call,
     validated_run_dir,
 )
 from ..cms.certification import (
@@ -736,6 +741,11 @@ COMMANDS = {
     "template": _template,
     "init-reference-set": init_reference_set,
     "init-run": init_run,
+    "orchestration-init": init_orchestration,
+    "browser-claim-event": advance_claim,
+    "browser-call-start": start_call,
+    "browser-call-complete": complete_call,
+    "model-capability-escalate": model_capability_escalate,
     "run-status": run_status,
     "screenshot-outcomes": screenshot_outcomes,
     "browser-call-before": persist_browser_call,

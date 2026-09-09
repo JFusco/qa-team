@@ -3,18 +3,40 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from ..core import EXIT_OK, EXIT_USAGE, HarnessError, atomic_write_json, expect_list, read_json
+from ..constants import SCHEMA_VERSION
+from ..core import (
+    EXIT_OK,
+    EXIT_USAGE,
+    HarnessError,
+    atomic_write_json,
+    canonical_json,
+    document_digest,
+    expect_list,
+    fail,
+    read_json,
+    seal_artifact,
+    verify_artifact_seal,
+)
 from ..memory import validate_memory_artifact
 from ..orchestration import (
     initialize_reference_set_layout,
     initialize_run_layout,
+    advance_browser_claim,
+    build_initial_orchestration_state,
+    complete_browser_call,
     persist_browser_call_after,
     persist_browser_call_before,
     reduce_next_action,
     validate_run_layout,
+    start_browser_call,
 )
+from ..planning.escalation import escalate_delegated_model_rejection
 from ..planning.plan import validate_plan
-from ..planning.routing import build_agent_packet_index, build_agent_packets
+from ..planning.routing import (
+    build_agent_packet_index,
+    build_agent_packets,
+    validate_agent_packet,
+)
 from ..execution.observations import build_observation_log, validate_observation_log
 from ..tickets.screenshots import build_screenshot_outcomes
 
@@ -22,11 +44,16 @@ Emit = Callable[[Any], None]
 
 __all__ = [
     "agent_packets",
+    "advance_claim",
+    "complete_call",
     "init_reference_set",
     "init_run",
+    "init_orchestration",
+    "model_capability_escalate",
     "persist_browser_call",
     "run_status",
     "screenshot_outcomes",
+    "start_call",
     "validated_run_dir",
 ]
 
@@ -106,6 +133,180 @@ def init_run(args: Any, emit: Emit) -> int:
         "run_dir": str(paths["run_dir"]),
         "runtime_observations": str(observation_path),
     })
+    return EXIT_OK
+
+
+def _canonical_state_path(run_dir: Any) -> Any:
+    return run_dir / "orchestration" / "state.json"
+
+
+def _load_packets(run_dir: Any, plan: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    index_path = run_dir / "packets" / "index.json"
+    index = read_json(index_path)
+    verify_artifact_seal(index, "packet-index:$")
+    if (
+        index.get("kind") != "agent-packet-index"
+        or index.get("run_id") != plan["run_id"]
+        or index.get("plan_digest") != document_digest(plan)
+    ):
+        fail("packet index is not bound to the current plan", "packet-index:$")
+    packets: dict[str, dict[str, Any]] = {}
+    for entry in index["entries"]:
+        assignment_id = entry["assignment_id"]
+        packet = validate_agent_packet(
+            read_json(run_dir / "packets" / assignment_id / "packet.json"),
+            plan,
+            expected_assignment_id=assignment_id,
+            path=f"packet:{assignment_id}",
+        )
+        if packet["content_digest"] != entry["packet_digest"]:
+            fail("packet index digest does not match packet bytes", f"packet:{assignment_id}")
+        packets[assignment_id] = packet
+    return packets
+
+
+def init_orchestration(args: Any, emit: Emit) -> int:
+    """Initialize canonical state before any specialist browser operation."""
+
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    _require_plan_run(plan, run_id)
+    state_path = _canonical_state_path(run_dir)
+    if state_path.exists():
+        fail("orchestration state is already initialized", str(state_path))
+    state = build_initial_orchestration_state(
+        plan, read_json(args.input), _load_packets(run_dir, plan)
+    )
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "orchestration-init",
+            "run_id": run_id,
+            "state_digest": state["content_digest"],
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
+def _load_state(run_dir: Any, *, allow_open_final: bool = False) -> dict[str, Any]:
+    from ..orchestration import validate_orchestration_state
+
+    return validate_orchestration_state(
+        read_json(_canonical_state_path(run_dir)), allow_open_final=allow_open_final
+    )
+
+
+def advance_claim(args: Any, emit: Emit) -> int:
+    run_dir, _ = validated_run_dir(args.run_dir)
+    state = advance_browser_claim(
+        _load_state(run_dir),
+        event_type=args.event_type,
+        assignment_id=args.assignment_id,
+        claim_id=args.claim_id,
+    )
+    state_path = _canonical_state_path(run_dir)
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-claim-event",
+            "event_type": args.event_type,
+            "claim_id": args.claim_id,
+            "state_digest": state["content_digest"],
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
+def start_call(args: Any, emit: Emit) -> int:
+    run_dir, _ = validated_run_dir(args.run_dir)
+    state = start_browser_call(_load_state(run_dir), read_json(args.input))
+    call_id = state["browser_calls"][-1]["before"]["call_id"]
+    before_path = persist_browser_call_before(run_dir, state, call_id)
+    state_path = _canonical_state_path(run_dir)
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-call-start",
+            "call_id": call_id,
+            "state_digest": state["content_digest"],
+            "before_sidecar": str(before_path),
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
+def complete_call(args: Any, emit: Emit) -> int:
+    run_dir, _ = validated_run_dir(args.run_dir)
+    state = complete_browser_call(
+        _load_state(run_dir, allow_open_final=True), read_json(args.input)
+    )
+    call_id = state["browser_calls"][-1]["before"]["call_id"]
+    after_path = persist_browser_call_after(run_dir, state, call_id)
+    state_path = _canonical_state_path(run_dir)
+    atomic_write_json(state_path, state)
+    emit(
+        {
+            "ok": True,
+            "command": "browser-call-complete",
+            "call_id": call_id,
+            "state_digest": state["content_digest"],
+            "after_sidecar": str(after_path),
+            "output": str(state_path),
+        }
+    )
+    return EXIT_OK
+
+
+def model_capability_escalate(args: Any, emit: Emit) -> int:
+    """Atomically record a pre-execution Luna rejection and authorized Terra retry."""
+
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    state_path = _canonical_state_path(run_dir)
+    if state_path.exists():
+        fail(
+            "model capability escalation must occur before orchestration initialization and browser ownership",
+            str(state_path),
+        )
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    _require_plan_run(plan, run_id)
+    updated, block = escalate_delegated_model_rejection(plan, read_json(args.input))
+    record = seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "model-capability-transition",
+            "run_id": run_id,
+            "plan_before_digest": document_digest(plan),
+            "plan_after_digest": document_digest(updated),
+            "capability_block": block,
+        }
+    )
+    record_path = run_dir / "orchestration" / "model-capability-blocks" / f"{block['block_id']}.json"
+    if record_path.exists() and canonical_json(read_json(record_path)) != canonical_json(record):
+        fail("model capability transition record is immutable", str(record_path))
+    atomic_write_json(record_path, record)
+    atomic_write_json(args.out, updated)
+    emit(
+        {
+            "ok": True,
+            "command": "model-capability-escalate",
+            "block_id": block["block_id"],
+            "blocked_agent_id": block["agent_id"],
+            "terra_agent_id": next(
+                item["agent_id"]
+                for item in updated["agent_assignments"]
+                if item.get("escalation_of") == block["block_id"]
+            ),
+            "transition_record": str(record_path),
+            "output": str(args.out),
+            "next_command": "agent-packets",
+        }
+    )
     return EXIT_OK
 
 

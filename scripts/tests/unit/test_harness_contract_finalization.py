@@ -438,7 +438,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
             "status": "blocked",
             "reasons": ["The discovery account could not enter the gated payment step."],
             "agent_id": "workflow-mapper-a",
-            "model": "gpt-5.4-mini",
+            "model": "gpt-5.6-luna",
             "reasoning_effort": "low",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",

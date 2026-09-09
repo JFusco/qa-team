@@ -18,8 +18,11 @@ from qa_harness_lib.orchestration import (
     initialize_run_layout,
     persist_browser_call_after,
     persist_browser_call_before,
+    validate_handoff_terminal_segment,
+    validate_orchestration_state,
 )
-from scripts.tests.unit.harness_plan_fixtures import plan_fixture
+from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
+from scripts.tests.unit.harness_result_fixtures import handoff_fixture
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 from scripts.tests.unit.test_orchestration_contract import (
     LEAD_ID,
@@ -32,6 +35,228 @@ from scripts.tests.unit.test_orchestration_contract import (
 
 
 class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures):
+    def test_supported_cli_builds_claim_call_release_and_handoff_lineage(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            plan = plan_fixture(mode="off")
+            plan["contract"]["completion_tier"] = "focused"
+            plan["coverage"] = [plan["coverage"][0]]
+            plan["agent_assignments"] = [plan["agent_assignments"][0]]
+            refresh_plan_intake(plan)
+            plan_path = write_json(workspace / "plan.json", plan)
+            self.assertEqual(
+                0,
+                run_cli(
+                    "init-run",
+                    "--workspace-root",
+                    str(workspace),
+                    "--run-id",
+                    plan["run_id"],
+                )[0],
+            )
+            run_dir = workspace / ".qa" / "runs" / plan["run_id"]
+            self.assertEqual(
+                0,
+                run_cli(
+                    "agent-packets",
+                    "--plan",
+                    str(plan_path),
+                    "--run-dir",
+                    str(run_dir),
+                )[0],
+            )
+            setup_path = write_json(
+                workspace / "orchestration-setup.json",
+                {
+                    "lead_agent_id": "lead",
+                    "browser_resources": [self.resource()],
+                    "assignments": [
+                        {
+                            "assignment_id": "functional-a",
+                            "browser_resource_id": "browser-a",
+                            "authentication_state_id": "auth-a",
+                            "mutation_keys": ["record-a"],
+                            "namespace_keys": ["qa-run"],
+                            "depends_on_assignment_ids": [],
+                            "execution_wave": 0,
+                        }
+                    ],
+                },
+            )
+            code, _, errors = run_cli(
+                "orchestration-init",
+                "--plan",
+                str(plan_path),
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(setup_path),
+            )
+            self.assertEqual(0, code, errors)
+            for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+                code, _, errors = run_cli(
+                    "browser-claim-event",
+                    "--run-dir",
+                    str(run_dir),
+                    "--event-type",
+                    event_type,
+                    "--assignment-id",
+                    "functional-a",
+                    "--claim-id",
+                    "claim-functional-a",
+                )
+                self.assertEqual(0, code, errors)
+
+            readiness_intent = write_json(
+                workspace / "readiness-intent.json",
+                {
+                    "assignment_id": "functional-a",
+                    "call_id": "readiness-functional-a",
+                    "operation": "Read the claimed tab accessibility tree.",
+                    "operation_kind": "accessibility-readiness",
+                    "mutation_intent": False,
+                    "timeout_ms": 30000,
+                    "repeatability": "repeat-safe",
+                    "intended_effect": "Verify the exact claimed tab is readable.",
+                    "expected_state": "The claimed application document is attributable and readable.",
+                },
+            )
+            self.assertEqual(
+                0,
+                run_cli(
+                    "browser-call-start",
+                    "--run-dir",
+                    str(run_dir),
+                    "--input",
+                    str(readiness_intent),
+                )[0],
+            )
+            readiness_result = write_json(
+                workspace / "readiness-result.json",
+                {
+                    "call_id": "readiness-functional-a",
+                    "status": "completed",
+                    "mutation_outcome": "not-applicable",
+                    "state_class": "ordinary",
+                    "resulting_state": "The assigned tab exposed the application document.",
+                    "evidence_ids": [],
+                    "accessibility": self.accessibility(),
+                },
+            )
+            code, _, errors = run_cli(
+                "browser-call-complete",
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(readiness_result),
+            )
+            self.assertEqual(0, code, errors)
+
+            operation_intent = write_json(
+                workspace / "operation-intent.json",
+                {
+                    "assignment_id": "functional-a",
+                    "call_id": "inspect-checkout",
+                    "operation": "Inspect the assigned checkout checkpoint.",
+                    "operation_kind": "read-only",
+                    "mutation_intent": False,
+                    "timeout_ms": 30000,
+                    "repeatability": "repeat-safe",
+                    "intended_effect": "Observe the assigned product state.",
+                    "expected_state": "The checkout checkpoint is observable.",
+                },
+            )
+            self.assertEqual(
+                0,
+                run_cli(
+                    "browser-call-start",
+                    "--run-dir",
+                    str(run_dir),
+                    "--input",
+                    str(operation_intent),
+                )[0],
+            )
+            operation_result = write_json(
+                workspace / "operation-result.json",
+                {
+                    "call_id": "inspect-checkout",
+                    "status": "completed",
+                    "mutation_outcome": "not-applicable",
+                    "state_class": "terminal",
+                    "resulting_state": "The assigned product checkpoint was observed.",
+                    "evidence_ids": [],
+                },
+            )
+            self.assertEqual(
+                0,
+                run_cli(
+                    "browser-call-complete",
+                    "--run-dir",
+                    str(run_dir),
+                    "--input",
+                    str(operation_result),
+                )[0],
+            )
+            for event_type in ("release-requested", "release-confirmed"):
+                code, _, errors = run_cli(
+                    "browser-claim-event",
+                    "--run-dir",
+                    str(run_dir),
+                    "--event-type",
+                    event_type,
+                    "--assignment-id",
+                    "functional-a",
+                    "--claim-id",
+                    "claim-functional-a",
+                )
+                self.assertEqual(0, code, errors)
+
+            state = validate_orchestration_state(
+                json.loads((run_dir / "orchestration" / "state.json").read_text())
+            )
+            lineage_id = state["assignment_locks"][0]["attempt_lineage_id"]
+            authority = validate_handoff_terminal_segment(
+                state,
+                attempt_lineage_id=lineage_id,
+                assignment_id="functional-a",
+                source_agent_id="functional-a",
+            )
+            self.assertEqual("claim-functional-a", authority["claim_id"])
+            self.assertEqual("completed", state["attempt_lineages"][0]["segments"][0]["status"])
+            self.assertEqual(4, len(list((run_dir / "orchestration" / "browser-calls" / lineage_id).glob("*.json"))))
+            packet = json.loads(
+                (run_dir / "packets" / "functional-a" / "packet.json").read_text()
+            )
+            handoff = handoff_fixture()
+            handoff["packet_digest"] = packet["content_digest"]
+            handoff["attempt_lineage_id"] = lineage_id
+            handoff["cleanup"]["artifacts"][0]["artifact_id"] = authority[
+                "cleanup_artifact_id"
+            ]
+            handoff_path = write_json(run_dir / "handoffs" / "functional-a.json", handoff)
+            receipt_path = (
+                run_dir
+                / "orchestration"
+                / "handoff-validations"
+                / f"{lineage_id}.specialist.json"
+            )
+            code, receipt, errors = run_cli(
+                "validate",
+                "--kind",
+                "handoff",
+                "--plan",
+                str(plan_path),
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(handoff_path),
+                "--receipt-out",
+                str(receipt_path),
+            )
+            self.assertEqual(0, code, errors)
+            self.assertTrue(receipt[0]["ok"])
+            self.assertEqual(receipt[0], json.loads(receipt_path.read_text()))
+
     def test_cli_initializes_a_sealed_stable_reference_set(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)

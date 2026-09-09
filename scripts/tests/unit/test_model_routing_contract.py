@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
+from scripts.tests.unit.test_memory_cli import run_cli, write_json
 
 
 def capability_block(
@@ -25,7 +28,7 @@ def capability_block(
     return {
         "block_id": block_id,
         "agent_id": agent_id,
-        "model": "gpt-5.4-mini",
+        "model": "gpt-5.6-luna",
         "reasoning_effort": "low",
         "roles": ["functional"] if roles is None else roles,
         "case_ids": (
@@ -33,6 +36,18 @@ def capability_block(
         ),
         "observed_at": "2026-09-04T12:00:00Z",
         "reason": "The routine agent recorded a model-capability block.",
+        "execution_surface": "delegated-agent",
+        "error_category": "model-not-supported",
+        "runtime_error_code": "invalid_request_error",
+        "delegation_attempt_id": "delegate-functional-luna",
+        "failure_phase": "before-execution",
+        "runtime_evidence": "The delegated runtime rejected Luna before execution.",
+        "ui_model_picker_visible": True,
+        "terra_authorization": {
+            "source": "user-instruction",
+            "observed_at": "2026-09-04T12:01:00Z",
+            "evidence": "The user explicitly authorized Terra for this assignment.",
+        },
     }
 
 
@@ -51,6 +66,105 @@ def escalate_first_assignment(plan: dict, block: dict | None = None) -> dict:
 
 
 class ModelRoutingContractTests(unittest.TestCase):
+    @staticmethod
+    def rejection_event() -> dict:
+        return {
+            "block_id": "functional-luna-runtime-block",
+            "blocked_agent_id": "functional-a",
+            "terra_agent_id": "functional-terra",
+            "execution_surface": "delegated-agent",
+            "error_category": "model-not-supported",
+            "runtime_error_code": "invalid_request_error",
+            "delegation_attempt_id": "delegate-functional-luna",
+            "failure_phase": "before-execution",
+            "observed_at": "2026-09-09T12:48:00Z",
+            "runtime_evidence": "The delegated runtime rejected gpt-5.6-luna before the agent started.",
+            "ui_model_picker_visible": True,
+            "authorization_source": "user-instruction",
+            "authorization_observed_at": "2026-09-09T12:49:00Z",
+            "authorization_evidence": "The user explicitly said to use Terra for this QA run.",
+        }
+
+    def test_supported_transition_preserves_ui_visibility_as_diagnostic_only(self) -> None:
+        updated, block = qh.escalate_delegated_model_rejection(
+            plan_fixture(mode="off"), self.rejection_event()
+        )
+        assignment = updated["agent_assignments"][0]
+        self.assertEqual("gpt-5.6-terra", assignment["model"])
+        self.assertEqual("medium", assignment["reasoning_effort"])
+        self.assertEqual(block["block_id"], assignment["escalation_of"])
+        self.assertTrue(block["ui_model_picker_visible"])
+        self.assertEqual("delegated-agent", block["execution_surface"])
+        self.assertEqual("before-execution", block["failure_phase"])
+        self.assertEqual(
+            plan_fixture(mode="off")["agent_assignments"][0]["case_ids"],
+            assignment["case_ids"],
+        )
+
+    def test_picker_visibility_or_browser_failures_cannot_authorize_terra(self) -> None:
+        picker_only = self.rejection_event()
+        picker_only["execution_surface"] = "model-picker"
+        with self.assertRaises(qh.HarnessError):
+            qh.escalate_delegated_model_rejection(plan_fixture(mode="off"), picker_only)
+
+        browser_failure = self.rejection_event()
+        browser_failure["error_category"] = "browser-timeout"
+        with self.assertRaises(qh.HarnessError):
+            qh.escalate_delegated_model_rejection(plan_fixture(mode="off"), browser_failure)
+
+    def test_cli_records_transition_before_orchestration_and_requires_new_packets(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            plan = plan_fixture(mode="off")
+            plan_path = write_json(workspace / "plan.json", plan)
+            event_path = write_json(workspace / "rejection.json", self.rejection_event())
+            self.assertEqual(
+                0,
+                run_cli(
+                    "init-run",
+                    "--workspace-root",
+                    str(workspace),
+                    "--run-id",
+                    plan["run_id"],
+                )[0],
+            )
+            run_dir = workspace / ".qa" / "runs" / plan["run_id"]
+            output_path = run_dir / "plan.terra.json"
+            code, output, errors = run_cli(
+                "model-capability-escalate",
+                "--plan",
+                str(plan_path),
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(event_path),
+                "--out",
+                str(output_path),
+            )
+            self.assertEqual(0, code, errors)
+            self.assertEqual("agent-packets", output[0]["next_command"])
+            updated = json.loads(output_path.read_text())
+            qh.validate_plan(updated)
+            record_path = Path(output[0]["transition_record"])
+            record = json.loads(record_path.read_text())
+            qh.verify_artifact_seal(record, "transition:$")
+            self.assertEqual(True, record["capability_block"]["ui_model_picker_visible"])
+
+            (run_dir / "orchestration" / "state.json").write_text("{}\n", encoding="utf-8")
+            code, _, _ = run_cli(
+                "model-capability-escalate",
+                "--plan",
+                str(plan_path),
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(event_path),
+                "--out",
+                str(run_dir / "should-not-exist.json"),
+            )
+            self.assertEqual(qh.EXIT_VALIDATION, code)
+            self.assertFalse((run_dir / "should-not-exist.json").exists())
+
     def assert_plan_error(self, plan: dict, message: str) -> None:
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(plan)
@@ -89,7 +203,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         self.assertEqual("functional-mini-capability-block", packet["escalation_of"])
         self.assertEqual(plan["model_capability_blocks"][0], packet["model_capability_block"])
 
-    def test_capability_block_must_be_exact_mini_low(self) -> None:
+    def test_capability_block_must_be_exact_luna_low(self) -> None:
         for field, value in (
             ("model", "gpt-5.6-terra"),
             ("reasoning_effort", "medium"),
@@ -99,13 +213,13 @@ class ModelRoutingContractTests(unittest.TestCase):
                 block[field] = value
                 self.assert_plan_error(
                     escalate_first_assignment(plan_fixture(), block),
-                    "must come from gpt-5.4-mini with low reasoning",
+                    "must come from gpt-5.6-luna with low reasoning",
                 )
 
     def test_capability_block_must_match_agent_roles_and_cases(self) -> None:
         same_agent = escalate_first_assignment(plan_fixture())
         same_agent["model_capability_blocks"][0]["agent_id"] = "functional-terra"
-        self.assert_plan_error(same_agent, "must differ from the blocked Mini agent")
+        self.assert_plan_error(same_agent, "must differ from the blocked Luna agent")
 
         wrong_role = capability_block(roles=["regression"])
         self.assert_plan_error(
@@ -130,11 +244,11 @@ class ModelRoutingContractTests(unittest.TestCase):
         orphaned["model_capability_blocks"] = [capability_block()]
         self.assert_plan_error(orphaned, "must authorize exactly one escalation")
 
-    def test_mapper_uses_mini_low_unless_a_real_block_authorizes_terra(self) -> None:
+    def test_mapper_uses_luna_low_unless_a_real_block_authorizes_terra(self) -> None:
         routine = plan_fixture()
         routine["contract"]["discovery"] = self._discovery_context(
             agent_id="mapper-mini",
-            model="gpt-5.4-mini",
+            model="gpt-5.6-luna",
             effort="low",
         )
         refresh_plan_intake(routine)
@@ -227,7 +341,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "functional-regression-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression"],
                 "case_ids": [

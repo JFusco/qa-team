@@ -179,7 +179,7 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
             "cluster_id": "replace-cluster-id",
             "source": {
                 "agent_id": "regression-retest-a",
-                "model": "gpt-5.4-mini",
+                "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["independent-retest"],
             },

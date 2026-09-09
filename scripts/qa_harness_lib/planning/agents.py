@@ -12,6 +12,7 @@ from ..core import (
     ROUTINE_REASONING_EFFORT,
     SPECIALIST_ROLE_VALUES,
     expect_enum,
+    expect_bool,
     expect_id_list,
     expect_keys,
     expect_list,
@@ -48,6 +49,14 @@ def validate_model_capability_blocks(
                 "case_ids",
                 "observed_at",
                 "reason",
+                "execution_surface",
+                "error_category",
+                "runtime_error_code",
+                "delegation_attempt_id",
+                "failure_phase",
+                "runtime_evidence",
+                "ui_model_picker_visible",
+                "terra_authorization",
             },
         )
         block_id = expect_stable_id(block["block_id"], f"{block_path}.block_id")
@@ -56,7 +65,7 @@ def validate_model_capability_blocks(
         agent_id = expect_stable_id(block["agent_id"], f"{block_path}.agent_id")
         if agent_id in blocked_agent_ids:
             fail(
-                "a blocked Mini agent may appear in only one model-capability block",
+                "a blocked Luna agent may appear in only one model-capability block",
                 f"{block_path}.agent_id",
             )
         blocked_agent_ids.add(agent_id)
@@ -65,7 +74,7 @@ def validate_model_capability_blocks(
             or block["reasoning_effort"] != ROUTINE_REASONING_EFFORT
         ):
             fail(
-                "model-capability blocks must come from gpt-5.4-mini with low reasoning",
+                "model-capability blocks must come from gpt-5.6-luna with low reasoning",
                 block_path,
             )
         roles = expect_string_list(block["roles"], f"{block_path}.roles", nonempty=True)
@@ -87,6 +96,61 @@ def validate_model_capability_blocks(
         if not RFC3339_RE.fullmatch(observed_at):
             fail("expected an RFC 3339 timestamp", f"{block_path}.observed_at")
         expect_string(block["reason"], f"{block_path}.reason")
+        if block["execution_surface"] != "delegated-agent":
+            fail(
+                "model-capability blocks require delegated-agent runtime evidence",
+                f"{block_path}.execution_surface",
+            )
+        expect_enum(
+            block["error_category"],
+            f"{block_path}.error_category",
+            {"model-not-supported", "model-unavailable"},
+        )
+        expect_enum(
+            block["runtime_error_code"],
+            f"{block_path}.runtime_error_code",
+            {"invalid_request_error", "model_not_supported", "model_unavailable"},
+        )
+        expect_stable_id(
+            block["delegation_attempt_id"],
+            f"{block_path}.delegation_attempt_id",
+        )
+        if block["failure_phase"] != "before-execution":
+            fail(
+                "model-capability evidence must be recorded before browser execution",
+                f"{block_path}.failure_phase",
+            )
+        expect_string(block["runtime_evidence"], f"{block_path}.runtime_evidence")
+        expect_bool(
+            block["ui_model_picker_visible"],
+            f"{block_path}.ui_model_picker_visible",
+        )
+        authorization = expect_object(
+            block["terra_authorization"], f"{block_path}.terra_authorization"
+        )
+        expect_keys(
+            authorization,
+            f"{block_path}.terra_authorization",
+            required={"source", "observed_at", "evidence"},
+        )
+        expect_enum(
+            authorization["source"],
+            f"{block_path}.terra_authorization.source",
+            {"user-instruction"},
+        )
+        authorized_at = expect_string(
+            authorization["observed_at"],
+            f"{block_path}.terra_authorization.observed_at",
+        )
+        if not RFC3339_RE.fullmatch(authorized_at):
+            fail(
+                "expected an RFC 3339 timestamp",
+                f"{block_path}.terra_authorization.observed_at",
+            )
+        expect_string(
+            authorization["evidence"],
+            f"{block_path}.terra_authorization.evidence",
+        )
         blocks[block_id] = block
     return blocks
 
@@ -120,7 +184,7 @@ def validate_escalation_provenance(
             )
         if block["agent_id"] == agent_id:
             fail(
-                "the escalation agent must differ from the blocked Mini agent",
+                "the escalation agent must differ from the blocked Luna agent",
                 f"{path}.agent_id",
             )
         if set(block["roles"]) != set(roles):
@@ -138,7 +202,7 @@ def validate_escalation_provenance(
         return block_id
 
     if model != ROUTINE_MODEL or reasoning_effort != ROUTINE_REASONING_EFFORT:
-        fail("routine browser assignments require gpt-5.4-mini with low reasoning", path)
+        fail("routine browser assignments require gpt-5.6-luna with low reasoning", path)
     if escalation_of is not None:
         fail(
             "escalation_of is allowed only with the escalation model",

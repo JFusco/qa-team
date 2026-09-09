@@ -14,6 +14,7 @@ from .execution import ledger as _ledger
 from .execution import observations as _observations
 from .execution import scan as _scan
 from .planning import intake as _intake
+from .planning import escalation as _escalation
 from .planning import intake_lineage as _intake_lineage
 from .planning import plan as _plan
 from .planning import routing as _routing
@@ -39,6 +40,7 @@ from .execution.ledger import *
 from .execution.observations import *
 from .execution.scan import *
 from .planning.intake import *
+from .planning.escalation import *
 from .planning.intake_lineage import *
 from .planning.plan import *
 from .planning.routing import *
@@ -67,6 +69,7 @@ __all__ = list(
             *_handoff_receipts.__all__,
             *_tracking.__all__,
             *_intake.__all__,
+            *_escalation.__all__,
             *_intake_lineage.__all__,
             *_routing.__all__,
             *_templates.__all__,
