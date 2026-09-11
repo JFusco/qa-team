@@ -4,10 +4,40 @@ from __future__ import annotations
 import copy
 
 import qa_harness as qh
+from qa_harness_lib.orchestration.scheduler import schedule_ready_assignments
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
+    attest_fixture_browser_binding,
     renew_attachment_lease,
+    revoke_fixture_browser_binding,
 )
+
+
+def reserve_ready_assignment(state: dict, assignment_id: str) -> dict:
+    """Apply the canonical scheduler reservation required before fixture claims."""
+
+    lane = next(
+        item
+        for item in state["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    if lane["status"] == "pending":
+        state, selected = schedule_ready_assignments(state)
+        state = qh.validate_orchestration_state(qh.seal_artifact(state))
+        if assignment_id not in selected:
+            raise AssertionError(
+                f"fixture assignment {assignment_id} was not scheduler-ready"
+            )
+        lane = next(
+            item
+            for item in state["assignment_lanes"]
+            if item["assignment_id"] == assignment_id
+        )
+    if lane["status"] != "reserved":
+        raise AssertionError(
+            f"fixture assignment {assignment_id} has lane status {lane['status']}"
+        )
+    return state
 
 
 def bind_handoff_action_results(
@@ -44,6 +74,8 @@ def finish_assignment(
     peer: dict | None,
     handoff: dict,
 ) -> dict:
+    state = reserve_ready_assignment(state, assignment_id)
+    state = attest_fixture_browser_binding(state, assignment_id)
     claim_id = f"claim-{assignment_id}"
     peer_args = {} if peer is None else {
         "peer_insights": peer,
@@ -121,10 +153,14 @@ def finish_assignment(
                 "summary": "The claimed test tab exposed a readable document.",
             }
         state = qh.complete_browser_call(state, result)
-    for event_type in ("release-requested", "release-confirmed"):
-        state = qh.advance_browser_claim(
-            state, plan=plan, event_type=event_type,
-            assignment_id=assignment_id, claim_id=claim_id,
-        )
+    state = qh.advance_browser_claim(
+        state, plan=plan, event_type="release-requested",
+        assignment_id=assignment_id, claim_id=claim_id,
+    )
+    state = revoke_fixture_browser_binding(state, assignment_id)
+    state = qh.advance_browser_claim(
+        state, plan=plan, event_type="release-confirmed",
+        assignment_id=assignment_id, claim_id=claim_id,
+    )
     bind_handoff_action_results(state, plan, handoff, assignment_id)
     return state

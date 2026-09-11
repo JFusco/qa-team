@@ -354,7 +354,6 @@ class ModelRoutingContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "functional-regression-a",
-                "name": "Theo",
                 "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",

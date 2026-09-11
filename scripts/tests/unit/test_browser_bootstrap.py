@@ -21,6 +21,10 @@ from qa_harness_lib.core import (
 from qa_harness_lib.orchestration import build_browser_bootstrap_decision, validate_orchestration_state
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
+from scripts.tests.unit.run_next_test_fixtures import (
+    materialize_browser_binding_input,
+    single_run_next_action,
+)
 
 
 PLAN_DIGEST = "sha256:" + "0" * 64
@@ -41,6 +45,7 @@ def coordination(*, available: bool) -> dict:
         "mid_turn_coordinate_handoff": available,
         "same_turn_resume": available,
         "collaboration_channel": available,
+        "max_concurrent_bindings": 1 if available else 0,
         "evidence_ids": ["delegation-capability-probe"],
     }
 
@@ -102,7 +107,9 @@ class BrowserBootstrapContractTests(unittest.TestCase):
 
     def test_unavailable_coordination_routes_to_lead_without_allocating(self) -> None:
         decision = self.decision(available=False, allocations=[])
-        self.assertEqual("lead-owned-degraded", decision["browser_execution_mode"])
+        self.assertEqual(
+            "unavailable", decision["specialist_handoff_capability"]
+        )
         self.assertEqual(["live-specialist-handoff-unavailable"], decision["degraded_reasons"])
         with self.assertRaises(HarnessError):
             self.decision(available=False, allocations=[allocation()])
@@ -134,20 +141,22 @@ class BrowserBootstrapContractTests(unittest.TestCase):
                 )
             ],
         )
-        self.assertEqual("lead-owned-degraded", timeout["browser_execution_mode"])
+        self.assertEqual("supported", timeout["specialist_handoff_capability"])
         self.assertIn("specialist-target-navigation-timeout", timeout["degraded_reasons"])
         expired = self.decision(
             available=True,
             allocations=[allocation(binding_status="expired", cleanup_status="released")],
         )
-        self.assertEqual("lead-owned-degraded", expired["browser_execution_mode"])
+        self.assertEqual("supported", expired["specialist_handoff_capability"])
         self.assertIn("specialist-binding-expired-or-unresumable", expired["degraded_reasons"])
 
     def test_ready_requires_successful_attach_or_create_and_safe_evidence(self) -> None:
         ready = allocation()
         self.assertEqual(
-            "specialist-owned",
-            self.decision(available=True, allocations=[ready])["browser_execution_mode"],
+            "supported",
+            self.decision(available=True, allocations=[ready])[
+                "specialist_handoff_capability"
+            ],
         )
         invalid = []
         missing = copy.deepcopy(ready)
@@ -204,10 +213,10 @@ class BrowserBootstrapContractTests(unittest.TestCase):
             "create-browser-tab"
         )
         self.assertEqual(
-            "specialist-owned",
+            "supported",
             self.decision(
                 available=True, allocations=[direct_create]
-            )["browser_execution_mode"],
+            )["specialist_handoff_capability"],
         )
 
 
@@ -275,10 +284,9 @@ class BrowserBootstrapCliTests(unittest.TestCase):
                 "assignments": [
                     {
                         "assignment_id": "functional-a",
-                        "name": "Theo",
                         "title": "Functional QA Specialist",
                         "roster_slot": 1,
-                        "task_label": "theo_functional_qa_specialist",
+                        "task_label": "functional_qa_specialist",
                         "role": "functional",
                         "browser_resource_id": "browser-a",
                         "authentication_state_id": "auth-a",
@@ -335,7 +343,9 @@ class BrowserBootstrapCliTests(unittest.TestCase):
                 allocations=[allocation()],
             )
             self.assertEqual(0, code, errors)
-            self.assertEqual("specialist-owned", output[0]["browser_execution_mode"])
+            self.assertEqual(
+                "supported", output[0]["specialist_handoff_capability"]
+            )
             persisted = json.loads(
                 (run_dir / "orchestration" / "browser-bootstrap.json").read_text()
             )
@@ -618,7 +628,9 @@ class BrowserBootstrapCliTests(unittest.TestCase):
                 workspace, plan_path, run_dir, available=False, allocations=[]
             )
             self.assertEqual(0, code, errors)
-            self.assertEqual("lead-owned-degraded", output[0]["browser_execution_mode"])
+            self.assertEqual(
+                "unavailable", output[0]["specialist_handoff_capability"]
+            )
             code, _, errors = run_cli(
                 "orchestration-init",
                 "--plan",
@@ -637,7 +649,42 @@ class BrowserBootstrapCliTests(unittest.TestCase):
                 "2026-09-10T14:01:00Z",
             )
             self.assertEqual(0, code, errors)
-            action = output[0]
+            schedule = single_run_next_action(output)
+            self.assertEqual(
+                "orchestration-schedule-required", schedule["reason_code"]
+            )
+            self.assertEqual("orchestration-schedule-ready", schedule["argv"][1])
+            code, _, errors = run_cli(*schedule["argv"][1:])
+            self.assertEqual(0, code, errors)
+            code, output, errors = run_cli(
+                "run-next",
+                "--run-dir",
+                str(run_dir),
+                "--evaluated-at",
+                "2026-09-10T14:01:00Z",
+            )
+            self.assertEqual(0, code, errors)
+            action = single_run_next_action(output)
+            self.assertEqual(
+                "browser-binding-open-required", action["reason_code"]
+            )
+            self.assertEqual(
+                build_agent_identity("lead", "lead"), action["required_actor"]
+            )
+            materialize_browser_binding_input(
+                run_dir, action, observed_at="2026-09-10T14:01:00Z"
+            )
+            code, _, errors = run_cli(*action["argv"][1:])
+            self.assertEqual(0, code, errors)
+            code, output, errors = run_cli(
+                "run-next",
+                "--run-dir",
+                str(run_dir),
+                "--evaluated-at",
+                "2026-09-10T14:01:00Z",
+            )
+            self.assertEqual(0, code, errors)
+            action = single_run_next_action(output)
             self.assertEqual("claim-request-required", action["reason_code"])
             self.assertEqual(
                 build_agent_identity("lead", "lead"), action["required_actor"]

@@ -222,7 +222,6 @@ class OrchestrationFixtures:
             "executor_role": "lead" if owner == LEAD_ID else "specialist",
             "executor": {
                 "agent_id": owner,
-                "name": "Quinn" if owner == LEAD_ID else "Theo",
                 "title": "QA Lead" if owner == LEAD_ID else "Functional QA Specialist",
                 "role": "lead" if owner == LEAD_ID else "functional",
             },
@@ -325,10 +324,9 @@ class OrchestrationFixtures:
     def assignment(self) -> dict:
         return {
             "assignment_id": ASSIGNMENT_ID,
-            "name": "Theo",
             "title": "Functional QA Specialist",
             "roster_slot": 1,
-            "task_label": "theo_functional_qa_specialist",
+            "task_label": "functional_qa_specialist",
             "role": "functional",
             "attempt_lineage_id": LINEAGE_ID,
             "case_ids": ["case-a"],

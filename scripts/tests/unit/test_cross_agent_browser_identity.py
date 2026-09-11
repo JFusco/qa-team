@@ -22,10 +22,16 @@ from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
     attachment_lease_observation,
+    browser_binding_attestation,
+    browser_binding_revocation,
     lead_attachment_lease_observation,
     readable_probe,
 )
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
+from scripts.tests.unit.run_next_test_fixtures import (
+    materialize_browser_binding_input,
+    single_run_next_action,
+)
 
 
 IDENTITY = {
@@ -56,7 +62,6 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         value = {
             "assignment_id": "functional-a",
             "agent_id": "functional-a",
-            "name": "Theo",
             "title": "Functional QA Specialist",
             "role": "functional",
             "browser_identity": dict(IDENTITY),
@@ -87,6 +92,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             )[0],
         )
         run_dir = workspace / ".qa" / "runs" / plan["run_id"]
+        atomic_write_json(run_dir / "intake.json", plan["contract"]["intake"])
         self.assertEqual(
             0,
             run_cli(
@@ -97,8 +103,9 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 str(run_dir),
             )[0],
         )
-        setup = write_json(
-            run_dir / "orchestration" / "setup.json",
+        setup = run_dir / "orchestration" / "setup.json"
+        atomic_write_json(
+            setup,
             {
                 "lead_agent_id": "lead",
                 "lead": build_agent_identity("lead", "lead"),
@@ -106,10 +113,9 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 "assignments": [
                     {
                         "assignment_id": "functional-a",
-                        "name": "Theo",
                         "title": "Functional QA Specialist",
                         "roster_slot": 1,
-                        "task_label": "theo_functional_qa_specialist",
+                        "task_label": "functional_qa_specialist",
                         "role": "functional",
                         "browser_resource_id": "browser-a",
                         "authentication_state_id": "auth-a",
@@ -129,6 +135,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                     "mid_turn_coordinate_handoff": True,
                     "same_turn_resume": True,
                     "collaboration_channel": True,
+                    "max_concurrent_bindings": 1,
                     "evidence_ids": ["same-turn-handoff-proof"],
                 },
                 "allocations": [
@@ -190,6 +197,34 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             "--input",
             str(setup),
         )
+        self.assertEqual(0, code, errors)
+        code, output, errors = run_cli(
+            "run-next",
+            "--run-dir",
+            str(run_dir),
+            "--evaluated-at",
+            LEASE_EVALUATED_AT,
+        )
+        self.assertEqual(0, code, errors)
+        schedule = single_run_next_action(output)
+        self.assertEqual("orchestration-schedule-required", schedule["reason_code"])
+        self.assertEqual("orchestration-schedule-ready", schedule["argv"][1])
+        code, _, errors = run_cli(*schedule["argv"][1:])
+        self.assertEqual(0, code, errors)
+        code, output, errors = run_cli(
+            "run-next",
+            "--run-dir",
+            str(run_dir),
+            "--evaluated-at",
+            LEASE_EVALUATED_AT,
+        )
+        self.assertEqual(0, code, errors)
+        binding = single_run_next_action(output)
+        self.assertEqual(
+            "browser-binding-open-required", binding["reason_code"]
+        )
+        materialize_browser_binding_input(run_dir, binding)
+        code, _, errors = run_cli(*binding["argv"][1:])
         self.assertEqual(0, code, errors)
         return run_dir
 
@@ -256,7 +291,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             validate_browser_resources([self.resource(), duplicate])
 
-    def test_v10_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
+    def test_v11_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
         candidates = []
         for field in ("browser_identity", "session_aliases"):
             candidate = self.resource()
@@ -321,6 +356,57 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             readiness_call_id = output[0]["call_id"]
             specialist_before_path = Path(output[0]["before_sidecar"])
             specialist_before_bytes = specialist_before_path.read_bytes()
+            state = json.loads((run_dir / "orchestration" / "state.json").read_text())
+            before = state["browser_calls"][-1]["before"]
+            interrupted = write_json(
+                workspace / "specialist-interrupted.json",
+                {
+                    "call_id": readiness_call_id,
+                    "executor_agent_id": before["executor_agent_id"],
+                    "executor_role": before["executor_role"],
+                    "executor": before["executor"],
+                    "status": "interrupted",
+                    "mutation_outcome": "not-applicable",
+                    "observed": {"predicate": "accessible", "value": False},
+                    "evidence_ids": [],
+                    "interruption_reason": "ownership-conflict",
+                    "worker_responsive": True,
+                },
+            )
+            code, _, errors = run_cli(
+                "browser-call-complete",
+                "--run-dir", str(run_dir),
+                "--input", str(interrupted),
+            )
+            self.assertEqual(0, code, errors)
+            state = json.loads((run_dir / "orchestration" / "state.json").read_text())
+            revocation_path = workspace / "specialist-binding-revocation.json"
+            atomic_write_json(
+                revocation_path,
+                browser_binding_revocation(
+                    state,
+                    "functional-a",
+                    reason="fallback",
+                ),
+            )
+            code, _, errors = run_cli(
+                "browser-binding-revoke",
+                "--run-dir", str(run_dir),
+                "--input", str(revocation_path),
+            )
+            self.assertEqual(0, code, errors)
+            state = json.loads((run_dir / "orchestration" / "state.json").read_text())
+            lead_binding_path = workspace / "lead-binding-attestation.json"
+            atomic_write_json(
+                lead_binding_path,
+                browser_binding_attestation(state, "functional-a"),
+            )
+            code, _, errors = run_cli(
+                "browser-binding-attest",
+                "--run-dir", str(run_dir),
+                "--input", str(lead_binding_path),
+            )
+            self.assertEqual(0, code, errors)
             state = json.loads((run_dir / "orchestration" / "state.json").read_text())
             fallback = write_json(
                 workspace / "fallback.json",

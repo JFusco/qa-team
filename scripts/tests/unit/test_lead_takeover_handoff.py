@@ -18,12 +18,17 @@ import qa_harness as qh
 from scripts.tests.unit import test_orchestration_contract as orchestration_fixtures
 from scripts.tests.unit import test_orchestration_recovery_edges as recovery_fixtures
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
-from scripts.tests.unit.harness_execution_fixtures import bind_handoff_action_results
+from scripts.tests.unit.harness_execution_fixtures import (
+    bind_handoff_action_results,
+    reserve_ready_assignment,
+)
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
+    attest_fixture_browser_binding,
     bootstrap_decision,
     lead_attachment_lease_observation,
     renew_attachment_lease,
+    revoke_fixture_browser_binding,
 )
 from scripts.tests.unit.harness_result_fixtures import passing_handoff
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
@@ -47,6 +52,8 @@ class LeadTakeoverHandoffTests(
         """Build one ordinary specialist segment from the compiled queue."""
 
         state = self._initial_state(plan, packet)
+        state = reserve_ready_assignment(state, packet["assignment_id"])
+        state = attest_fixture_browser_binding(state, packet["assignment_id"])
         claim_id = "claim-specialist"
         for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
             state = qh.advance_browser_claim(
@@ -64,14 +71,23 @@ class LeadTakeoverHandoffTests(
             if interrupted and index == 1:
                 return state
             state = self._complete_action(state, action, handoff)
-        for event_type in ("release-requested", "release-confirmed"):
-            state = qh.advance_browser_claim(
-                state,
-                plan=plan,
-                event_type=event_type,
-                assignment_id=packet["assignment_id"],
-                claim_id=claim_id,
-            )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-requested",
+            assignment_id=packet["assignment_id"],
+            claim_id=claim_id,
+        )
+        state = revoke_fixture_browser_binding(
+            state, packet["assignment_id"]
+        )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-confirmed",
+            assignment_id=packet["assignment_id"],
+            claim_id=claim_id,
+        )
         bind_handoff_action_results(
             state, plan, handoff, packet["assignment_id"]
         )
@@ -93,7 +109,6 @@ class LeadTakeoverHandoffTests(
             "browser_resources": [resource],
             "assignments": [{
                 "assignment_id": packet["assignment_id"],
-                "name": packet["name"],
                 "title": packet["title"],
                 "roster_slot": packet["roster_slot"],
                 "task_label": packet["task_label"],
@@ -116,6 +131,7 @@ class LeadTakeoverHandoffTests(
                         "mid_turn_coordinate_handoff": False,
                         "same_turn_resume": False,
                         "collaboration_channel": True,
+                        "max_concurrent_bindings": 0,
                         "evidence_ids": ["delegation-capability-probe"],
                     },
                     "allocations": [],
@@ -191,6 +207,8 @@ class LeadTakeoverHandoffTests(
             "functional", "checkout.rapid-submit.desktop", "lead"
         )
         state = self._initial_state(plan, packet)
+        state = reserve_ready_assignment(state, packet["assignment_id"])
+        state = attest_fixture_browser_binding(state, packet["assignment_id"])
         claim_id = "claim-specialist"
         for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
             state = qh.advance_browser_claim(
@@ -205,11 +223,32 @@ class LeadTakeoverHandoffTests(
             state, plan, packet, readiness["action_id"],
             evaluated_at=LEASE_EVALUATED_AT,
         )
+        failed_call_id = state["browser_calls"][-1]["before"]["call_id"]
+        failed_before = state["browser_calls"][-1]["before"]
+        state = qh.complete_browser_call(
+            state,
+            {
+                "call_id": failed_call_id,
+                "executor_agent_id": failed_before["executor_agent_id"],
+                "executor_role": failed_before["executor_role"],
+                "executor": failed_before["executor"],
+                "status": "interrupted",
+                "mutation_outcome": "not-applicable",
+                "observed": {"predicate": "accessible", "value": False},
+                "evidence_ids": [],
+                "interruption_reason": "ownership-conflict",
+                "worker_responsive": True,
+            },
+        )
+        state = revoke_fixture_browser_binding(
+            state, packet["assignment_id"], reason="fallback"
+        )
+        state = attest_fixture_browser_binding(state, packet["assignment_id"])
         state = qh.transition_to_lead_fallback(
             state,
             {
                 "assignment_id": packet["assignment_id"],
-                "failed_call_id": state["browser_calls"][-1]["before"]["call_id"],
+                "failed_call_id": failed_call_id,
                 "lead_claim_id": "claim-lead",
                 "lead_readiness_call_id": "lead-readiness",
                 "status": "interrupted",
@@ -230,14 +269,23 @@ class LeadTakeoverHandoffTests(
                 evaluated_at=LEASE_EVALUATED_AT,
             )
             state = self._complete_action(state, action, projection)
-        for event_type in ("release-requested", "release-confirmed"):
-            state = qh.advance_browser_claim(
-                state,
-                plan=plan,
-                event_type=event_type,
-                assignment_id=packet["assignment_id"],
-                claim_id="claim-lead",
-            )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-requested",
+            assignment_id=packet["assignment_id"],
+            claim_id="claim-lead",
+        )
+        state = revoke_fixture_browser_binding(
+            state, packet["assignment_id"]
+        )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-confirmed",
+            assignment_id=packet["assignment_id"],
+            claim_id="claim-lead",
+        )
         return state
 
     def _lead_owned_degraded_state(self, plan: dict, packet: dict) -> dict:
@@ -247,6 +295,8 @@ class LeadTakeoverHandoffTests(
             "functional", "checkout.rapid-submit.desktop", "lead"
         )
         state = self._initial_state(plan, packet, lead_owned=True)
+        state = reserve_ready_assignment(state, packet["assignment_id"])
+        state = attest_fixture_browser_binding(state, packet["assignment_id"])
         claim_id = "claim-lead-owned"
         for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
             state = qh.advance_browser_claim(
@@ -265,14 +315,23 @@ class LeadTakeoverHandoffTests(
                 evaluated_at=LEASE_EVALUATED_AT,
             )
             state = self._complete_action(state, action, projection)
-        for event_type in ("release-requested", "release-confirmed"):
-            state = qh.advance_browser_claim(
-                state,
-                plan=plan,
-                event_type=event_type,
-                assignment_id=packet["assignment_id"],
-                claim_id=claim_id,
-            )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-requested",
+            assignment_id=packet["assignment_id"],
+            claim_id=claim_id,
+        )
+        state = revoke_fixture_browser_binding(
+            state, packet["assignment_id"]
+        )
+        state = qh.advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-confirmed",
+            assignment_id=packet["assignment_id"],
+            claim_id=claim_id,
+        )
         return state
 
     def _lead_handoff(
@@ -410,18 +469,18 @@ class LeadTakeoverHandoffTests(
             "invoked", report["orchestration"]["agents"][0]["status"]
         )
         agent_summary = report["orchestration"]["agents"][0]
-        self.assertEqual("Theo", agent_summary["assigned_actor"]["name"])
+        self.assertNotIn("name", agent_summary["assigned_actor"])
         self.assertEqual(
             qh.build_agent_identity(LEAD_ID, "lead"),
             {
                 field: agent_summary["actual_executors"][0][field]
-                for field in ("agent_id", "name", "title", "role")
+                for field in ("agent_id", "title", "role")
             },
         )
         self.assertEqual(
-            [(LEAD_ID, "Quinn", "QA Lead")],
+            [(LEAD_ID, "QA Lead")],
             [
-                (actor["agent_id"], actor["name"], actor["title"])
+                (actor["agent_id"], actor["title"])
                 for actor in report["orchestration"]["actors"]
             ],
         )

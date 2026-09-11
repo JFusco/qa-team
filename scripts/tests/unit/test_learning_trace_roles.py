@@ -66,7 +66,7 @@ def _lead_only_authority() -> dict:
 
 
 class CrossRoleLearningProjectionTests(unittest.TestCase):
-    def test_lead_only_selection_projects_quinn_without_specialist_delivery(self) -> None:
+    def test_lead_only_selection_projects_role_without_specialist_delivery(self) -> None:
         authority = _lead_only_authority()
         summary = summarize_memory_learning(
             memory_selection=authority["selection"],
@@ -77,7 +77,8 @@ class CrossRoleLearningProjectionTests(unittest.TestCase):
         )
 
         self.assertEqual(["qa-lead"], summary["target_agent_ids"])
-        self.assertEqual("Quinn", summary["target_agents"][0]["name"])
+        self.assertNotIn("name", summary["target_agents"][0])
+        self.assertEqual("QA Lead", summary["target_agents"][0]["title"])
         self.assertEqual(0, summary["delivery"]["specialist"]["binding_count"])
         self.assertEqual(1, summary["delivery"]["lead"]["binding_count"])
         self.assertEqual(1, summary["feedback"]["lead_entry_count"])
@@ -88,11 +89,11 @@ class CrossRoleLearningProjectionTests(unittest.TestCase):
             authority["feedback"],
         )
         self.assertEqual({"qa-lead"}, {row["target_agent_id"] for row in trace})
-        self.assertEqual({"Quinn"}, {row["target_agent_name"] for row in trace})
+        self.assertTrue(all("target_agent_name" not in row for row in trace))
         self.assertTrue(all(row["target_case_id"] is None for row in trace))
         self.assertTrue(all(row["use"] == "not-exercised" for row in trace))
 
-    def test_mapper_receipt_projects_maya_and_rejects_resealed_forgery(self) -> None:
+    def test_mapper_receipt_projects_role_and_rejects_resealed_forgery(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             plan = plan_fixture(mode="off")
             intake = _mapper_intake(plan)
@@ -129,7 +130,8 @@ class CrossRoleLearningProjectionTests(unittest.TestCase):
                 mapper_validation=receipt,
             )
             self.assertEqual(["workflow-mapper"], summary["target_agent_ids"])
-            self.assertEqual("Maya", summary["target_agents"][0]["name"])
+            self.assertNotIn("name", summary["target_agents"][0])
+            self.assertEqual("Workflow Mapper", summary["target_agents"][0]["title"])
             self.assertEqual(1, summary["delivery"]["mapper"]["binding_count"])
             self.assertEqual(
                 1, summary["feedback"]["use"]["not-exercised"]
@@ -141,7 +143,7 @@ class CrossRoleLearningProjectionTests(unittest.TestCase):
                 mapper_validation=receipt,
             )
             self.assertEqual({"workflow-mapper"}, {row["target_agent_id"] for row in trace})
-            self.assertEqual({"Maya"}, {row["target_agent_name"] for row in trace})
+            self.assertTrue(all("target_agent_name" not in row for row in trace))
             self.assertTrue(all(row["use"] == "not-exercised" for row in trace))
             self.assertTrue(all(row["validation"] == "not-evaluated" for row in trace))
 

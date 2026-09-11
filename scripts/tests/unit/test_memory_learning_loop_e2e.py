@@ -313,6 +313,12 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                 "claim-request-required",
                 assignment_id=TARGET_ASSIGNMENT_ID,
             )
+            target_claim_state = run_b["action_states"][target_claim["action_id"]]
+            target_lane = next(
+                row
+                for row in target_claim_state["assignment_lanes"]
+                if row["assignment_id"] == TARGET_ASSIGNMENT_ID
+            )
             self.assertEqual(
                 [
                     HARNESS_PATH,
@@ -326,7 +332,18 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                     "--claim-id",
                     f"claim-{TARGET_ASSIGNMENT_ID}",
                 ],
-                target_claim["argv"],
+                target_claim["argv"][:10],
+            )
+            self.assertEqual(
+                [
+                    "--expected-lane-revision",
+                    str(target_lane["revision"]),
+                    "--expected-lane-digest",
+                    qh.assignment_lane_authority_digest(
+                        target_claim_state, TARGET_ASSIGNMENT_ID
+                    ),
+                ],
+                target_claim["argv"][10:],
             )
             self.assertEqual(
                 qh.document_digest(peer),
@@ -341,7 +358,6 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                 if row["assignment_id"] == TARGET_ASSIGNMENT_ID
             )
             self.assertEqual(peer["content_digest"], target_lineage["peer_insights_digest"])
-            target_claim_state = run_b["action_states"][target_claim["action_id"]]
             self.assertEqual(
                 target_lineage["peer_insights_accepted_state_digest"],
                 target_claim_state["content_digest"],

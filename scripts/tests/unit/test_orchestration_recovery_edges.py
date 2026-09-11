@@ -68,6 +68,129 @@ class RecoveryFallbackEdgeTests(unittest.TestCase, fixtures.OrchestrationFixture
         with self.assertRaises(HarnessError):
             validate_recovery_policy(ineligible, self.lineages)
 
+    def test_state_contract_defers_terminal_fallback_only_for_transitioning_lane(self) -> None:
+        readiness = self.before(
+            "specialist-readiness",
+            1,
+            claim_event_id="claim-event-03",
+            operation_kind="accessibility-readiness",
+        )
+        readiness_after = self.after(
+            readiness,
+            accessibility=self.accessibility(),
+        )
+        failed_calls = self.eligible_and_recovery(recovered=False)
+        failed_calls[0]["before"] = self.before(
+            "specialist-timeout",
+            2,
+            operation="Start context assembly",
+            operation_kind="mutating",
+            mutation=True,
+            repeatability="inspect-before-retry",
+            predecessor=readiness_after["content_digest"],
+        )
+        failed_calls[0]["after"] = self.after(
+            failed_calls[0]["before"],
+            status="timed-out",
+            mutation_outcome="unknown",
+            state_class="access-interruption",
+            interruption_reason="extension-interruption",
+            worker_responsive=True,
+        )
+        failed_calls[1]["before"] = self.before(
+            "specialist-recovery",
+            3,
+            operation="Reactivate the existing tab and read its accessibility tree",
+            operation_kind="access-recovery",
+            timeout_ms=10000,
+            predecessor=failed_calls[0]["after"]["content_digest"],
+            reconciles_call_id=failed_calls[0]["before"]["call_id"],
+        )
+        failed_calls[1]["after"] = self.after(
+            failed_calls[1]["before"],
+            status="error",
+            state_class="access-interruption",
+            interruption_reason="extension-interruption",
+            worker_responsive=True,
+            access_recovered=False,
+        )
+        claims = self.claim_history(
+            specialist_readiness=(
+                readiness["call_id"],
+                readiness_after["content_digest"],
+            )
+        )
+        calls = [
+            {"before": readiness, "after": readiness_after},
+            *failed_calls,
+        ]
+        lane = seal_artifact({
+            "schema_version": fixtures.SCHEMA_VERSION,
+            "kind": "orchestration-assignment-lane",
+            "assignment_id": fixtures.ASSIGNMENT_ID,
+            "revision": 1,
+            "status": "fallback-pending",
+            "execution_mode": "lead-owned-degraded",
+            "dispatch_id": "dispatch-failed-recovery",
+            "worker_ref_digest": None,
+            "binding_id": None,
+            "binding_generation": None,
+            "recovery_attempts": 1,
+            "open_call_id": None,
+            "blocker_id": None,
+            "last_transition_id": "transition-failed-recovery",
+        })
+        document = seal_artifact({
+            "schema_version": fixtures.SCHEMA_VERSION,
+            "kind": "orchestration-state",
+            "run_id": fixtures.RUN_ID,
+            "generation": 1,
+            "parallel_browser_execution": "auto",
+            "plan_digest": fixtures.PLAN_DIGEST,
+            "lead_agent_id": fixtures.LEAD_ID,
+            "lead": {
+                "agent_id": fixtures.LEAD_ID,
+                "title": "QA Lead",
+                "role": "lead",
+            },
+            "browser_resources": [self.resource()],
+            "browser_bootstrap": self.bootstrap(),
+            "assignment_locks": [self.assignment()],
+            "assignment_lanes": [lane],
+            "authorizations": [],
+            "claim_history": claims,
+            "attempt_lineages": [
+                self.lineage(specialist_status="interrupted")
+            ],
+            "attachment_leases": [],
+            "browser_calls": calls,
+            "browser_bindings": [],
+            "blockers": [],
+        })
+
+        validate_orchestration_state(document)
+        validated_calls = validate_browser_call_sidecars(
+            calls,
+            validate_claim_history(claims, self.resources, fixtures.LEAD_ID),
+            self.resources,
+        )
+        with self.assertRaises(HarnessError):
+            validate_recovery_policy(validated_calls, self.lineages)
+
+        reserved = copy.deepcopy(document)
+        reserved.pop("content_digest")
+        reserved_lane = copy.deepcopy(lane)
+        reserved_lane.pop("content_digest")
+        reserved_lane.update({
+            "status": "reserved",
+            "execution_mode": "specialist-owned",
+            "recovery_attempts": 0,
+            "last_transition_id": "transition-reserved-after-failure",
+        })
+        reserved["assignment_lanes"] = [seal_artifact(reserved_lane)]
+        with self.assertRaisesRegex(HarnessError, "requires Lead fallback"):
+            validate_orchestration_state(seal_artifact(reserved))
+
     def test_second_eligible_interruption_after_recovery_requires_lead_fallback(self) -> None:
         raw = self.eligible_and_recovery(recovered=True)
         second = self.before(
@@ -277,17 +400,34 @@ class AggregateAndFallbackTests(
             "schema_version": fixtures.SCHEMA_VERSION,
             "kind": "orchestration-state",
             "run_id": fixtures.RUN_ID,
+            "generation": 0,
+            "parallel_browser_execution": "auto",
             "plan_digest": fixtures.PLAN_DIGEST,
             "lead_agent_id": fixtures.LEAD_ID,
             "lead": {
                 "agent_id": fixtures.LEAD_ID,
-                "name": "Quinn",
                 "title": "QA Lead",
                 "role": "lead",
             },
             "browser_resources": [self.resource()],
             "browser_bootstrap": self.bootstrap(),
             "assignment_locks": [self.assignment()],
+            "assignment_lanes": [seal_artifact({
+                "schema_version": fixtures.SCHEMA_VERSION,
+                "kind": "orchestration-assignment-lane",
+                "assignment_id": fixtures.ASSIGNMENT_ID,
+                "revision": 1,
+                "status": "completed",
+                "execution_mode": "lead-owned-degraded",
+                "dispatch_id": "dispatch-current-run-fallback",
+                "worker_ref_digest": None,
+                "binding_id": None,
+                "binding_generation": None,
+                "recovery_attempts": 1,
+                "open_call_id": None,
+                "blocker_id": None,
+                "last_transition_id": "complete-current-run-fallback",
+            })],
             "authorizations": [],
             "claim_history": claims,
             "attempt_lineages": [
@@ -295,6 +435,7 @@ class AggregateAndFallbackTests(
             ],
             "attachment_leases": [],
             "browser_calls": calls,
+            "browser_bindings": [],
             "blockers": [],
         })
         validate_orchestration_state(document)

@@ -128,11 +128,9 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertTrue({"regression", "ux-accessibility", "cms-authoring"}.issubset(skipped))
         self.assertFalse(any(reason.startswith("role ") for reason in report["incomplete_reasons"]))
         agent = report["orchestration"]["agents"][0]
-        self.assertEqual(
-            ("Theo", "Functional QA Specialist"),
-            (agent["name"], agent["title"]),
-        )
-        self.assertEqual("theo_functional_qa_specialist", agent["task_label"])
+        self.assertNotIn("name", agent)
+        self.assertEqual("Functional QA Specialist", agent["title"])
+        self.assertEqual("functional_qa_specialist", agent["task_label"])
         self.assertEqual(agent["assigned_actor"]["agent_id"], agent["agent_id"])
         self.assertEqual("specialist", agent["actual_executors"][0]["execution_role"])
         self.assertGreater(agent["context_bytes"], 0)
@@ -196,8 +194,8 @@ class HarnessContractFinalizationTests(unittest.TestCase):
             if actor["role"] == "mapper"
         )
         self.assertEqual(
-            ("Maya", "Workflow Mapper", "workflow-discovery"),
-            (mapper["name"], mapper["title"], mapper["invocation"]),
+            ("Workflow Mapper", "workflow-discovery"),
+            (mapper["title"], mapper["invocation"]),
         )
 
     def test_final_report_keeps_product_and_orchestration_verdicts_independent(self) -> None:

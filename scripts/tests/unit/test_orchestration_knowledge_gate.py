@@ -25,10 +25,14 @@ from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_
 from scripts.tests.unit.harness_result_fixtures import handoff_fixture
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
+    attest_fixture_browser_binding,
     bootstrap_decision,
     bootstrap_observation,
+    browser_binding_attestation,
     renew_attachment_lease,
+    revoke_fixture_browser_binding,
 )
+from scripts.tests.unit.harness_execution_fixtures import reserve_ready_assignment
 from scripts.tests.unit.test_memory_cli import enable_learning_workspace, run_cli
 
 
@@ -90,7 +94,6 @@ def setup_for(plan: dict) -> dict:
         "assignments": [
             {
                 "assignment_id": assignment["agent_id"],
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "roster_slot": assignment["roster_slot"],
                 "task_label": assignment["task_label"],
@@ -120,6 +123,8 @@ def initial_state(plan: dict) -> dict:
 
 
 def finish_source(state: dict, plan: dict, handoff: dict | None = None) -> dict:
+    state = reserve_ready_assignment(state, SOURCE_ID)
+    state = attest_fixture_browser_binding(state, SOURCE_ID)
     for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
         state = advance_browser_claim(
             state,
@@ -192,14 +197,21 @@ def finish_source(state: dict, plan: dict, handoff: dict | None = None) -> dict:
                 "summary": "readable",
             }
         state = complete_browser_call(state, result)
-    for event_type in ("release-requested", "release-confirmed"):
-        state = advance_browser_claim(
-            state,
-            plan=plan,
-            event_type=event_type,
-            assignment_id=SOURCE_ID,
-            claim_id="claim-functional",
-        )
+    state = advance_browser_claim(
+        state,
+        plan=plan,
+        event_type="release-requested",
+        assignment_id=SOURCE_ID,
+        claim_id="claim-functional",
+    )
+    state = revoke_fixture_browser_binding(state, SOURCE_ID)
+    state = advance_browser_claim(
+        state,
+        plan=plan,
+        event_type="release-confirmed",
+        assignment_id=SOURCE_ID,
+        claim_id="claim-functional",
+    )
     if handoff is not None:
         attempt_lineage_id = next(
             item["attempt_lineage_id"]
@@ -436,6 +448,8 @@ class OrchestrationKnowledgeGateTests(unittest.TestCase):
         plan = learning_plan()
         before_source = initial_state(plan)
         state = finish_source(before_source, plan)
+        state = reserve_ready_assignment(state, TARGET_ID)
+        state = attest_fixture_browser_binding(state, TARGET_ID)
         peer = peer_artifact(plan, state)
         arguments = {
             "event_type": "claim-requested",
@@ -485,7 +499,7 @@ class OrchestrationKnowledgeGateTests(unittest.TestCase):
         plan = learning_plan()
         unfinished = initial_state(plan)
         peer = peer_artifact(plan, unfinished)
-        with self.assertRaisesRegex(qh.HarnessError, "has not completed"):
+        with self.assertRaisesRegex(qh.HarnessError, "active binding fence"):
             advance_browser_claim(
                 unfinished,
                 event_type="claim-requested",
@@ -497,6 +511,10 @@ class OrchestrationKnowledgeGateTests(unittest.TestCase):
             )
 
         state = finish_source(unfinished, plan)
+        state = reserve_ready_assignment(state, TARGET_ID)
+        state = attest_fixture_browser_binding(state, TARGET_ID)
+        state = reserve_ready_assignment(state, "ux-accessibility-a")
+        state = attest_fixture_browser_binding(state, "ux-accessibility-a")
         peer = peer_artifact(plan, state)
         same_wave = copy.deepcopy(peer)
         same_wave["insights"][0]["source_wave"] = 1
@@ -525,6 +543,8 @@ class OrchestrationKnowledgeGateTests(unittest.TestCase):
     def test_state_validator_rejects_resealed_wave_or_lineage_binding_tampering(self) -> None:
         plan = learning_plan()
         state = finish_source(initial_state(plan), plan)
+        state = reserve_ready_assignment(state, TARGET_ID)
+        state = attest_fixture_browser_binding(state, TARGET_ID)
         peer = peer_artifact(plan, state)
         updated = advance_browser_claim(
             state,
@@ -558,6 +578,31 @@ class OrchestrationKnowledgeGateTests(unittest.TestCase):
 
 
 class OrchestrationKnowledgeGateCliTests(unittest.TestCase):
+    def _prepare_target(self, run_dir: Path) -> None:
+        state_path = run_dir / "orchestration" / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        code, _, errors = run_cli(
+            "orchestration-schedule-ready",
+            "--run-dir", str(run_dir),
+            "--expected-state-digest", state["content_digest"],
+        )
+        self.assertEqual(0, code, errors)
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        input_path = (
+            run_dir / "orchestration" / "inputs"
+            / f"{TARGET_ID}.browser-binding-attestation.json"
+        )
+        qh.atomic_write_json(
+            input_path,
+            browser_binding_attestation(state, TARGET_ID),
+        )
+        code, _, errors = run_cli(
+            "browser-binding-attest",
+            "--run-dir", str(run_dir),
+            "--input", str(input_path),
+        )
+        self.assertEqual(0, code, errors)
+
     def _claim(self, run_dir: Path) -> tuple[int, list[dict], list[dict]]:
         return run_cli(
             "browser-claim-event",
@@ -577,6 +622,7 @@ class OrchestrationKnowledgeGateCliTests(unittest.TestCase):
             expected_peer_digest = json.loads(
                 peer_path.read_text(encoding="utf-8")
             )["content_digest"]
+            self._prepare_target(run_dir)
             code, output, errors = self._claim(run_dir)
             self.assertEqual(0, code, errors)
             state = validate_orchestration_state(
@@ -597,6 +643,7 @@ class OrchestrationKnowledgeGateCliTests(unittest.TestCase):
     def test_handoff_rejects_valid_resealed_peer_swap_after_claim(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             run_dir, plan, peer_path, _ = materialize_cli_peer_run(Path(temporary))
+            self._prepare_target(run_dir)
             code, _, errors = self._claim(run_dir)
             self.assertEqual(0, code, errors)
             state = validate_orchestration_state(

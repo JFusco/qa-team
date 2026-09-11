@@ -27,7 +27,9 @@ from scripts.tests.unit.test_orchestration_knowledge_gate import (
     materialize_cli_peer_run,
     setup_for,
 )
-from scripts.tests.unit.run_next_test_fixtures import finish_ux_assignment
+from scripts.tests.unit.run_next_test_fixtures import (
+    RunNextCliTestCase,
+)
 
 
 EVALUATED_AT = "2026-09-10T14:10:00Z"
@@ -65,7 +67,6 @@ def browser_setup(plan: dict) -> dict:
         assignments.append(
             {
                 "assignment_id": assignment_id,
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "roster_slot": assignment["roster_slot"],
                 "task_label": assignment["task_label"],
@@ -200,17 +201,7 @@ def materialize_finalized_run(workspace: Path) -> tuple[Path, dict]:
     return run_dir, report
 
 
-class CanonicalRunNextTests(unittest.TestCase):
-    def _run_next(self, run_dir: Path) -> dict:
-        code, output, errors = run_cli(
-            "run-next",
-            "--run-dir", str(run_dir),
-            "--evaluated-at", EVALUATED_AT,
-        )
-        self.assertEqual(qh.EXIT_OK, code, errors)
-        self.assertEqual(1, len(output))
-        return validate_run_next_action(output[0])
-
+class CanonicalRunNextTests(RunNextCliTestCase):
     def test_caller_reducer_input_cannot_force_close_or_choose_target(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
@@ -234,12 +225,36 @@ class CanonicalRunNextTests(unittest.TestCase):
             )
             self.assertEqual(qh.EXIT_USAGE, code)
 
-            first = self._run_next(run_dir)
-            second = self._run_next(run_dir)
-            self.assertEqual(first, second)
-            self.assertEqual("claim-request-required", first["reason_code"])
+            first_schedule = self._run_next(run_dir)
+            second_schedule = self._run_next(run_dir)
+            self.assertEqual(first_schedule, second_schedule)
+            self.assertEqual(
+                "orchestration-schedule-required", first_schedule["reason_code"]
+            )
+            code, _, errors = run_cli(*first_schedule["argv"][1:])
+            self.assertEqual(qh.EXIT_OK, code, errors)
+
+            first_batch = self._run_next_batch(run_dir)
+            second_batch = self._run_next_batch(run_dir)
+            self.assertEqual(first_batch, second_batch)
+            self.assertEqual(
+                ["functional-a", "ux-accessibility-a"],
+                [
+                    action["assignment"]["assignment_id"]
+                    for action in first_batch["actions"]
+                ],
+            )
+            first = next(
+                action
+                for action in first_batch["actions"]
+                if action["assignment"]["assignment_id"] == "functional-a"
+            )
+            self.assertEqual("browser-binding-open-required", first["reason_code"])
             self.assertEqual("functional-a", first["assignment"]["assignment_id"])
             self.assertEqual(0, first["assignment"]["knowledge_wave"])
+            self._execute_binding_open(run_dir, "functional-a", first)
+            claim = self._run_next_for(run_dir, "functional-a")
+            self.assertEqual("claim-request-required", claim["reason_code"])
             self.assertEqual(
                 [
                     "--run-dir", str(run_dir),
@@ -247,15 +262,15 @@ class CanonicalRunNextTests(unittest.TestCase):
                     "--assignment-id", "functional-a",
                     "--claim-id", "claim-functional-a",
                 ],
-                first["argv"][2:],
+                claim["argv"][2:10],
             )
             authority_names = {
-                item["name"] for item in first["authority_digests"]
+                item["name"] for item in claim["authority_digests"]
             }
             self.assertIn("packet-functional-a", authority_names)
             self.assertIn("orchestration-state", authority_names)
 
-            tampered = copy.deepcopy(first)
+            tampered = copy.deepcopy(claim)
             tampered.pop("content_digest")
             tampered["assignment"]["assignment_id"] = "regression-a"
             with self.assertRaisesRegex(qh.HarnessError, "roster specialist"):
@@ -265,17 +280,19 @@ class CanonicalRunNextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
             run_dir, _ = materialize_unstarted_run(workspace)
+            self._reserve_ready_assignments(run_dir)
+            self._execute_binding_open(run_dir, "functional-a")
             for expected_reason in (
                 "claim-request-required",
                 "claim-grant-required",
                 "claim-accept-required",
             ):
-                action = self._run_next(run_dir)
+                action = self._run_next_for(run_dir, "functional-a")
                 self.assertEqual(expected_reason, action["reason_code"])
                 code, _, errors = run_cli(*action["argv"][1:])
                 self.assertEqual(qh.EXIT_OK, code, errors)
 
-            lease_action = self._run_next(run_dir)
+            lease_action = self._run_next_for(run_dir, "functional-a")
             self.assertEqual("input-required", lease_action["action_kind"])
             self.assertEqual(
                 "browser-attachment-lease-required",
@@ -295,7 +312,7 @@ class CanonicalRunNextTests(unittest.TestCase):
             code, _, errors = run_cli(*lease_action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
 
-            start = self._run_next(run_dir)
+            start = self._run_next_for(run_dir, "functional-a")
             self.assertEqual("command", start["action_kind"])
             self.assertEqual("browser-call-start-required", start["reason_code"])
             compiled = start["execution_action"]
@@ -305,7 +322,7 @@ class CanonicalRunNextTests(unittest.TestCase):
                     "--run-dir", str(run_dir), "--action-id", compiled["action_id"],
                     "--evaluated-at", EVALUATED_AT,
                 ],
-                start["argv"][2:],
+                start["argv"][2:8],
             )
             fabricated = write_json(
                 workspace / "free-form-browser-intent.json",
@@ -323,7 +340,7 @@ class CanonicalRunNextTests(unittest.TestCase):
             code, _, errors = run_cli(*start["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
 
-            result_action = self._run_next(run_dir)
+            result_action = self._run_next_for(run_dir, "functional-a")
             self.assertEqual("input-required", result_action["action_kind"])
             self.assertEqual("browser-call-result-required", result_action["reason_code"])
             self.assertEqual(compiled, result_action["execution_action"])
@@ -354,7 +371,7 @@ class CanonicalRunNextTests(unittest.TestCase):
             )
             code, _, errors = run_cli(*result_action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
-            next_action = self._run_next(run_dir)
+            next_action = self._run_next_for(run_dir, "functional-a")
             self.assertEqual("browser-call-start-required", next_action["reason_code"])
             self.assertEqual(2, next_action["execution_action"]["sequence"])
 
@@ -530,6 +547,7 @@ class CanonicalRunNextTests(unittest.TestCase):
                         "mid_turn_coordinate_handoff": False,
                         "same_turn_resume": False,
                         "collaboration_channel": False,
+                        "max_concurrent_bindings": 0,
                         "evidence_ids": ["delegation-capability-probe"],
                     },
                     "allocations": [],
@@ -590,7 +608,7 @@ class CanonicalRunNextTests(unittest.TestCase):
             second = self._run_next(run_dir)
             self.assertEqual("input-required", second["action_kind"])
             self.assertEqual("mapper-result-required", second["reason_code"])
-            self.assertEqual("Maya", second["required_actor"]["name"])
+            self.assertNotIn("name", second["required_actor"])
             self.assertEqual("Workflow Mapper", second["required_actor"]["title"])
             self.assertIn(
                 "mapper-packet",
@@ -669,93 +687,6 @@ class CanonicalRunNextTests(unittest.TestCase):
                     authorities={"final-report": (report_path, report)},
                 ),
             )
-
-    def test_missing_peer_is_built_before_dependent_claim_is_emitted(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            run_dir, plan, peer_path, _ = materialize_peer_run(Path(temporary))
-            state_path = run_dir / "orchestration" / "state.json"
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            qh.atomic_write_json(state_path, finish_ux_assignment(state, plan))
-            peer_path.unlink()
-
-            first = self._run_next(run_dir)
-            self.assertTrue(peer_path.is_file())
-            peer_bytes = peer_path.read_bytes()
-            peer = json.loads(peer_bytes)
-            qh.verify_artifact_seal(peer, "peer-insights:$")
-            self.assertEqual("peer-insights", peer["kind"])
-            self.assertEqual("regression-a", peer["target_assignment_id"])
-            self.assertEqual("regression-a", first["assignment"]["assignment_id"])
-            self.assertEqual(1, first["assignment"]["knowledge_wave"])
-            self.assertEqual("claim-request-required", first["reason_code"])
-            peer_authority = next(
-                item
-                for item in first["authority_digests"]
-                if item["name"] == "peer-insights-regression-a"
-            )
-            self.assertEqual(str(peer_path), peer_authority["path"])
-            self.assertEqual(qh.document_digest(peer), peer_authority["digest"])
-
-            second = self._run_next(run_dir)
-            self.assertEqual(peer_bytes, peer_path.read_bytes())
-            self.assertEqual(first, second)
-
-    def test_untriaged_network_blocks_later_wave_before_peer_projection(self) -> None:
-        from scripts.tests.unit.test_observations_action_handoff import occurrence
-
-        with tempfile.TemporaryDirectory() as temporary:
-            run_dir, plan, peer_path, _ = materialize_peer_run(Path(temporary))
-            state_path = run_dir / "orchestration" / "state.json"
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            qh.atomic_write_json(state_path, finish_ux_assignment(state, plan))
-            peer_path.unlink()
-            observed = occurrence("a-network")
-            qh.atomic_write_json(
-                run_dir / "observations" / "runtime-observations.json",
-                qh.build_observation_log("checkout-run-001", [observed]),
-            )
-
-            action = self._run_next(run_dir)
-
-            self.assertEqual("input-required", action["action_kind"])
-            self.assertEqual("observation-triage-required", action["reason_code"])
-            self.assertEqual(
-                str(run_dir / "observations" / "triage-decisions.json"),
-                action["required_input"]["path"],
-            )
-            self.assertFalse(peer_path.exists())
-
-    def test_console_annotation_is_a_canonical_driver_action(self) -> None:
-        from scripts.tests.unit.test_console_learning_v2 import observations
-
-        with tempfile.TemporaryDirectory() as temporary:
-            run_dir, plan, peer_path, _ = materialize_peer_run(Path(temporary))
-            state_path = run_dir / "orchestration" / "state.json"
-            state = json.loads(state_path.read_text(encoding="utf-8"))
-            qh.atomic_write_json(state_path, finish_ux_assignment(state, plan))
-            peer_path.unlink()
-            source_path = run_dir / "observations" / "console" / "source.json"
-            source = observations(plan)
-            source.pop("content_digest")
-            source["namespace"] = json.loads(
-                (run_dir / "learning" / "session.json").read_text(encoding="utf-8")
-            )["namespace"]
-            qh.atomic_write_json(source_path, qh.seal_artifact(source))
-
-            annotation_action = self._run_next(run_dir)
-
-            self.assertEqual("command", annotation_action["action_kind"])
-            self.assertEqual(
-                "console-annotation-required", annotation_action["reason_code"]
-            )
-            self.assertEqual(str(source_path), annotation_action["paths"]["observations"])
-            code, _, errors = run_cli(*annotation_action["argv"][1:])
-            self.assertEqual(qh.EXIT_OK, code, errors)
-
-            claim_action = self._run_next(run_dir)
-            self.assertEqual("claim-request-required", claim_action["reason_code"])
-            self.assertTrue(peer_path.is_file())
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,9 +26,12 @@ from qa_harness_lib.orchestration.workflow import (
 from qa_harness_lib.planning.execution import validate_execution_queue
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
+    attest_fixture_browser_binding,
     lead_attachment_lease_observation,
     renew_attachment_lease,
+    revoke_fixture_browser_binding,
 )
+from scripts.tests.unit.harness_execution_fixtures import reserve_ready_assignment
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.test_orchestration_knowledge_gate import initial_state
 
@@ -45,6 +48,8 @@ def _plan_packet_state() -> tuple[dict, dict, dict]:
         if item["assignment_id"] == ASSIGNMENT_ID
     )
     state = initial_state(plan)
+    state = reserve_ready_assignment(state, ASSIGNMENT_ID)
+    state = attest_fixture_browser_binding(state, ASSIGNMENT_ID)
     for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
         state = advance_browser_claim(
             state,
@@ -119,6 +124,55 @@ def _finish_queue(state: dict, plan: dict, packet: dict) -> dict:
             },
         )
     return state
+
+
+def _transition_to_bound_lead_fallback(
+    state: dict,
+) -> tuple[dict, str]:
+    """Close the specialist call, revoke it, bind Lead, and transfer lineage."""
+
+    before = state["browser_calls"][-1]["before"]
+    specialist_call_id = before["call_id"]
+    state = complete_browser_call(
+        state,
+        {
+            "call_id": specialist_call_id,
+            "executor_agent_id": before["executor_agent_id"],
+            "executor_role": before["executor_role"],
+            "executor": before["executor"],
+            "status": "interrupted",
+            "mutation_outcome": "not-applicable",
+            "observed": {"predicate": "accessible", "value": False},
+            "evidence_ids": [],
+            "interruption_reason": "ownership-conflict",
+            "worker_responsive": True,
+        },
+    )
+    state = revoke_fixture_browser_binding(
+        state, ASSIGNMENT_ID, reason="fallback"
+    )
+    state = attest_fixture_browser_binding(state, ASSIGNMENT_ID)
+    return (
+        transition_to_lead_fallback(
+            state,
+            {
+                "assignment_id": ASSIGNMENT_ID,
+                "failed_call_id": specialist_call_id,
+                "lead_claim_id": "claim-lead-functional-a",
+                "lead_readiness_call_id": "lead-readiness-functional-a",
+                "status": "interrupted",
+                "interruption_reason": "ownership-conflict",
+                "worker_responsive": True,
+                "observed": {"predicate": "accessible", "value": False},
+                "evidence_ids": [],
+                "evaluated_at": LEASE_EVALUATED_AT,
+                "attachment_lease": lead_attachment_lease_observation(
+                    state, ASSIGNMENT_ID
+                ),
+            },
+        ),
+        specialist_call_id,
+    )
 
 
 def _reseal_action(action: dict, **changes: object) -> dict:
@@ -280,14 +334,21 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
     def test_resealed_release_cannot_hide_a_truncated_queue(self) -> None:
         plan, packet, state = _plan_packet_state()
         state = _finish_queue(state, plan, packet)
-        for event_type in ("release-requested", "release-confirmed"):
-            state = advance_browser_claim(
-                state,
-                plan=plan,
-                event_type=event_type,
-                assignment_id=ASSIGNMENT_ID,
-                claim_id=CLAIM_ID,
-            )
+        state = advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-requested",
+            assignment_id=ASSIGNMENT_ID,
+            claim_id=CLAIM_ID,
+        )
+        state = revoke_fixture_browser_binding(state, ASSIGNMENT_ID)
+        state = advance_browser_claim(
+            state,
+            plan=plan,
+            event_type="release-confirmed",
+            assignment_id=ASSIGNMENT_ID,
+            claim_id=CLAIM_ID,
+        )
         truncated = copy.deepcopy(state)
         truncated.pop("content_digest")
         truncated["browser_calls"] = truncated["browser_calls"][:1]
@@ -324,6 +385,16 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
         changed_before.pop("content_digest")
         substituted_action["browser_calls"][-1]["before"] = qh.seal_artifact(
             changed_before
+        )
+        lane = next(
+            item
+            for item in substituted_action["assignment_lanes"]
+            if item["assignment_id"] == ASSIGNMENT_ID
+        )
+        lane.pop("content_digest")
+        lane["open_call_id"] = changed_before["call_id"]
+        substituted_action["assignment_lanes"] = qh.replace_assignment_lane(
+            substituted_action["assignment_lanes"], qh.seal_artifact(lane)
         )
         substituted_action = qh.seal_artifact(substituted_action)
 
@@ -368,25 +439,7 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
             state, plan, packet, readiness["action_id"],
             evaluated_at=LEASE_EVALUATED_AT,
         )
-        specialist_call_id = state["browser_calls"][-1]["before"]["call_id"]
-        state = transition_to_lead_fallback(
-            state,
-            {
-                "assignment_id": ASSIGNMENT_ID,
-                "failed_call_id": specialist_call_id,
-                "lead_claim_id": "claim-lead-functional-a",
-                "lead_readiness_call_id": "lead-readiness-functional-a",
-                "status": "interrupted",
-                "interruption_reason": "ownership-conflict",
-                "worker_responsive": True,
-                "observed": {"predicate": "accessible", "value": False},
-                "evidence_ids": [],
-                "evaluated_at": LEASE_EVALUATED_AT,
-                "attachment_lease": lead_attachment_lease_observation(
-                    state, ASSIGNMENT_ID
-                ),
-            },
-        )
+        state, specialist_call_id = _transition_to_bound_lead_fallback(state)
 
         lead_before = state["browser_calls"][-1]["before"]
         self.assertEqual(readiness, lead_before["execution_action"])
@@ -455,25 +508,7 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
             state, plan, packet, readiness["action_id"],
             evaluated_at=LEASE_EVALUATED_AT,
         )
-        specialist_call_id = state["browser_calls"][-1]["before"]["call_id"]
-        state = transition_to_lead_fallback(
-            state,
-            {
-                "assignment_id": ASSIGNMENT_ID,
-                "failed_call_id": specialist_call_id,
-                "lead_claim_id": "claim-lead-functional-a",
-                "lead_readiness_call_id": "lead-readiness-functional-a",
-                "status": "interrupted",
-                "interruption_reason": "ownership-conflict",
-                "worker_responsive": True,
-                "observed": {"predicate": "accessible", "value": False},
-                "evidence_ids": [],
-                "evaluated_at": LEASE_EVALUATED_AT,
-                "attachment_lease": lead_attachment_lease_observation(
-                    state, ASSIGNMENT_ID
-                ),
-            },
-        )
+        state, _ = _transition_to_bound_lead_fallback(state)
         tampered = copy.deepcopy(state)
         tampered.pop("content_digest")
         before = tampered["browser_calls"][-1]["before"]

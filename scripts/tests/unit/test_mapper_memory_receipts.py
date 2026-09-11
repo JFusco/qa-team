@@ -123,9 +123,9 @@ class MapperMemoryReceiptTests(unittest.TestCase):
                 result, packet, intake, evaluated_at=EVALUATED_AT
             )
 
-            self.assertEqual("Maya", packet["name"])
+            self.assertNotIn("name", packet)
             self.assertEqual("Workflow Mapper", packet["title"])
-            self.assertEqual("maya_workflow_mapper", packet["task_label"])
+            self.assertEqual("workflow_mapper", packet["task_label"])
             self.assertEqual("delivered", receipt["memory"]["status"])
             row = receipt["memory"]["records"][0]
             self.assertEqual("not-exercised", row["use"])

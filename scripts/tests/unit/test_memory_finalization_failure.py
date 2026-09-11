@@ -19,6 +19,7 @@ from scripts.tests.unit.test_memory_binding import (
 from scripts.tests.unit.test_memory_cli import run_cli
 from scripts.tests.unit.test_memory_e2e import finalize_canonical_run
 from scripts.tests.unit.test_orchestration_knowledge_gate import learning_plan
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 
 
 EVALUATED_AT = "2026-09-10T14:10:00Z"
@@ -76,12 +77,13 @@ class MemoryFinalizationFailureTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
-            self.assertEqual("complete", output[-1]["action_kind"])
+            action = single_run_next_action(output)
+            self.assertEqual("complete", action["action_kind"])
             self.assertEqual(
-                "run-complete-learning-blocked", output[-1]["reason_code"]
+                "run-complete-learning-blocked", action["reason_code"]
             )
             self.assertEqual(
-                "memory-doctor", output[-1]["learning_diagnosis"]["next_action"]
+                "memory-doctor", action["learning_diagnosis"]["next_action"]
             )
 
             tampered = dict(failure)
