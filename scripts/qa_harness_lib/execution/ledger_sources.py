@@ -15,7 +15,10 @@ from ..core import (
     expect_string,
     fail,
 )
-from ..orchestration.lineage import validate_lead_takeover_authority
+from ..orchestration.lineage import (
+    validate_execution_proof,
+    validate_lead_takeover_authority,
+)
 
 __all__ = ["validate_ledger_sources"]
 
@@ -38,7 +41,11 @@ def validate_ledger_sources(
                 "file", "agent_id", "assignment_id", "attempt_lineage_id",
                 "model", "reasoning_effort", "roles", "validation",
             },
-            optional={"execution_authority", "lineage_authority"},
+            optional={
+                "execution_authority",
+                "lineage_authority",
+                "execution_proof",
+            },
         )
         expect_string(source["file"], f"{source_path}.file")
         agent_id = expect_stable_id(source["agent_id"], f"{source_path}.agent_id")
@@ -86,12 +93,48 @@ def validate_ledger_sources(
                 "handoff_digest", "packet_digest", "specialist_receipt_digest",
                 "lead_status",
             },
+            optional={"execution_proof_digest"},
         )
         for field in ("handoff_digest", "packet_digest", "specialist_receipt_digest"):
             expect_digest(proof[field], f"{source_path}.validation.{field}")
         if proof["lead_status"] != "passed":
             fail("ledger sources require passed Lead validation", f"{source_path}.validation.lead_status")
+        execution_proof = source.get("execution_proof")
+        if (execution_proof is None) != ("execution_proof_digest" not in proof):
+            fail(
+                "ledger execution proof and validation digest must be present together",
+                source_path,
+            )
+        if execution_proof is not None:
+            execution_proof = validate_execution_proof(
+                execution_proof, f"{source_path}.execution_proof"
+            )
+            expect_digest(
+                proof["execution_proof_digest"],
+                f"{source_path}.validation.execution_proof_digest",
+            )
+            if proof["execution_proof_digest"] != execution_proof["content_digest"]:
+                fail(
+                    "ledger validation does not bind its execution proof",
+                    f"{source_path}.validation.execution_proof_digest",
+                )
+            expected_proof_bindings = {
+                "assignment_id": assignment_id,
+                "attempt_lineage_id": lineage_id,
+                "executor_agent_id": agent_id,
+            }
+            for field, expected in expected_proof_bindings.items():
+                if execution_proof[field] != expected:
+                    fail(
+                        "ledger execution proof does not match its source",
+                        f"{source_path}.execution_proof.{field}",
+                    )
         lineage_authority = source.get("lineage_authority")
+        if lineage_authority is not None and execution_proof is None:
+            fail(
+                "orchestration-bound ledger source requires execution proof",
+                f"{source_path}.execution_proof",
+            )
         if lineage_authority is not None:
             authority = expect_object(
                 lineage_authority, f"{source_path}.lineage_authority"

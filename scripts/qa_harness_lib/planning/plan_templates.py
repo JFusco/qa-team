@@ -12,10 +12,11 @@ from ..core import (
     finding_key,
 )
 from .intake import build_intake_template
+from .plan import project_knowledge_dependencies
 
 
 def build_plan_template(run_id: str) -> dict[str, Any]:
-    return {
+    return project_knowledge_dependencies({
         "schema_version": SCHEMA_VERSION,
         "kind": "plan",
         "run_id": run_id,
@@ -172,6 +173,17 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                         "step_id": "open-workflow",
                         "action": "Open the planned workflow.",
                         "expected_state": "The first actionable state is visible.",
+                        "execution": [
+                            {
+                                "operation_id": "open-workflow-page",
+                                "action": "navigate",
+                                "target": {"kind": "url", "value": "/replace-with-path"},
+                                "parameters": {},
+                                "expected": {"predicate": "url-equals", "value": "/replace-with-path"},
+                                "mutation": "none",
+                                "timeout_ms": 30000,
+                            }
+                        ],
                         "source": {
                             "kind": "user-instruction",
                             "reference": "replace-with-run-request-reference",
@@ -181,6 +193,17 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                         "step_id": "complete-input",
                         "action": "Complete the required workflow input.",
                         "expected_state": "The workflow permits progression after valid input.",
+                        "execution": [
+                            {
+                                "operation_id": "complete-primary-input",
+                                "action": "fill",
+                                "target": {"kind": "label", "value": "replace-with-field-label", "exact": True},
+                                "parameters": {"value": "replace-with-synthetic-value"},
+                                "expected": {"predicate": "value-equals", "value": "replace-with-synthetic-value"},
+                                "mutation": "none",
+                                "timeout_ms": 10000,
+                            }
+                        ],
                         "source": {
                             "kind": "requirement",
                             "reference": "replace-with-requirement-reference",
@@ -190,6 +213,17 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                         "step_id": "submit",
                         "action": "Submit the completed workflow.",
                         "expected_state": "The completed state is visible and persists.",
+                        "execution": [
+                            {
+                                "operation_id": "submit-workflow",
+                                "action": "click",
+                                "target": {"kind": "role", "role": "button", "name": "replace-with-submit-name", "exact": True},
+                                "parameters": {},
+                                "expected": {"predicate": "mutation-applied", "value": True},
+                                "mutation": "create",
+                                "timeout_ms": 30000,
+                            }
+                        ],
                         "source": {
                             "kind": "requirement",
                             "reference": "completion-persists",
@@ -310,15 +344,37 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
         ],
         "agent_assignments": [
             {
-                "agent_id": "qa-example",
+                "agent_id": "functional-example",
+                "name": "Theo",
+                "title": "Functional QA Specialist",
+                "roster_slot": 1,
+                "task_label": "theo_functional_qa_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
-                "roles": ["functional", "regression", "ux-accessibility"],
-                "case_ids": [
-                    "example-workflow.primary-path.desktop",
-                    "example-workflow.regression.desktop",
-                    "example-workflow.ux-keyboard.desktop",
-                ],
+                "roles": ["functional"],
+                "case_ids": ["example-workflow.primary-path.desktop"],
+            },
+            {
+                "agent_id": "regression-example",
+                "name": "Lena",
+                "title": "Regression QA Specialist",
+                "roster_slot": 1,
+                "task_label": "lena_regression_qa_specialist",
+                "model": "gpt-5.6-luna",
+                "reasoning_effort": "low",
+                "roles": ["regression"],
+                "case_ids": ["example-workflow.regression.desktop"],
+            },
+            {
+                "agent_id": "ux-accessibility-example",
+                "name": "Iris",
+                "title": "UX & Accessibility Specialist",
+                "roster_slot": 1,
+                "task_label": "iris_ux_accessibility_specialist",
+                "model": "gpt-5.6-luna",
+                "reasoning_effort": "low",
+                "roles": ["ux-accessibility"],
+                "case_ids": ["example-workflow.ux-keyboard.desktop"],
             }
         ],
-    }
+    })

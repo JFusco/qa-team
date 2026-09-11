@@ -25,6 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    action_selection_fixture,
     attachment_results,
     capture_index_fixture,
     existing_screenshot_evidence,
@@ -206,7 +207,11 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         invalid["executions"][0]["status"] = "pass"
         for result in invalid["executions"][0]["checkpoint_results"]:
             result["status"] = "pass"
-            result["observed"] = "The expected checkpoint state was observed."
+            for action_result in result["action_results"]:
+                action_result["status"] = "completed"
+                action_result["expectation_outcome"] = "matched"
+                if action_result["observed"]["predicate"] == "mutation-applied":
+                    action_result["observed"]["value"] = True
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(invalid, self.plan)
         self.assertEqual(qh.EXIT_VALIDATION, caught.exception.exit_code)
@@ -569,9 +574,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         manifest = qh.build_manifest(self.plan, ledger, scan)
         key = manifest["entries"][0]["tracking_key"]
         review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )

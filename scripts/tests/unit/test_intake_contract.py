@@ -337,6 +337,11 @@ class IntakeContractTests(unittest.TestCase):
                 for instruction in packet["role_guidance"]
             )
         )
+        tampered = copy.deepcopy(packet)
+        tampered.pop("content_digest")
+        tampered["title"] = "Generic Mapper"
+        with self.assertRaisesRegex(qh.HarnessError, "canonical Mapper packet"):
+            qh.validate_mapper_packet(qh.seal_artifact(tampered), intake)
 
     def test_only_one_post_discovery_batch_is_allowed(self) -> None:
         intake = copy.deepcopy(plan_fixture(mode="draft")["contract"]["intake"])
@@ -611,6 +616,8 @@ class IntakeContractTests(unittest.TestCase):
                         "mapper-packet",
                         "--intake",
                         "intake.json",
+                        "--run-dir",
+                        ".qa/runs/qa-run-001",
                         "--out",
                         "mapper.json",
                     ]

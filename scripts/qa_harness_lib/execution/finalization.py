@@ -12,11 +12,11 @@ from ..core import (
     FINAL_PASS,
     FINAL_PASS_WITH_ISSUES,
     SCHEMA_VERSION,
-    SPECIALIST_ROLE_VALUES,
     TICKET_RESULT_VALUES,
     canonical_json,
     document_digest,
     fail,
+    seal_artifact,
     verify_artifact_seal,
 )
 from ..tickets.tracking import validate_ticket_results
@@ -27,7 +27,7 @@ from ..tickets.summary import build_developer_action_review, summarize_ticket_co
 from ..tickets.action_review import selected_actions_by_tracking, validate_action_authority, validate_selected_ticket_results
 from ..tickets.ticket_action import ticket_action_digests_by_tracking
 from ..remediation.pr import validate_pr_manifest, validate_pr_results
-from ..remediation.support import latest_fix_handoffs
+from ..remediation.support import TERMINAL_DECISION_OPTIONS, latest_fix_handoffs, terminal_decision_cluster_ids
 from ..remediation.workflow import (
     validate_commit_results,
     validate_fix_handoff,
@@ -39,8 +39,8 @@ from ..remediation.retest import (
     validate_resolution_results,
     validate_retest_handoff,
 )
-from ..planning.routing import build_agent_packets
-from ..planning.intake import blocking_intake_questions
+from ..memory.feedback import finalize_memory_learning_summary, resolve_memory_learning
+from .agent_summary import summarize_agents
 from .outcomes import derive_independent_verdicts, with_orchestration_blockers
 from .report_context import append_runtime_observation_action_board, summarize_runtime_observations
 __all__ = [
@@ -72,165 +72,6 @@ def _summarize_coverage(
         if blocked_attempts and row["disposition"] != "blocked":
             residual.append(f"{case_id}: blocked attempts retained ({', '.join(sorted(blocked_attempts))})")
     return coverage_counts, checkpoint_counts, critical_gaps, residual
-
-def _summarize_agents(
-    plan: dict[str, Any], ledger: dict[str, Any],
-    fix_handoffs: list[tuple[str, dict[str, Any]]] | None,
-    retest_handoffs: list[dict[str, Any]] | None,
-    critical_gaps: list[str], residual: list[str],
-    memory_selection: dict[str, Any] | None = None,
-) -> tuple[list[dict[str, Any]], set[str], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
-    executions_by_agent: dict[str, list[dict[str, Any]]] = {}
-    for row in ledger["coverage"]:
-        for execution in row["executions"]:
-            assignment_id = execution.get(
-                "source_assignment_id", execution["source_agent"]
-            )
-            executions_by_agent.setdefault(assignment_id, []).append(execution)
-    agent_packets = build_agent_packets(plan, memory_selection)
-    packet_by_agent = {
-        packet["agent_id"]: packet for packet in agent_packets["packets"]
-    }
-    blocked_by_agent = {
-        item["agent_id"]: item["blocked_cases"]
-        for item in agent_packets["blocked_assignments"]
-    }
-    planned_agent_summaries = []
-    for assignment in sorted(plan["agent_assignments"], key=lambda item: item["agent_id"]):
-        agent_executions = executions_by_agent.get(assignment["agent_id"], [])
-        packet = packet_by_agent.get(assignment["agent_id"])
-        blocked_cases = blocked_by_agent.get(assignment["agent_id"], [])
-        executable_case_ids = packet["case_ids"] if packet else []
-        planned_agent_summaries.append(
-            {
-                "agent_id": assignment["agent_id"],
-                "model": assignment["model"],
-                "reasoning_effort": assignment["reasoning_effort"],
-                "roles": assignment["roles"],
-                "planned_case_ids": assignment["case_ids"],
-                "executable_case_ids": executable_case_ids,
-                "blocked_cases": blocked_cases,
-                "executed_case_ids": sorted({item["case_id"] for item in agent_executions}),
-                "status": (
-                    "invoked"
-                    if agent_executions
-                    else "blocked-by-intake"
-                    if blocked_cases and not executable_case_ids
-                    else "not-invoked"
-                ),
-                "context_bytes": packet["context_bytes"] if packet else 0,
-                "context_digest": packet["context_digest"] if packet else None,
-                **(
-                    {"escalation_of": assignment["escalation_of"]}
-                    if "escalation_of" in assignment
-                    else {}
-                ),
-            }
-        )
-    planned_roles = {role for packet in agent_packets["packets"] for role in packet["roles"]}
-    observed_executions = [
-        execution
-        for row in ledger["coverage"]
-        for execution in row["executions"]
-        if execution["status"] in {"pass", "fail", "needs-product-decision"}
-    ]
-    if not observed_executions:
-        reason = "run: no browser execution reached an observable pass, fail, or product-decision outcome"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    if not any("ui" in row["evidence_dimensions"] for row in ledger["coverage"]):
-        reason = "run: no reviewed browser UI evidence was recorded"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    discovery = plan["contract"]["discovery"]
-    if discovery["status"] == "blocked":
-        reason = f"discovery: blocked ({'; '.join(discovery['reasons'])})"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    if discovery["status"] == "intake-blocked":
-        reason = f"discovery: blocked by intake ({'; '.join(discovery['reasons'])})"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    if discovery["cleanup"]["status"] in {"blocked", "pending"}:
-        reason = f"discovery: cleanup {discovery['cleanup']['status']}"
-        residual.append(reason)
-        if plan["contract"]["safety"]["cleanup"] == "required":
-            critical_gaps.append(reason)
-
-    invoked_roles = {
-        execution["source_role"]
-        for row in ledger["coverage"]
-        for execution in row["executions"]
-    }
-    if discovery["status"] in {"performed", "blocked"}:
-        invoked_roles.add("mapper")
-    for _, handoff in fix_handoffs or []:
-        invoked_roles.update(handoff["source"]["roles"])
-    for handoff in retest_handoffs or []:
-        invoked_roles.update(handoff["source"]["roles"])
-    role_reasons = {
-        "mapper": "workflow discovery was not required by the risk triggers",
-        "functional": "no functional coverage was routed",
-        "regression": "no regression tier, shared-risk, explicit regression, or remediation-retest coverage was routed",
-        "ux-accessibility": "no matching usability, responsive, keyboard, focus, semantic, or visual human criteria were routed",
-        "cms-authoring": "no human CMS authoring criteria were routed",
-        "fixer": "authorized remediation did not require a fixer",
-        "independent-retest": "no remediated change required independent retest",
-    }
-    intake = plan["contract"]["intake"]
-    intake_blocking = blocking_intake_questions(intake)
-    open_intake_questions = [
-        {
-            "question_id": question["question_id"],
-            "topic": question["topic"],
-            "prompt": question["prompt"],
-            "source": question["source"],
-            "impacts": question["impacts"],
-            "targets": question["targets"],
-            "gates": question["gates"],
-        }
-        for question in intake["questions"]
-        if question["status"] == "open"
-    ]
-    for question in open_intake_questions:
-        reason = f"intake question {question['question_id']}: unresolved"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    for block in intake["blocked_work"]:
-        reason = f"intake blocked work {block['block_id']}: {block['description']}"
-        critical_gaps.append(reason)
-        residual.append(reason)
-    blocked_role_questions: dict[str, set[str]] = {
-        role: set(question_ids)
-        for role, question_ids in intake_blocking["roles"].items()
-    }
-    if intake_blocking["mapper"]:
-        blocked_role_questions["mapper"] = set(intake_blocking["mapper"])
-    for block in intake["blocked_work"]:
-        for role in block["role_ids"]:
-            blocked_role_questions.setdefault(role, set()).update(block["question_ids"])
-    blocked_roles = [
-        {"role": role, "question_ids": sorted(question_ids)}
-        for role, question_ids in sorted(blocked_role_questions.items())
-    ]
-    all_logical_roles = {"mapper", *SPECIALIST_ROLE_VALUES, "fixer", "independent-retest"}
-    skipped_roles = [
-        {"role": role, "reason": role_reasons[role]}
-        for role in sorted(
-            all_logical_roles - invoked_roles - planned_roles - set(blocked_role_questions)
-        )
-    ]
-    return (
-        planned_agent_summaries,
-        invoked_roles,
-        blocked_roles,
-        skipped_roles,
-        agent_packets,
-        open_intake_questions,
-        intake,
-        discovery,
-    )
-
 def _summarize_tickets_findings_cleanup(
     plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
     result_map: dict[str, dict[str, Any]], discovery: dict[str, Any],
@@ -372,10 +213,6 @@ def _summarize_remediation(
                 answer_map = {
                     item["decision_id"]: item for item in decision_results["answers"]
                 }
-            terminal_choices = {
-                "keep-ticket-only", "suppress-finding", "keep-private-hold", "stop-remediation",
-                "hold", "keep-draft", "abandon-patch",
-            }
             decisions = []
             for decision in expected_queue["decisions"]:
                 answer = answer_map.get(decision["decision_id"])
@@ -385,12 +222,19 @@ def _summarize_remediation(
                     remediation_incomplete.append(
                         f"{decision['finding_key']}: selectable decision required ({decision['blocker']})"
                     )
-                elif answer["selected_option"] not in terminal_choices:
+                elif answer["selected_option"] not in TERMINAL_DECISION_OPTIONS:
                     remediation_incomplete.append(
                         f"{decision['finding_key']}: selected action requires a newly bound remediation plan"
                     )
             remediation_summary["decisions"] = decisions
-            cluster_map = {item["cluster_id"]: item for item in remediation_plan["clusters"]}
+            terminal_clusters = terminal_decision_cluster_ids(
+                remediation_plan, expected_queue, answer_map
+            )
+            cluster_map = {
+                item["cluster_id"]: item
+                for item in remediation_plan["clusters"]
+                if item["cluster_id"] not in terminal_clusters
+            }
             pr_result_map: dict[str, dict[str, Any]] = {}
             if cluster_map:
                 validated_fixes = fix_handoffs or []
@@ -512,9 +356,7 @@ def _summarize_remediation(
                     }
                 )
             remediation_summary["status"] = "complete" if not remediation_incomplete else "incomplete"
-
     return remediation_contract, remediation_incomplete, remediation_summary
-
 def _derive_outcome(
     ledger: dict[str, Any], residual: list[str], critical_gaps: list[str],
     ticket_incomplete: list[str], finding_incomplete: list[str],
@@ -571,7 +413,6 @@ def _derive_outcome(
         verdict,
         exit_code,
     )
-
 def finalize_run(
     plan: dict[str, Any],
     ledger: dict[str, Any],
@@ -589,7 +430,14 @@ def finalize_run(
     resolution_results: dict[str, Any] | None = None,
     decision_queue: dict[str, Any] | None = None,
     decision_results: dict[str, Any] | None = None,
+    learning_effective_mode: str = "read-write",
     memory_selection: dict[str, Any] | None = None,
+    agent_packet_index: dict[str, Any] | None = None,
+    agent_packets: Any | None = None,
+    handoff_validation_receipts: dict[str, dict[str, Any]] | None = None,
+    memory_feedback: dict[str, Any] | None = None,
+    mapper_execution_authority: dict[str, Any] | None = None,
+    console_authorities: Any = (),
     orchestration_summary: dict[str, Any] | None = None,
     observation_log: dict[str, Any] | None = None,
     observation_triage: dict[str, Any] | None = None,
@@ -598,6 +446,17 @@ def finalize_run(
 ) -> tuple[dict[str, Any], int]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
+    learning, persisted_packet_set = resolve_memory_learning(
+        plan=plan,
+        ledger=ledger,
+        memory_selection=memory_selection,
+        agent_packet_index=agent_packet_index,
+        agent_packets=agent_packets,
+        handoff_validation_receipts=handoff_validation_receipts,
+        memory_feedback=memory_feedback,
+        mapper_execution_authority=mapper_execution_authority,
+        console_authorities=console_authorities,
+    )
     bound_action_review, action_selection = validate_action_authority(
         action_review,
         action_selection,
@@ -625,16 +484,17 @@ def finalize_run(
         validate_selected_ticket_results(action_selection, results)
     coverage_counts, checkpoint_counts, critical_gaps, residual = _summarize_coverage(plan, ledger)
     (
-        planned_agent_summaries, invoked_roles, blocked_roles, skipped_roles,
+        planned_agent_summaries, invoked_actors, invoked_roles,
+        blocked_roles, skipped_roles,
         agent_packets, open_intake_questions, intake, discovery,
-    ) = _summarize_agents(
+    ) = summarize_agents(
         plan,
         ledger,
         fix_handoffs,
         retest_handoffs,
         critical_gaps,
         residual,
-        memory_selection,
+        persisted_packet_set,
     )
     (
         ticket_counts, ticket_incomplete, finding_incomplete, cleanup_gaps,
@@ -674,12 +534,14 @@ def finalize_run(
                     f"{blocker['domain']}: {blocker['code']}"
                 )
         incomplete_reasons = sorted(set(incomplete_reasons))
+    learning = finalize_memory_learning_summary(
+        learning, plan=plan, ledger=ledger, completion_status=completion_status,
+        effective_mode=learning_effective_mode,
+    )
     board_has_actions = any(item["available_actions"] for item in action_review["items"])
     ticket_summary = summarize_ticket_handoff(manifest, result_map, action_review, action_selection)
     action_board = append_runtime_observation_action_board(
-        render_developer_action_board(
-            action_review, include_reply=action_selection is None and board_has_actions
-        ), observations
+        render_developer_action_board(action_review), observations
     )
     selected_fix = action_selection is None or bool(action_selection["fix"])
     if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published" and selected_fix:
@@ -735,13 +597,11 @@ def finalize_run(
                 if action_selection is not None
                 else {}
             ),
-            **(
-                {"reply_syntax": action_review["reply_syntax"]}
-                if action_selection is None and board_has_actions
-                else {}
-            ),
+            "selection_input_schema": action_review["selection_input_schema"],
+            "recommended_selection": action_review["recommended_selection"],
         },
         "observations": observations,
+        "learning": learning,
         "remediation": remediation_summary,
         "intake": {
             "status": intake["status"],
@@ -756,6 +616,8 @@ def finalize_run(
                 item["status"] == "invoked" for item in planned_agent_summaries
             ),
             "agents": planned_agent_summaries,
+            "actors": invoked_actors,
+            "invoked_actor_count": len(invoked_actors),
             "invoked_roles": sorted(invoked_roles),
             "blocked_roles": blocked_roles,
             "skipped_roles": skipped_roles,
@@ -779,21 +641,4 @@ def finalize_run(
         "incomplete_reasons": incomplete_reasons,
         "residual_risk": sorted(set(residual)),
     }
-    if memory_selection is not None:
-        report["memory"] = {
-            "status": memory_selection.get("status", "bound"),
-            "selection_digest": memory_selection["content_digest"],
-            "namespace": memory_selection["namespace"],
-            "authority": "advisory-only",
-            "satisfies_current_run_evidence": False,
-            "selected_cases": sum(
-                bool(item.get("memories"))
-                for item in memory_selection.get("selections", [])
-            ),
-            "selected_records": sum(
-                len(item.get("memories", []))
-                for item in memory_selection.get("selections", [])
-            ),
-            "lead_only_records": len(memory_selection.get("lead_only_matches", [])),
-        }
-    return report, exit_code
+    return seal_artifact(report), exit_code

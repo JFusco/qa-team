@@ -30,6 +30,7 @@ MEMORY_RECORD_KINDS = (
     "regression-edge",
     "known-console-noise",
 )
+AS_OF = "2026-09-05T12:00:00Z"
 
 
 def selectors(memory_kind: str, *, case_ids: list[str] | None = None) -> dict[str, list[str]]:
@@ -306,7 +307,7 @@ def initialize_catalog(
                     payload = observation["payload"]
                     excerpt = qh.seal_artifact(
                         {
-                            "schema_version": "browser-qa-memory/v1",
+                            "schema_version": qh.MEMORY_SCHEMA_VERSION,
                             "kind": "console-excerpt",
                             "message_template": payload["message_template"],
                             "message_digest": payload["message_digest"],
@@ -328,28 +329,35 @@ def make_query(
     memory_dir: Path,
     *,
     intake: dict[str, Any] | None = None,
+    plan: dict[str, Any] | None = None,
     namespace_id: str = "checkout-staging",
     selector: str | list[str] = "case_id=checkout.rapid-submit.desktop",
     per_kind: int = 10,
     total: int = 40,
     max_bytes: int = 65536,
     name: str = "query",
+    as_of: str = AS_OF,
 ) -> Path:
-    intake_value = intake or plan_fixture(mode="draft")["contract"]["intake"]
-    intake_path = write_json(root / f"{name}-intake.json", intake_value)
+    if intake is not None and plan is not None:
+        raise AssertionError("query source must be either intake or plan")
+    source_value = plan or intake or plan_fixture(mode="draft")["contract"]["intake"]
+    source_kind = "plan" if plan is not None else "intake"
+    source_path = write_json(root / f"{name}-{source_kind}.json", source_value)
     query_path = root / f"{name}.json"
     selector_arguments: list[str] = []
     for item in [selector] if isinstance(selector, str) else selector:
         selector_arguments.extend(["--selector", item])
     code, _, error = run_cli(
         "memory-query",
-        "--intake",
-        str(intake_path),
+        f"--{source_kind}",
+        str(source_path),
         "--memory-dir",
         str(memory_dir),
         "--namespace-id",
         namespace_id,
-        *selector_arguments,
+        "--as-of",
+        as_of,
+        *([] if plan is not None else selector_arguments),
         "--per-kind-limit",
         str(per_kind),
         "--total-limit",
@@ -380,20 +388,20 @@ def retrieve(query_path: Path, memory_dir: Path, output: Path) -> dict[str, Any]
 
 
 class MemoryRetrievalTests(unittest.TestCase):
-    def test_empty_catalog_returns_no_memory_at_minimum_byte_budget(self) -> None:
+    def test_empty_catalog_reports_explicit_status_at_minimum_byte_budget(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
             initialize_catalog(memory_dir)
             query_path = make_query(root, memory_dir, max_bytes=2_048)
             results = retrieve(query_path, memory_dir, root / "results.json")
-            self.assertEqual("no-memory", results["status"])
+            self.assertEqual("empty-catalog", results["status"])
             self.assertEqual([], results["matches"])
             self.assertLessEqual(
                 len(qh.canonical_json(results).encode("utf-8")), 2_048
             )
 
-    def test_scoring_thresholds_order_and_count_quotas_are_deterministic(self) -> None:
+    def test_qualified_ranking_order_and_count_quotas_are_deterministic(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
@@ -408,7 +416,7 @@ class MemoryRetrievalTests(unittest.TestCase):
             first = retrieve(query_path, memory_dir, root / "first.json")
             second = retrieve(query_path, memory_dir, root / "second.json")
             self.assertEqual(first, second)
-            self.assertEqual("matched", first["status"])
+            self.assertEqual("matched-with-omissions", first["status"])
             self.assertEqual([1, 2, 3], [row["rank"] for row in first["matches"]])
             self.assertEqual(
                 sorted(
@@ -427,8 +435,20 @@ class MemoryRetrievalTests(unittest.TestCase):
             )
             kinds = [row["record"]["memory_kind"] for row in first["matches"]]
             self.assertEqual(len(kinds), len(set(kinds)))
-            self.assertTrue(all(row["audience"] == "specialist" for row in first["matches"]))
-            self.assertTrue(all(row["score"] >= 7500 for row in first["matches"]))
+            self.assertTrue(
+                all(
+                    row["audience"]
+                    == (
+                        "lead-only"
+                        if row["record"]["memory_kind"] == "known-console-noise"
+                        else "specialist"
+                    )
+                    for row in first["matches"]
+                )
+            )
+            self.assertTrue(
+                all(row["qualification"] in {"exact", "corroborated"} for row in first["matches"])
+            )
 
             kind_query = make_query(
                 root,
@@ -459,16 +479,29 @@ class MemoryRetrievalTests(unittest.TestCase):
             lead = retrieve(lead_query, memory_dir, root / "lead.json")
             self.assertTrue(lead["matches"])
             self.assertTrue(all(row["audience"] == "lead-only" for row in lead["matches"]))
-            self.assertTrue(all(5500 <= row["score"] < 7500 for row in lead["matches"]))
-
-            weak_query = make_query(
-                root, memory_dir, selector="case_id=unknown-case", name="weak"
+            self.assertTrue(
+                all(row["qualification"] in {"exact", "corroborated"} for row in lead["matches"])
             )
-            weak = retrieve(weak_query, memory_dir, root / "weak.json")
-            self.assertEqual("no-memory", weak["status"])
+
+            weak_memory_dir = root / "weak-memory"
+            weak_record = memory_record("finding-history", plan, suffix="weak")
+            weak_record["selectors"]["personas"] = []
+            weak_record = qh.seal_artifact(weak_record)
+            initialize_catalog(weak_memory_dir, records=[weak_record])
+            weak_query = make_query(
+                root,
+                weak_memory_dir,
+                selector=[
+                    "case_id=unknown-case",
+                    "memory_kinds=finding-history",
+                ],
+                name="weak",
+            )
+            weak = retrieve(weak_query, weak_memory_dir, root / "weak.json")
+            self.assertEqual("weak-relevance", weak["status"])
             self.assertEqual([], weak["matches"])
 
-    def test_serialized_byte_cap_is_enforced_without_partial_or_unsealed_rows(self) -> None:
+    def test_fully_byte_omitted_eligible_results_report_the_omission(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
@@ -476,8 +509,12 @@ class MemoryRetrievalTests(unittest.TestCase):
             initialize_catalog(memory_dir, records=[memory_record("workflow", plan)])
             query_path = make_query(root, memory_dir, max_bytes=2048)
             results = retrieve(query_path, memory_dir, root / "results.json")
-            self.assertEqual("no-memory", results["status"])
+            self.assertEqual("matched-with-omissions", results["status"])
             self.assertEqual([], results["matches"])
+            self.assertEqual(1, results["diagnostics"]["eligible_matches"])
+            self.assertEqual(0, results["diagnostics"]["omitted_by_count_cap"])
+            self.assertEqual(1, results["diagnostics"]["omitted_by_byte_cap"])
+            self.assertEqual(0, results["diagnostics"]["excluded_incompatible"])
             qh.validate_memory_artifact(results, "memory-results")
 
     def test_missing_or_mismatched_namespace_fails_closed_and_namespaces_are_isolated(self) -> None:
@@ -498,7 +535,7 @@ class MemoryRetrievalTests(unittest.TestCase):
                 "matched", retrieve(query_a, memory_dir, root / "a-results.json")["status"]
             )
             self.assertEqual(
-                "no-memory", retrieve(query_b, memory_dir, root / "b-results.json")["status"]
+                "empty-catalog", retrieve(query_b, memory_dir, root / "b-results.json")["status"]
             )
 
             query = json.loads(query_a.read_text(encoding="utf-8"))
@@ -529,7 +566,7 @@ class MemoryRetrievalTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertEqual("MEMORY_CATALOG_NOT_FOUND", error[-1]["error"]["code"])
 
-    def test_missing_stale_and_corrupt_sqlite_indexes_rebuild_from_identical_json(self) -> None:
+    def test_missing_stale_and_corrupt_sqlite_indexes_rebuild_with_identical_matches(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
@@ -542,12 +579,17 @@ class MemoryRetrievalTests(unittest.TestCase):
 
             index_path.unlink()
             rebuilt = retrieve(query_path, memory_dir, root / "rebuilt.json")
-            self.assertEqual(expected, rebuilt)
+            self.assertEqual("sqlite", expected["diagnostics"]["backend"])
+            self.assertEqual("json-fallback", rebuilt["diagnostics"]["backend"])
+            self.assertEqual(expected["matches"], rebuilt["matches"])
+            self.assertEqual(expected["catalog_digest"], rebuilt["catalog_digest"])
             self.assertTrue(index_path.is_file())
 
             index_path.write_bytes(b"not a sqlite database")
             recovered = retrieve(query_path, memory_dir, root / "recovered.json")
-            self.assertEqual(expected, recovered)
+            self.assertEqual("json-fallback", recovered["diagnostics"]["backend"])
+            self.assertEqual(expected["matches"], recovered["matches"])
+            self.assertEqual(expected["catalog_digest"], recovered["catalog_digest"])
             self.assertTrue(index_path.read_bytes().startswith(b"SQLite format 3"))
 
     def test_missing_or_changed_authoritative_revisions_and_objects_fail_closed(self) -> None:

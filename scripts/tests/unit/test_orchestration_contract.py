@@ -34,6 +34,7 @@ from qa_harness_lib.orchestration import (
     validate_run_layout,
     validate_serialization_locks,
 )
+from scripts.tests.unit.harness_browser_fixtures import bootstrap_decision_for_setup
 RUN_ID = "orchestration-run"
 LEAD_ID = "lead"
 SPECIALIST_ID = "functional-a"
@@ -49,15 +50,32 @@ class OrchestrationFixtures:
             "resource_id": resource_id,
             "browser_id": "chrome",
             "tab_id": tab_id,
+            "tab_id_source": "provider-tab-id",
+            "browser_identity": {
+                "browser_family": "chrome",
+                "profile_name": "QA",
+                "extension_instance_id": "orchestration-extension",
+            },
+            "session_aliases": [
+                {"agent_id": LEAD_ID, "session_browser_id": "lead-browser"},
+                {"agent_id": SPECIALIST_ID, "session_browser_id": "specialist-browser"},
+                {"agent_id": ASSIGNMENT_ID, "session_browser_id": "assignment-browser"},
+            ],
             "authentication_state_id": auth,
             "allowed_origins": ["https://qa.example.test"],
             "capture_capability": "available",
         }
 
-    def accessibility(self, *, surface: str = "document", tab_id: str = "tab-01") -> dict:
+    def accessibility(
+        self, *, surface: str = "document", tab_id: str = "tab-01",
+        owner: str = SPECIALIST_ID,
+    ) -> dict:
         return {
             "browser_id": "chrome",
             "tab_id": tab_id,
+            "session_browser_id": (
+                "lead-browser" if owner == LEAD_ID else "specialist-browser"
+            ),
             "origin": "https://qa.example.test",
             "surface_kind": surface,
             "readable": True,
@@ -96,6 +114,9 @@ class OrchestrationFixtures:
             "resource_id": resource_id,
             "browser_id": "chrome",
             "tab_id": tab_id,
+            "session_browser_id": (
+                "lead-browser" if owner == LEAD_ID else "specialist-browser"
+            ),
             "claim_id": claim_id,
             "lease_generation": generation,
         }
@@ -153,7 +174,7 @@ class OrchestrationFixtures:
                     "claim-lead",
                     2,
                     predecessor=events[-1]["content_digest"],
-                    accessibility=self.accessibility() if event_type == "accessibility-verified" else None,
+                    accessibility=self.accessibility(owner=LEAD_ID) if event_type == "accessibility-verified" else None,
                     readiness_call_id=(lead_readiness or (None, None))[0],
                     readiness_after_digest=(lead_readiness or (None, None))[1],
                 )
@@ -190,10 +211,21 @@ class OrchestrationFixtures:
             "resource_id": RESOURCE_ID,
             "browser_id": "chrome",
             "tab_id": "tab-01",
+            "session_browser_id": (
+                "lead-browser" if owner == LEAD_ID else "specialist-browser"
+            ),
             "claim_id": claim_id,
             "claim_event_id": claim_event_id,
             "lease_generation": generation,
             "owner_agent_id": owner,
+            "executor_agent_id": owner,
+            "executor_role": "lead" if owner == LEAD_ID else "specialist",
+            "executor": {
+                "agent_id": owner,
+                "name": "Quinn" if owner == LEAD_ID else "Theo",
+                "title": "QA Lead" if owner == LEAD_ID else "Functional QA Specialist",
+                "role": "lead" if owner == LEAD_ID else "functional",
+            },
             "assignment_id": ASSIGNMENT_ID,
             "attempt_lineage_id": LINEAGE_ID,
             "operation": operation,
@@ -221,6 +253,17 @@ class OrchestrationFixtures:
             value["action_id"] = action_id
         return seal_artifact(value)
 
+    def bootstrap(self) -> dict:
+        return bootstrap_decision_for_setup(
+            RUN_ID,
+            PLAN_DIGEST,
+            {"agent_assignments": []},
+            {
+                "assignments": [self.assignment()],
+                "browser_resources": [self.resource()],
+            },
+        )
+
     def after(
         self,
         before: dict,
@@ -245,10 +288,14 @@ class OrchestrationFixtures:
             "resource_id": before["resource_id"],
             "browser_id": before["browser_id"],
             "tab_id": before["tab_id"],
+            "session_browser_id": before["session_browser_id"],
             "claim_id": before["claim_id"],
             "claim_event_id": before["claim_event_id"],
             "lease_generation": before["lease_generation"],
             "owner_agent_id": before["owner_agent_id"],
+            "executor_agent_id": before["executor_agent_id"],
+            "executor_role": before["executor_role"],
+            "executor": before["executor"],
             "assignment_id": before["assignment_id"],
             "attempt_lineage_id": before["attempt_lineage_id"],
             "before_digest": before["content_digest"],
@@ -278,13 +325,23 @@ class OrchestrationFixtures:
     def assignment(self) -> dict:
         return {
             "assignment_id": ASSIGNMENT_ID,
+            "name": "Theo",
+            "title": "Functional QA Specialist",
+            "roster_slot": 1,
+            "task_label": "theo_functional_qa_specialist",
+            "role": "functional",
             "attempt_lineage_id": LINEAGE_ID,
+            "case_ids": ["case-a"],
+            "packet_digest": "sha256:" + "8" * 64,
+            "execution_queue_digest": "sha256:" + "9" * 64,
             "browser_resource_id": RESOURCE_ID,
             "authentication_state_id": "auth-a",
             "mutation_keys": ["record-a"],
             "namespace_keys": ["qa-run"],
             "depends_on_assignment_ids": [],
             "execution_wave": 0,
+            "knowledge_depends_on_assignment_ids": [],
+            "knowledge_wave": 0,
         }
 
     def lineage(self, *, with_lead: bool = False, specialist_status: str = "completed") -> dict:
@@ -314,6 +371,8 @@ class OrchestrationFixtures:
             "specialist_agent_id": SPECIALIST_ID,
             "lead_agent_id": LEAD_ID,
             "browser_resource_id": RESOURCE_ID,
+            "knowledge_wave": 0,
+            "knowledge_depends_on_assignment_ids": [],
             "segments": segments,
             "handoff_tip_id": "handoff-tip",
             "cleanup_artifact_id": "cleanup-context",
@@ -400,15 +459,27 @@ class ClaimAndCallTests(unittest.TestCase, OrchestrationFixtures):
 
     def test_accessibility_accepts_product_dialog_but_rejects_lock_wrong_tab_or_origin(self) -> None:
         resource = self.resource()
-        validate_accessibility_snapshot(self.accessibility(surface="product-dialog"), resource)
+        validate_accessibility_snapshot(
+            self.accessibility(surface="product-dialog"),
+            resource,
+            executor_agent_id=SPECIALIST_ID,
+        )
         locked = self.accessibility(surface="lock-screen")
         with self.assertRaises(HarnessError):
-            validate_accessibility_snapshot(locked, resource)
+            validate_accessibility_snapshot(
+                locked, resource, executor_agent_id=SPECIALIST_ID
+            )
         with self.assertRaises(HarnessError):
-            validate_accessibility_snapshot(self.accessibility(tab_id="other-tab"), resource)
+            validate_accessibility_snapshot(
+                self.accessibility(tab_id="other-tab"),
+                resource,
+                executor_agent_id=SPECIALIST_ID,
+            )
         off_origin = {**self.accessibility(), "origin": "https://other.example.test"}
         with self.assertRaises(HarnessError):
-            validate_accessibility_snapshot(off_origin, resource)
+            validate_accessibility_snapshot(
+                off_origin, resource, executor_agent_id=SPECIALIST_ID
+            )
 
     def test_stale_specialist_claim_is_fenced_after_lead_transfer(self) -> None:
         transferred = validate_claim_history(self.claim_history(with_lead=True), self.resources, LEAD_ID)
@@ -607,7 +678,12 @@ class RecoveryAndReducerTests(unittest.TestCase, OrchestrationFixtures):
             operation_kind="accessibility-readiness",
             predecessor=raw[-1]["after"]["content_digest"],
         )
-        raw.append({"before": lead, "after": self.after(lead, accessibility=self.accessibility())})
+        raw.append({
+            "before": lead,
+            "after": self.after(
+                lead, accessibility=self.accessibility(owner=LEAD_ID)
+            ),
+        })
         calls = validate_browser_call_sidecars(raw, self.claims, self.resources)
         self.assertTrue(validate_recovery_policy(calls, self.lineages)[LINEAGE_ID]["lead_fallback_observed"])
 

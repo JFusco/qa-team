@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..core import (
-    CHECKPOINT_STATUS_VALUES,
     CONFIDENCE_RANK,
     EXIT_MERGE_CONFLICT,
     EXIT_VALIDATION,
@@ -43,6 +42,7 @@ from ..core import (
     verify_artifact_seal,
 )
 from .capture import validate_finding_identity
+from .ledger_checkpoints import validate_execution_checkpoints
 from .ledger_sources import validate_ledger_sources
 from .handoff import validate_handoff
 from .handoff_receipts import (
@@ -53,6 +53,7 @@ from .handoff_receipts import (
 )
 from ..orchestration.contract import validate_orchestration_state
 from ..orchestration.lineage import validate_handoff_terminal_segment
+from ..planning.plan import validate_plan
 from ..tickets.tracking import validate_triage
 
 __all__ = [
@@ -70,6 +71,16 @@ def load_handoffs(
     *,
     run_dir: Path | None = None,
 ) -> list[tuple[str, dict[str, Any]]]:
+    if run_dir is not None:
+        canonical_plan_path = run_dir / "plan.json"
+        if canonical_plan_path.is_symlink():
+            fail("canonical run plan must not be a symlink", str(canonical_plan_path))
+        canonical_plan = validate_plan(
+            read_json(canonical_plan_path), "canonical-plan:$"
+        )
+        if document_digest(plan) != document_digest(canonical_plan):
+            fail("supplied plan does not match the canonical run plan", "plan:$")
+        plan = canonical_plan
     if not directory.is_dir():
         raise HarnessError(EXIT_VALIDATION, "HANDOFF_DIRECTORY_NOT_FOUND", f"not a directory: {directory}", path=str(directory))
     paths = sorted(path for path in directory.iterdir() if path.is_file() and path.suffix.lower() == ".json")
@@ -84,7 +95,9 @@ def load_handoffs(
     state_path = authority_root / "orchestration" / "state.json"
     if state_path.is_file():
         orchestration_state = validate_orchestration_state(
-            read_json(state_path), "orchestration-state:$"
+            read_json(state_path),
+            "orchestration-state:$",
+            expected_plan=plan,
         )
         handoffs = [
             (
@@ -484,6 +497,16 @@ def merge_run(
                 "roles": handoff["source"]["roles"],
                 "validation": acceptance_by_file[filename],
                 **(
+                    {
+                        "execution_proof": validation_receipts[
+                            handoff["attempt_lineage_id"]
+                        ]["execution_proof"]
+                    }
+                    if "execution_proof"
+                    in validation_receipts[handoff["attempt_lineage_id"]]
+                    else {}
+                ),
+                **(
                     {"lineage_authority": lineage_authority_by_file[filename]}
                     if filename in lineage_authority_by_file
                     else {}
@@ -600,21 +623,9 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
                     "execution reasoning effort does not match its handoff source",
                     f"{execution_path}.source_reasoning_effort",
                 )
-            checkpoint_results = expect_list(
-                execution.get("checkpoint_results"), f"{execution_path}.checkpoint_results"
+            validate_execution_checkpoints(
+                plan, case, execution, source, execution_path
             )
-            if len(checkpoint_results) != len(case["checkpoints"]):
-                fail(
-                    "ledger execution checkpoint count does not match its planned case",
-                    f"{execution_path}.checkpoint_results",
-                )
-            for checkpoint_index, raw_result in enumerate(checkpoint_results):
-                result_path = f"{execution_path}.checkpoint_results[{checkpoint_index}]"
-                result = expect_object(raw_result, result_path)
-                expected_checkpoint_id = case["checkpoints"][checkpoint_index]["checkpoint_id"]
-                if result.get("checkpoint_id") != expected_checkpoint_id:
-                    fail("ledger checkpoint order does not match its planned case", f"{result_path}.checkpoint_id")
-                expect_enum(result.get("status"), f"{result_path}.status", CHECKPOINT_STATUS_VALUES)
         if derive_disposition(executions) != disposition:
             fail("coverage disposition is inconsistent with executions", f"{row_path}.disposition")
         dimensions = expect_string_list(row["evidence_dimensions"], f"{row_path}.evidence_dimensions")

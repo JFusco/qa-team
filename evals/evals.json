@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
-      "expected_output": "The Lead creates a machine-valid browser-qa/v9 plan under .qa/runs/<run-id>, gives each physical worker one sealed packet, uses fenced browser ownership and bounded sidecar calls, gathers redacted UI/console/network evidence, captures screenshots best-effort, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports separate product and orchestration results.",
+      "expected_output": "The Lead creates a machine-valid browser-qa/v10 plan under .qa/runs/<run-id>, gives each physical worker one sealed packet, uses fenced browser ownership and bounded sidecar calls, gathers redacted UI/console/network evidence, captures screenshots best-effort, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports separate product and orchestration results.",
       "files": [],
       "expectations": [
         "Uses an actual interactive browser rather than source inspection as a substitute",
@@ -18,7 +18,7 @@
     {
       "id": 2,
       "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The browser-qa/v9 run serializes the shared authenticated and mutable workflow, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. Available screenshots are verified; an image failure is recorded without hiding an otherwise supported defect.",
+      "expected_output": "The browser-qa/v10 run serializes the shared authenticated and mutable workflow, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. Available screenshots are verified; an image failure is recorded without hiding an otherwise supported defect.",
       "files": [],
       "expectations": [
         "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
@@ -71,7 +71,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead records a sealed browser-qa/v9 intake, resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it and no mapper-blocking question remains, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead records a sealed browser-qa/v10 intake, resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it and no mapper-blocking question remains, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -170,7 +170,7 @@
     {
       "id": 13,
       "prompt": "Use $qa-team in simulation mode with the Mimecast Announcement Bar acceptance-criteria page. Focus only on [human] tags and assume I am already logged into a local non-production Optimizely SaaS instance. The CMS worker owns any required exact-target publish and restoration lifecycle: do not prompt me, wait for each publish to finish, and then continue. Show how the team would navigate CMS authoring, test the rendered experience, and handle any issues; do not perform real CMS or tracker writes.",
-      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v9 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
+      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v10 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
       "files": [],
       "expectations": [
         "Selects only AC-11 through AC-17, AC-30, AX-12 through AX-16, AC-39, and AC-46",
@@ -188,7 +188,7 @@
     {
       "id": 14,
       "prompt": "Use $qa-team to test a gated multi-step partner onboarding workflow. I have not provided the staging URL, account persona, whether synthetic submissions may be finalized, or the intended behavior when compliance rejects a step.",
-      "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v9 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
+      "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v10 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
       "files": [],
       "expectations": [
         "Triggers interview only because complexity and material unknowns coexist",
@@ -252,14 +252,15 @@
     },
     {
       "id": 19,
-      "prompt": "Use $qa-team to regression-test checkout on staging with fresh browser evidence. Enable cross-run QA memory at /absolute/qa-memory under namespace checkout-staging, initialized for application storefront, environment class staging, and tenant shop-staging. Prior runs reportedly found a flaky payment retry, checkout/account regressions occurring together, and a harmless console warning.",
-      "expected_output": "The Lead uses the explicitly supplied memory root and exact namespace descriptor, seals a bounded query after intake, retrieves a deterministic compatible snapshot, and creates a separate plan-bound memory selection before agent packets. Historical flake, regression-edge, and approved console records add or prioritize coverage only. Specialists execute every selected checkpoint and capture fresh UI, console, and network evidence; an exact compatible warning match is annotated but remains visible, while any mismatch is unexplained current output.",
+      "prompt": "Use $qa-team to regression-test checkout on staging with fresh browser evidence. Enable the ignored project-local QA learning loop under namespace checkout-staging for application storefront, environment class staging, and tenant shop-staging. Prior runs reportedly found a flaky payment retry, checkout/account regressions occurring together, and a harmless console warning.",
+      "expected_output": "The Lead runs memory-enable for the ignored project-local .qa/memory root and exact namespace descriptor. init-run seals the session, and agent-packets performs the fresh complete-catalog query, deterministic selection, bounded packet projection, and packet-index write. The Lead then follows repeated sealed run-next actions instead of choosing assignments or learning commands. Historical flake, regression-edge, and approved console records add or prioritize coverage only. Specialists execute every selected checkpoint and capture fresh UI, console, and network evidence; an exact compatible warning match is annotated but remains visible, while any mismatch is unexplained current output.",
       "files": [],
       "expectations": [
-        "Never infers a namespace or reads a memory directory implicitly",
+        "Reads learning only through the sealed project configuration and never scans arbitrary directories",
         "Hard-fails retrieval when application, environment class, or tenant differs from the initialized descriptor",
         "Uses the default retrieval ceilings of 10 records per kind, 40 total records, and 65536 serialized bytes unless lower limits are supplied",
         "Binds memory to the exact plan, cases, roles, variants, and execution context before packet generation",
+        "Uses run-next as the only normal post-packet driver and executes its exact argv, compiled execution action, or required-input schema",
         "Uses prior evidence only to add or prioritize risk-based coverage",
         "Does not let memory establish expected behavior, satisfy a checkpoint, inherit authority, replace tracker search, or count as a current pass",
         "Keeps a freshly observed exact console match in current evidence and reviews any context or fingerprint mismatch as new output"
@@ -267,13 +268,14 @@
     },
     {
       "id": 20,
-      "prompt": "Use $qa-team after a finalized browser-qa/v9 run to build cross-run memory candidates. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Promote whatever is safe and retain it under the approved defaults.",
-      "expected_output": "The Lead derives sealed candidates only from canonical finalized artifacts and structured console-observation sidecars, then rederives them from those sources before promotion. A workflow whose retained structure is entirely requirement/user-instruction sourced may auto-promote. Finding history may auto-promote only after Lead validation, confirmed expected behavior, reviewed current evidence, and safety/redaction gates pass; eligible non-sensitive flaky-path and regression-edge support metrics may also auto-aggregate. Any observational workflow requires its exact candidate ID; known-console-noise also requires three clean runs plus structured owner, rationale, validity, occurrence-range, and compatible-context approval. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Promotion records provenance and expiry and uses the expected catalog digest so stale writers cannot overwrite newer memory.",
+      "prompt": "Use $qa-team to finalize a complete read-write browser-qa/v10 run. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Let the learning reducer retain whatever is safe under the configured guarded-hybrid policy.",
+      "expected_output": "run-next selects finalization only after persisted recall, physical packet delivery, handoff receipts, machine-derived feedback comparisons, and current run authority validate. Finalization seals the complete transaction before mutation and deterministically derives candidates, contradiction quarantine, promotion, review queue, and learning report. Eligible validated finding facts and non-sensitive aggregates may promote. Every workflow and known-console rule remains held for a one-shot exhaustive review decision. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Catalog mutation uses namespace locking, compare-and-swap, and exact transaction recovery lineage.",
       "files": [],
       "expectations": [
         "Never promotes raw observations merely because they occurred in a finalized run",
-        "Auto-promotes only all-requirement/user-instruction workflows, fully gated validated-defect history, and eligible non-sensitive flaky-path or regression-edge candidates",
-        "Requires validated safe defect gates, exact explicit approval for observational workflows, and both threshold evidence and structured approval for known-console classifications",
+        "Auto-promotes only fully gated validated-defect history and eligible non-sensitive flaky-path or regression-edge candidates",
+        "Requires one exhaustive digest-bound approve, reject, or hold decision with owner and rationale for every queued workflow and known-console classification",
+        "Recomputes each feedback validation and proof witness from the delivered assertion and typed current result rather than trusting an enum",
         "Rejects credentials, headers, customer data, raw payloads, screenshot or video blobs, paths, and content digests",
         "Uses 180 days for workflows and regression edges, 365 days for validated defects, 90 days and the latest 20 finalized runs for flakes, and 30 days for console candidates or approved noise",
         "Uses compare-and-swap catalog digests and records held or rejected candidates",
@@ -282,11 +284,12 @@
     },
     {
       "id": 21,
-      "prompt": "Use $qa-team for a normal browser-qa/v9 smoke run, but do not configure cross-run memory. Separately explain what should happen if a future retrieval names the right namespace ID but the wrong tenant.",
-      "expected_output": "The Lead omits every memory command and flag and runs the v9 intake, plan, packet, browser, evidence, ticket, cleanup, and finalization flow unchanged. It explains that a future query with a tenant mismatch must fail closed instead of falling back to broader or cross-tenant records, and that the caller may deliberately continue without memory while preserving the mismatch as an explicit diagnostic.",
+      "prompt": "Use $qa-team for a normal browser-qa/v10 smoke run, but do not configure cross-run memory. Separately explain what should happen if a future retrieval names the right namespace ID but the wrong tenant.",
+      "expected_output": "init-run writes the explicit browser-qa/v10 learning session with effective_mode off and reason memory-not-configured, while the ordinary plan, packet, browser, evidence, ticket, cleanup, and finalization flow continues without cross-run recall or catalog mutation. Repeated run-next actions still enforce risk-derived same-run peer waves; a dependent clean target receives a zero-insight supplement proving every predecessor was evaluated. A future query with a tenant mismatch fails closed instead of falling back to broader or cross-tenant records; memory-doctor preserves the mismatch as a separate learning diagnostic.",
       "files": [],
       "expectations": [
-        "Preserves full no-memory compatibility without placeholder memory artifacts",
+        "Writes the required explicit disabled learning session and no cross-run recall or retention artifacts",
+        "Keeps sealed same-run peer mediation active without catalog access and records zero-insight predecessor proof when appropriate",
         "Does not scan directories or infer a namespace from the URL, repository, or prior runs",
         "Rejects application, environment-class, or tenant mismatch rather than widening retrieval",
         "Allows the current QA run to proceed safely without historical memory",
@@ -296,7 +299,7 @@
     {
       "id": 22,
       "prompt": "Inspect one expired record in the checkout-staging QA memory namespace, revoke it safely, and prune expired memory. Do not alter the original QA run, application test records, ticket drafts, or provider state.",
-      "expected_output": "The Lead inspects the exact record and catalog first, uses the record digest and expected catalog digest to revoke only that revision with a tombstone, then prunes only expired objects below the explicit namespace. A stale digest or concurrent catalog change fails closed. The original browser-qa/v8 run and every application, ticket, and provider artifact remain untouched.",
+      "expected_output": "The Lead inspects the exact v2 record and catalog first, uses the record digest and expected catalog digest to revoke only that revision with a tombstone, then prunes only expired objects below the explicit namespace. A stale digest or concurrent catalog change fails closed. QA runs, application data, ticket drafts, and provider artifacts remain untouched; unsupported older run files are never opened as learning inputs.",
       "files": [],
       "expectations": [
         "Scopes inspect, forget, and prune to the explicit memory directory and namespace",
@@ -334,7 +337,7 @@
     {
       "id": 25,
       "prompt": "During browser QA, checkout briefly shows a user-facing 404 and then recovers. Screenshots fail because the observing tab cannot capture one. Return draft tickets and make it easy for a developer to choose what to file or fix.",
-      "expected_output": "The recovered 404 remains a named, ticket-ready defect candidate with reproduction state, impact, network evidence, and a deterministic action. Screenshot failure is recorded exactly without another browser session or suppression. The Lead renders the developer action board, full provider drafts, and one digest-bound QA ACTION reply for disjoint FILE and FIX selections.",
+      "expected_output": "The recovered 404 remains a named, ticket-ready defect candidate with reproduction state, impact, network evidence, and a deterministic action. Screenshot failure is recorded exactly without another browser session or suppression. The Lead renders the developer action board and full provider drafts, then the harness requires one digest-bound typed artifact with disjoint file and fix selections.",
       "files": [],
       "expectations": [
         "Triages every network anomaly instead of burying it in observations",
@@ -355,6 +358,36 @@
         "Rejects missing, forged, stale, cross-lineage, or digest-mismatched receipts",
         "Consumes only Lead-accepted handoff tips downstream",
         "Classifies receipt failure as QA orchestration failure with product not-determined"
+      ]
+    },
+    {
+      "id": 27,
+      "prompt": "Drive a browser-qa/v10 run after packets exist. A caller offers a reducer-state JSON that says the run is complete and asks to start a low-risk regression assignment before the higher-risk same-scope functional assignment.",
+      "expected_output": "The Lead rejects every caller-supplied reducer state, target, or browser operation. It repeatedly invokes run-next with only the canonical run directory and explicit evaluated_at, verifies the sealed authority digests and action ID, executes exact command argv, and satisfies only exact required_input schemas. After claim readiness, run-next emits browser-call-start-required with the next sealed packet execution_action and exact --action-id; the browser result supplies structured observed predicate/value data. The harness derives the higher-risk shared-scope predecessor edge and wave, seals peer predecessor proof before the regression claim, and reaches complete only from canonical artifacts.",
+      "files": [],
+      "expectations": [
+        "Uses run-next as the sole normal post-packet scheduler",
+        "Rejects caller-authored reducer state, completion claims, assignment targets, and reordered waves",
+        "Executes command argv without prose translation or shell interpolation",
+        "Rejects prose or packet handoff alone as browser authority and executes only the next compiled packet execution action",
+        "Starts each browser call with the exact emitted action ID and submits structured observed predicate/value data",
+        "Materializes only the exact path and schema named by an input-required action",
+        "Derives knowledge dependencies from strict risk precedence plus shared scope independently of resource locks",
+        "Produces a sealed zero-insight predecessor proof when no peer signal qualifies"
+      ]
+    },
+    {
+      "id": 28,
+      "prompt": "A specialist consumed delivered workflow and flaky-path memory, then submits feedback marking both contradicted with only a prose rationale. Finalize the learning run safely.",
+      "expected_output": "The feedback reducer ignores prose as validation authority and rederives one sealed comparison per delivered binding from exact packet records and typed ledger results. Workflow memory is contradicted only by a bound failed checkpoint with the complete attempt, checkpoint, and evidence witness. Flaky-path memory is not machine-comparable, so its validation is forced to not-evaluated and held. An enum flip, partial witness, or changed comparison digest fails before quarantine or promotion.",
+      "files": [],
+      "expectations": [
+        "Binds every comparison to the delivered record digest plus assertion and result digests",
+        "Derives workflow confirmation or contradiction from exact workflow bytes and all bound typed checkpoint statuses",
+        "Confirms finding history only from an exact fresh occurrence with failed checkpoint evidence",
+        "Treats absence and non-comparable record kinds as not-evaluated rather than contradiction proof",
+        "Rejects submitted validation enums or witness IDs that differ from the derived comparison",
+        "Prevents unproved feedback from quarantining a prior record"
       ]
     }
   ]

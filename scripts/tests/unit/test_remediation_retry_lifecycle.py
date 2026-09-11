@@ -24,7 +24,7 @@ CASE_ID = "checkout.regression.desktop"
 class RemediationRetryLifecycleTests(unittest.TestCase):
     def setUp(self) -> None:
         self.plan = remediation_plan_fixture()
-        self.plan["contract"]["capture"]["screenshots"] = "not-required"
+        self.plan["contract"]["capture"]["screenshots"] = "off"
         self.cluster = {
             "cluster_id": CLUSTER_ID,
             "title": "Prevent duplicate order submission",

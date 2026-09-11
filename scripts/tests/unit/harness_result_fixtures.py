@@ -9,24 +9,24 @@ import json
 from pathlib import Path
 
 import qa_harness as qh
-
-IDENTITY = {
-    "scope_id": "checkout",
-    "module_id": "payment",
-    "workflow_id": "place-order",
-    "route_pattern": "/checkout",
-    "state_id": "submitting-payment",
-    "action_id": "submit-order",
-    "failure_code": "duplicate-order-created",
-    "expected_invariant_id": "one-order-per-submit",
-}
+from scripts.tests.unit.harness_browser_fixtures import (
+    bootstrap_decision,
+    bootstrap_observation,
+)
+from scripts.tests.unit.harness_execution_fixtures import finish_assignment
+from scripts.tests.unit.harness_ticket_fixtures import (
+    IDENTITY,
+    action_selection_fixture,
+    attachment_results,
+    existing_screenshot_evidence,
+    provider_field_validation_fixture,
+    scan_fixture,
+)
 
 
 class AuthorityHandoffs(list[tuple[str, dict]]):
     def __init__(self, values: list[tuple[str, dict]], orchestration_state: dict):
         super().__init__(values); self.orchestration_state = orchestration_state
-
-
 def _handoff_binding(agent_id: str, suffix: str) -> dict[str, str]:
     return {
         "packet_digest": qh.document_digest(
@@ -34,6 +34,51 @@ def _handoff_binding(agent_id: str, suffix: str) -> dict[str, str]:
         ),
         "attempt_lineage_id": f"{agent_id}-{suffix}-lineage",
     }
+
+
+def checkpoint_result_fixture(
+    *,
+    case_id: str,
+    checkpoint_id: str,
+    sequence: int,
+    status: str,
+    observed: dict,
+    evidence_ids: list[str],
+) -> dict:
+    """Build one typed no-orchestration checkpoint projection for unit fixtures."""
+
+    identity = {
+        "case_id": case_id,
+        "checkpoint_id": checkpoint_id,
+        "sequence": sequence,
+    }
+    action_id = qh.digest("qaxa", {**identity, "fixture": "action"})
+    result_id = qh.digest("qabr", {**identity, "fixture": "result"})
+    sorted_evidence = sorted(evidence_ids)
+    action_result = {
+        "sequence": sequence,
+        "case_id": case_id,
+        "checkpoint_id": checkpoint_id,
+        "action_id": action_id,
+        "action_digest": qh.document_digest(
+            {**identity, "action_id": action_id}
+        ),
+        "result_id": result_id,
+        "result_digest": qh.document_digest(
+            {**identity, "result_id": result_id, "observed": observed}
+        ),
+        "status": "error" if status == "blocked" else "completed",
+        "expectation_outcome": "mismatched" if status == "fail" else "matched",
+        "observed": observed,
+        "evidence_ids": sorted_evidence,
+    }
+    return {
+        "checkpoint_id": checkpoint_id,
+        "status": status,
+        "action_results": [] if status == "not-run" else [action_result],
+        "evidence_ids": [] if status == "not-run" else sorted_evidence,
+    }
+
 
 def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") -> dict:
     index = {
@@ -74,7 +119,6 @@ def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") 
     }
     index["content_digest"] = qh.document_digest(index)
     return index
-
 def materialize_capture_index_files(
     capture_index: dict,
     plan: dict,
@@ -190,24 +234,30 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
                     },
                 ],
                 "checkpoint_results": [
-                    {
-                        "checkpoint_id": "open",
-                        "status": "pass",
-                        "observed": "Checkout displayed the synthetic cart.",
-                        "evidence_ids": [evidence_ids[0]],
-                    },
-                    {
-                        "checkpoint_id": "payment-ready",
-                        "status": "pass",
-                        "observed": "Synthetic payment details were accepted.",
-                        "evidence_ids": [evidence_ids[0], evidence_ids[2]],
-                    },
-                    {
-                        "checkpoint_id": "order-submitted",
-                        "status": "fail",
-                        "observed": "Two orders were created.",
-                        "evidence_ids": evidence_ids,
-                    },
+                    checkpoint_result_fixture(
+                        case_id="checkout.rapid-submit.desktop",
+                        checkpoint_id="open",
+                        sequence=2,
+                        status="pass",
+                        observed={"predicate": "url-equals", "value": "/checkout"},
+                        evidence_ids=[evidence_ids[0]],
+                    ),
+                    checkpoint_result_fixture(
+                        case_id="checkout.rapid-submit.desktop",
+                        checkpoint_id="payment-ready",
+                        sequence=3,
+                        status="pass",
+                        observed={"predicate": "visible", "value": True},
+                        evidence_ids=[evidence_ids[0], evidence_ids[2]],
+                    ),
+                    checkpoint_result_fixture(
+                        case_id="checkout.rapid-submit.desktop",
+                        checkpoint_id="order-submitted",
+                        sequence=4,
+                        status="fail",
+                        observed={"predicate": "mutation-applied", "value": False},
+                        evidence_ids=evidence_ids,
+                    ),
                 ],
             }
         ],
@@ -326,24 +376,30 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
                 "capture_index_digests": [capture_index["content_digest"]],
                 "evidence": evidence,
                 "checkpoint_results": [
-                    {
-                        "checkpoint_id": "open",
-                        "status": "pass",
-                        "observed": "Checkout displayed the synthetic cart.",
-                        "evidence_ids": [f"ev-{suffix}-ui"],
-                    },
-                    {
-                        "checkpoint_id": "payment-ready",
-                        "status": "pass",
-                        "observed": "Synthetic payment details were accepted.",
-                        "evidence_ids": [f"ev-{suffix}-ui"],
-                    },
-                    {
-                        "checkpoint_id": "order-submitted",
-                        "status": "pass",
-                        "observed": "Exactly one synthetic order was created.",
-                        "evidence_ids": [f"ev-{suffix}-ui"],
-                    },
+                    checkpoint_result_fixture(
+                        case_id=case_id,
+                        checkpoint_id="open",
+                        sequence=2,
+                        status="pass",
+                        observed={"predicate": "url-equals", "value": "/checkout"},
+                        evidence_ids=[f"ev-{suffix}-ui"],
+                    ),
+                    checkpoint_result_fixture(
+                        case_id=case_id,
+                        checkpoint_id="payment-ready",
+                        sequence=3,
+                        status="pass",
+                        observed={"predicate": "visible", "value": True},
+                        evidence_ids=[f"ev-{suffix}-ui"],
+                    ),
+                    checkpoint_result_fixture(
+                        case_id=case_id,
+                        checkpoint_id="order-submitted",
+                        sequence=4,
+                        status="pass",
+                        observed={"predicate": "mutation-applied", "value": True},
+                        evidence_ids=[f"ev-{suffix}-ui"],
+                    ),
                 ],
             }
         ],
@@ -382,9 +438,11 @@ def validation_receipts_fixture(
 
 
 def bind_handoffs_to_packets_fixture(
-    plan: dict, handoffs: list[tuple[str, dict]]
+    plan: dict,
+    handoffs: list[tuple[str, dict]],
+    packet_set: dict | None = None,
 ) -> tuple[dict, list[tuple[str, dict]]]:
-    packet_set = qh.build_agent_packets(qh.validate_plan(plan))
+    packet_set = packet_set or qh.build_agent_packets(qh.validate_plan(plan))
     packets_by_assignment = {
         packet["assignment_id"]: packet for packet in packet_set["packets"]
     }
@@ -398,244 +456,163 @@ def bind_handoffs_to_packets_fixture(
     return packet_set, bound
 
 
-def orchestration_state_fixture(plan: dict, handoffs: list[tuple[str, dict]]) -> dict:
-    """Build canonical completed specialist authority for bound test handoffs."""
+def _synthetic_learning_session(
+    plan: dict,
+    handoffs: list[tuple[str, dict]],
+    *,
+    as_of: str | None = None,
+) -> dict:
+    """Provide deterministic unconfigured same-run peer authority."""
 
-    resources: list[dict] = []
-    locks: list[dict] = []
-    claims: list[dict] = []
-    lineages: list[dict] = []
-    browser_calls: list[dict] = []
-    predecessor: str | None = None
-    event_sequence = 0
+    resolved_as_of = as_of or min(
+        execution["observed_at"]
+        for _, handoff in handoffs
+        for execution in handoff["executions"]
+    )
+    return qh.seal_artifact({
+        "schema_version": qh.MEMORY_SCHEMA_VERSION,
+        "kind": "learning-session",
+        "run_id": plan["run_id"],
+        "as_of": resolved_as_of,
+        "configured_mode": "off",
+        "effective_mode": "off",
+        "reason": "memory-not-configured",
+    })
 
-    def claim_event(event_type: str, *, assignment_id: str, lineage_id: str,
-                    resource_id: str, tab_id: str, claim_id: str,
-                    accessibility: dict | None = None, readiness_call_id: str | None = None,
-                    readiness_after_digest: str | None = None) -> dict:
-        nonlocal event_sequence, predecessor
-        event_sequence += 1
-        event = {
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "browser-claim-event",
-            "run_id": plan["run_id"],
-            "event_id": f"claim-event-{event_sequence:03d}",
-            "sequence": event_sequence,
-            "event_type": event_type,
-            "actor_agent_id": "lead" if event_type == "claim-granted" else assignment_id,
-            "owner_agent_id": assignment_id,
-            "assignment_id": assignment_id,
-            "attempt_lineage_id": lineage_id,
-            "resource_id": resource_id,
+
+def _orchestration_authority_fixture(
+    plan: dict,
+    handoffs: list[tuple[str, dict]],
+    packet_set: dict,
+    learning_session: dict,
+) -> tuple[dict, dict[str, dict], dict, dict, dict]:
+    packets = {item["assignment_id"]: item for item in packet_set["packets"]}
+    setup = {
+        "lead_agent_id": "lead",
+        "lead": qh.build_agent_identity("lead", "lead"),
+        "browser_resources": [{
+            "resource_id": f"browser-{assignment_id}",
             "browser_id": "chrome",
-            "tab_id": tab_id,
-            "claim_id": claim_id,
-            "lease_generation": 1,
-        }
-        if predecessor is not None:
-            event["predecessor_digest"] = predecessor
-        if accessibility is not None:
-            event["accessibility"] = accessibility
-            event["readiness_call_id"] = readiness_call_id
-            event["readiness_after_digest"] = readiness_after_digest
-        sealed = qh.seal_artifact(event)
-        predecessor = sealed["content_digest"]
-        claims.append(sealed)
-        return sealed
-
-    for _, handoff in handoffs:
-        assignment_id = handoff["source"]["agent_id"]
-        lineage_id = handoff["attempt_lineage_id"]
-        resource_id = f"browser-{assignment_id}"
-        tab_id = f"tab-{assignment_id}"
-        claim_id = f"claim-{assignment_id}"
-        cleanup_id = f"cleanup-context-{assignment_id}"
-        cleanup_evidence = handoff["cleanup"]["evidence"][0]["evidence_id"]
-        if not any(artifact["artifact_id"] == cleanup_id
-                   for artifact in handoff["cleanup"]["artifacts"]):
+            "tab_id": f"tab-{assignment_id}",
+            "tab_id_source": "provider-tab-id",
+            "browser_identity": {
+                "browser_family": "chrome",
+                "profile_name": "QA",
+                "extension_instance_id": f"extension-{assignment_id}",
+            },
+            "session_aliases": [{
+                "agent_id": assignment_id,
+                "session_browser_id": assignment_id,
+            }],
+            "authentication_state_id": f"auth-{assignment_id}",
+            "allowed_origins": ["https://staging.example.test"],
+            "capture_capability": "available",
+        } for assignment_id in sorted(packets)],
+        "assignments": [{
+            "assignment_id": assignment_id,
+            "name": packets[assignment_id]["name"],
+            "title": packets[assignment_id]["title"],
+            "roster_slot": packets[assignment_id]["roster_slot"],
+            "task_label": packets[assignment_id]["task_label"],
+            "role": packets[assignment_id]["roles"][0],
+            "browser_resource_id": f"browser-{assignment_id}",
+            "authentication_state_id": f"auth-{assignment_id}",
+            "mutation_keys": [],
+            "namespace_keys": [],
+            "depends_on_assignment_ids": [],
+            "execution_wave": 0,
+        } for assignment_id in sorted(packets)],
+    }
+    observation = bootstrap_observation(plan, setup)
+    bootstrap = bootstrap_decision(plan, setup)
+    state = qh.build_initial_orchestration_state(plan, setup, packets, bootstrap)
+    by_assignment = {
+        handoff["source"]["agent_id"]: (filename, handoff)
+        for filename, handoff in handoffs
+    }
+    if set(by_assignment) != set(packets):
+        raise AssertionError("fixture handoffs must exactly match generated packets")
+    waves = qh.knowledge_assignment_waves(plan)
+    assignments = {item["agent_id"]: item for item in plan["agent_assignments"]}
+    receipts: dict[str, dict] = {}
+    peers: dict[str, dict] = {}
+    for assignment_id in sorted(packets, key=lambda item: (waves[item], item)):
+        dependencies = assignments[assignment_id]["knowledge_depends_on_assignment_ids"]
+        peer = None
+        if dependencies:
+            predecessor_handoffs = [by_assignment[item] for item in dependencies]
+            predecessor_receipts = {
+                by_assignment[item][1]["attempt_lineage_id"]: receipts[
+                    by_assignment[item][1]["attempt_lineage_id"]
+                ]
+                for item in dependencies
+            }
+            evaluated_at = max(
+                execution["observed_at"]
+                for _, handoff in predecessor_handoffs
+                for execution in handoff["executions"]
+            )
+            peer = qh.build_peer_insights(
+                plan, learning_session, assignment_id, predecessor_handoffs,
+                predecessor_receipts, evaluated_at=evaluated_at,
+                orchestration_state=state,
+            )
+            peers[assignment_id] = peer
+            by_assignment[assignment_id][1]["peer_insights_digest"] = peer[
+                "content_digest"
+            ]
+        handoff = by_assignment[assignment_id][1]
+        state = finish_assignment(
+            state, plan, packets[assignment_id], assignment_id, peer, handoff
+        )
+        cleanup_id = f"{handoff['attempt_lineage_id']}-cleanup"
+        if not any(
+            artifact["artifact_id"] == cleanup_id
+            for artifact in handoff["cleanup"]["artifacts"]
+        ):
             handoff["cleanup"]["artifacts"].append({
                 "artifact_id": cleanup_id,
                 "kind": "application-draft",
                 "ownership": "current-run",
                 "disposition": "discarded",
-                "evidence_ids": [cleanup_evidence],
+                "evidence_ids": [handoff["cleanup"]["evidence"][0]["evidence_id"]],
             })
-        resource = {
-            "resource_id": resource_id,
-            "browser_id": "chrome",
-            "tab_id": tab_id,
-            "authentication_state_id": f"auth-{assignment_id}",
-            "allowed_origins": ["https://staging.example.test"],
-            "capture_capability": "available",
-        }
-        accessibility = {
-            "browser_id": "chrome",
-            "tab_id": tab_id,
-            "origin": "https://staging.example.test",
-            "surface_kind": "document",
-            "readable": True,
-            "attributable": True,
-            "control_plane_only": True,
-            "summary": "The claimed test tab exposed a readable document.",
-        }
-        resources.append(resource)
-        locks.append({
-            "assignment_id": assignment_id,
-            "attempt_lineage_id": lineage_id,
-            "browser_resource_id": resource_id,
-            "authentication_state_id": resource["authentication_state_id"],
-            "mutation_keys": [],
-            "namespace_keys": [],
-            "depends_on_assignment_ids": [],
-            "execution_wave": 0,
-        })
-        claim_args = {
-            "assignment_id": assignment_id, "lineage_id": lineage_id,
-            "resource_id": resource_id, "tab_id": tab_id, "claim_id": claim_id,
-        }
-        claim_event("claim-requested", **claim_args)
-        claim_event("claim-granted", **claim_args)
-        accepted = claim_event("claim-accepted", **claim_args)
-        readiness = qh.seal_artifact({
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "browser-call-before",
-            "run_id": plan["run_id"],
-            "call_id": f"readiness-{assignment_id}",
-            "sequence": 1,
-            "resource_id": resource_id,
-            "browser_id": "chrome",
-            "tab_id": tab_id,
-            "claim_id": claim_id,
-            "claim_event_id": accepted["event_id"],
-            "lease_generation": 1,
-            "owner_agent_id": assignment_id,
-            "assignment_id": assignment_id,
-            "attempt_lineage_id": lineage_id,
-            "operation": "Read the exact claimed tab accessibility tree",
-            "operation_kind": "accessibility-readiness",
-            "mutation_intent": False,
-            "timeout_ms": 30000,
-            "repeatability": "repeat-safe",
-            "intended_effect": "Establish read-only browser ownership readiness.",
-            "expected_state": "An attributable readable application document.",
-        })
-        readiness_after = qh.seal_artifact({
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "browser-call-after",
-            "run_id": plan["run_id"],
-            **{
-                field: readiness[field]
-                for field in (
-                    "call_id", "sequence", "resource_id", "browser_id", "tab_id",
-                    "claim_id", "claim_event_id", "lease_generation",
-                    "owner_agent_id", "assignment_id", "attempt_lineage_id",
-                )
-            },
-            "before_digest": readiness["content_digest"],
-            "status": "completed",
-            "mutation_outcome": "not-applicable",
-            "state_class": "ordinary",
-            "resulting_state": "The exact claimed tab is ready.",
-            "evidence_ids": [],
-            "accessibility": accessibility,
-        })
-        verified = claim_event(
-            "accessibility-verified",
-            assignment_id=assignment_id,
-            lineage_id=lineage_id,
-            resource_id=resource_id,
-            tab_id=tab_id,
-            claim_id=claim_id,
-            accessibility=accessibility,
-            readiness_call_id=readiness["call_id"],
-            readiness_after_digest=readiness_after["content_digest"],
+        receipts[handoff["attempt_lineage_id"]] = qh.build_handoff_validation_receipt(
+            plan, handoff, orchestration_state=state
         )
-        operation = qh.seal_artifact({
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "browser-call-before",
-            "run_id": plan["run_id"],
-            "call_id": f"product-check-{assignment_id}",
-            "sequence": 2,
-            "resource_id": resource_id,
-            "browser_id": "chrome",
-            "tab_id": tab_id,
-            "claim_id": claim_id,
-            "claim_event_id": verified["event_id"],
-            "lease_generation": 1,
-            "owner_agent_id": assignment_id,
-            "assignment_id": assignment_id,
-            "attempt_lineage_id": lineage_id,
-            "operation": "Complete the assigned product checkpoint",
-            "operation_kind": "read-only",
-            "mutation_intent": False,
-            "timeout_ms": 30000,
-            "repeatability": "repeat-safe",
-            "intended_effect": "Observe the assigned product checkpoint.",
-            "expected_state": "The assigned product checkpoint is terminal.",
-            "predecessor_digest": readiness_after["content_digest"],
-        })
-        operation_after = qh.seal_artifact({
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "browser-call-after",
-            "run_id": plan["run_id"],
-            **{
-                field: operation[field]
-                for field in (
-                    "call_id", "sequence", "resource_id", "browser_id", "tab_id",
-                    "claim_id", "claim_event_id", "lease_generation",
-                    "owner_agent_id", "assignment_id", "attempt_lineage_id",
-                )
-            },
-            "before_digest": operation["content_digest"],
-            "status": "completed",
-            "mutation_outcome": "not-applicable",
-            "state_class": "terminal",
-            "resulting_state": "The assigned checkpoint reached a terminal result.",
-            "evidence_ids": [],
-        })
-        browser_calls.extend([
-            {"before": readiness, "after": readiness_after},
-            {"before": operation, "after": operation_after},
-        ])
-        lineages.append({
-            "attempt_lineage_id": lineage_id,
-            "assignment_id": assignment_id,
-            "specialist_agent_id": assignment_id,
-            "lead_agent_id": "lead",
-            "browser_resource_id": resource_id,
-            "segments": [{
-                "segment_id": f"segment-{assignment_id}",
-                "executor_agent_id": assignment_id,
-                "role": "specialist",
-                "browser_resource_id": resource_id,
-                "claim_id": claim_id,
-                "lease_generation": 1,
-                "status": "completed",
-            }],
-            "handoff_tip_id": f"handoff-tip-{assignment_id}",
-            "cleanup_artifact_id": cleanup_id,
-        })
+    return state, peers, setup, observation, bootstrap
 
-    return qh.seal_artifact({
-        "schema_version": qh.SCHEMA_VERSION,
-        "kind": "orchestration-state",
-        "run_id": plan["run_id"],
-        "plan_digest": qh.document_digest(plan),
-        "lead_agent_id": "lead",
-        "browser_resources": resources,
-        "assignment_locks": locks,
-        "authorizations": [],
-        "claim_history": claims,
-        "attempt_lineages": lineages,
-        "browser_calls": browser_calls,
-        "blockers": [],
-    })
+
+def orchestration_state_fixture(plan: dict, handoffs: list[tuple[str, dict]]) -> dict:
+    """Reduce bound fixture handoffs through canonical risk-derived waves."""
+
+    state, _, _ = orchestration_authority_fixture(plan, handoffs)
+    return state
+
+
+def orchestration_authority_fixture(
+    plan: dict, handoffs: list[tuple[str, dict]]
+) -> tuple[dict, dict, dict]:
+    """Build matching completed state, setup, and bootstrap observation."""
+
+    packet_set = qh.build_agent_packets(qh.validate_plan(plan))
+    session = _synthetic_learning_session(plan, handoffs)
+    state, _, setup, observation, _ = _orchestration_authority_fixture(
+        plan, handoffs, packet_set, session
+    )
+    return state, setup, observation
 
 
 def materialize_handoff_authority_fixture(
-    run_dir: Path, plan: dict, handoffs: list[tuple[str, dict]]
+    run_dir: Path,
+    plan: dict,
+    handoffs: list[tuple[str, dict]],
+    *,
+    packet_set: dict | None = None,
 ) -> list[tuple[str, dict]]:
-    packet_set, bound = bind_handoffs_to_packets_fixture(plan, handoffs)
+    packet_set, bound = bind_handoffs_to_packets_fixture(
+        plan, handoffs, packet_set
+    )
     packets_dir = run_dir / "packets"
     for packet in packet_set["packets"]:
         qh.atomic_write_json(
@@ -644,11 +621,54 @@ def materialize_handoff_authority_fixture(
     qh.atomic_write_json(
         packets_dir / "index.json", qh.build_agent_packet_index(plan, packet_set)
     )
+    session_path = run_dir / "learning" / "session.json"
+    persisted_session = (
+        json.loads(session_path.read_text(encoding="utf-8"))
+        if session_path.is_file()
+        else None
+    )
+    session_as_of = (
+        persisted_session["as_of"]
+        if persisted_session is not None
+        else None
+    )
+    learning_session = persisted_session or _synthetic_learning_session(
+        plan, bound, as_of=session_as_of
+    )
+    for _, handoff in bound:
+        for execution in handoff["executions"]:
+            if execution["observed_at"] < learning_session["as_of"]:
+                execution["observed_at"] = learning_session["as_of"]
+    qh.atomic_write_json(session_path, learning_session)
     handoffs_dir = run_dir / "handoffs"
-    orchestration_state = orchestration_state_fixture(plan, bound)
+    (
+        orchestration_state,
+        peer_insights,
+        orchestration_setup,
+        bootstrap_observation_value,
+        bootstrap_decision_value,
+    ) = _orchestration_authority_fixture(
+        plan, bound, packet_set, learning_session
+    )
+    qh.atomic_write_json(
+        run_dir / "orchestration" / "setup.json", orchestration_setup
+    )
+    qh.atomic_write_json(
+        run_dir / "orchestration" / "bootstrap-observation.json",
+        bootstrap_observation_value,
+    )
+    qh.atomic_write_json(
+        run_dir / "orchestration" / "browser-bootstrap.json",
+        bootstrap_decision_value,
+    )
     qh.atomic_write_json(
         run_dir / "orchestration" / "state.json", orchestration_state
     )
+    for assignment_id, peer in peer_insights.items():
+        qh.atomic_write_json(
+            run_dir / "learning" / "peer-insights" / f"{assignment_id}.json",
+            peer,
+        )
     for filename, handoff in bound:
         qh.atomic_write_json(handoffs_dir / filename, handoff)
         receipt = qh.build_handoff_validation_receipt(
@@ -707,93 +727,3 @@ def triage_fixture() -> dict:
             }
         ],
     }
-
-def provider_field_validation_fixture(
-    plan: dict,
-    *,
-    status: str | None = None,
-) -> dict:
-    required = qh.required_provider_fields(plan["contract"]["ticketing"].get("target"))
-    resolved_status = status or ("passed" if required else "not-required")
-    observed = (
-        [
-            {"reference_name": field, "data_type": "html", "read_only": False}
-            for field in required
-        ]
-        if resolved_status == "passed"
-        else []
-    )
-    return {
-        "status": resolved_status,
-        "required_fields": required,
-        "observed_fields": observed,
-        "evidence": "Target process fields were inspected through the provider API.",
-    }
-
-def scan_fixture(
-    plan: dict,
-    *,
-    matches: list[dict] | None = None,
-    provider_fields_status: str | None = None,
-) -> dict:
-    finding = qh.finding_key(IDENTITY)
-    key = qh.tracking_key(plan["contract"]["ticketing"]["target"], finding)
-    return {
-        "schema_version": qh.SCHEMA_VERSION,
-        "kind": "tracker-scan",
-        "run_id": plan["run_id"],
-        "provider_field_validation": provider_field_validation_fixture(
-            plan,
-            status=provider_fields_status,
-        ),
-        "searches": [
-            {
-                "tracking_key": key,
-                "legacy_tracking_key": None,
-                "performed": True,
-                "exact_title": "[Bug] Rapid checkout submission creates duplicate orders",
-                "metadata_validation": "not-required",
-                "matches": [
-                    {"legacy_key_match": False, **match}
-                    for match in (matches or [])
-                ],
-            }
-        ],
-    }
-
-def existing_screenshot_evidence() -> list[dict]:
-    digest = "sha256:" + "9" * 64
-    return [
-        {
-            "filename": "02-observed-bug.png",
-            "url": "https://evidence.example.test/02-observed-bug.png",
-            "sha256": digest,
-            "remote_sha256": digest,
-            "verification_evidence": "The provider attachment was downloaded and SHA-256 verified.",
-        }
-    ]
-
-def attachment_results(entry: dict, external_id: str) -> list[dict]:
-    return [
-        {
-            "evidence_id": attachment["evidence_id"],
-            "status": "attached",
-            "verified": True,
-            "url": f"https://evidence.example.test/{attachment['evidence_id']}",
-            "relation": {
-                "ticket_external_id": external_id,
-                "verification_evidence": (
-                    "Provider read-back listed this attachment on the created ticket."
-                ),
-            },
-            **(
-                {
-                    "sha256": attachment["sha256"],
-                    "remote_sha256": attachment["sha256"],
-                }
-                if attachment["kind"] == "screenshot"
-                else {}
-            ),
-        }
-        for attachment in entry["attachments"]
-    ]

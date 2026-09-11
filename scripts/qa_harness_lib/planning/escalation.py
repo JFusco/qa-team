@@ -18,7 +18,7 @@ from ..core import (
     fail,
     has_secret,
 )
-from .plan import validate_plan
+from .plan import project_knowledge_dependencies, validate_plan
 
 __all__ = ["escalate_delegated_model_rejection"]
 
@@ -167,4 +167,5 @@ def escalate_delegated_model_rejection(
         }
     )
     updated["agent_assignments"] = updated_assignments
+    updated = project_knowledge_dependencies(updated, "plan:$")
     return validate_plan(updated, "plan:$"), block

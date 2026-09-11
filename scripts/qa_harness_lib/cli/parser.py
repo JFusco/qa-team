@@ -25,7 +25,7 @@ MEMORY_ARTIFACT_KINDS = (
 TEMPLATE_KINDS = (
     "intake", "plan", "handoff", "triage", "tracker-scan", "ticket-results",
     "fix-handoff", "commit-results", "pr-results", "retest-handoff",
-    "decision-results", "resolution-results", *MEMORY_ARTIFACT_KINDS,
+    "decision-results", "resolution-results",
 )
 VALIDATION_KINDS = (
     "intake", "plan", "capture-index", "handoff", "triage", "tracker-scan",
@@ -34,7 +34,7 @@ VALIDATION_KINDS = (
     "retest-handoff", "decision-results", "resolution-results",
     "orchestration-state", "orchestration-summary", "runtime-observations",
     "observation-triage", "screenshot-outcomes", "developer-action-review",
-    "action-selection",
+    "action-selection", "mapper-result",
     *MEMORY_ARTIFACT_KINDS,
 )
 
@@ -98,12 +98,12 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         validate_parser.add_argument(f"--{option}", type=Path)
     validate_parser.add_argument("--run-id")
+    validate_parser.add_argument("--evaluated-at")
 
     packets_parser = sub.add_parser(
         "agent-packets", help="generate minimal deterministic physical-agent packets"
     )
     packets_parser.add_argument("--plan", type=Path, required=True)
-    packets_parser.add_argument("--memory-selection", type=Path)
     packets_parser.add_argument("--run-dir", type=Path, required=True)
 
     mapper_parser = sub.add_parser(
@@ -112,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mapper_parser.add_argument("--intake", type=Path, required=True)
     mapper_parser.add_argument("--previous-intake", type=Path)
-    mapper_parser.add_argument("--memory-results", type=Path)
+    mapper_parser.add_argument("--run-dir", type=Path, required=True)
     mapper_parser.add_argument("--out", type=Path, required=True)
 
     bind_parser = sub.add_parser(
@@ -263,6 +263,7 @@ def build_parser() -> argparse.ArgumentParser:
         "finalize", help="compute completion state and final verdict"
     )
     _add_finalization_authority_arguments(finalize_parser)
+    finalize_parser.add_argument("--learning-evaluated-at")
     finalize_parser.add_argument("--out", type=Path, required=True)
     _add_memory_parsers(sub)
     return parser
@@ -280,6 +281,10 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     init_run_parser.add_argument("--workspace-root", type=Path, required=True)
     init_run_parser.add_argument("--run-id", required=True)
+    init_run_parser.add_argument("--as-of", required=True)
+    init_run_parser.add_argument(
+        "--learning-mode", choices=("off", "read-only", "read-write")
+    )
     bootstrap_parser = sub.add_parser(
         "browser-bootstrap-preflight",
         help="seal one bounded browser handoff capability and allocation decision",
@@ -318,13 +323,26 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     alias_parser.add_argument("--run-dir", type=Path, required=True)
     add_common_input(alias_parser)
-    for command, help_text in (
-        ("browser-call-start", "seal and persist one before-sidecar before browser execution"),
-        ("browser-call-complete", "seal and persist one result immediately after browser execution"),
-    ):
-        call_parser = sub.add_parser(command, help=help_text)
-        call_parser.add_argument("--run-dir", type=Path, required=True)
-        add_common_input(call_parser)
+    lease_parser = sub.add_parser(
+        "browser-attachment-lease",
+        help="seal a short-lived exact adapter-reported live-tab attachment lease",
+    )
+    lease_parser.add_argument("--run-dir", type=Path, required=True)
+    lease_parser.add_argument("--evaluated-at", required=True)
+    add_common_input(lease_parser)
+    start_parser = sub.add_parser(
+        "browser-call-start",
+        help="start the next exact packet-compiled browser action",
+    )
+    start_parser.add_argument("--run-dir", type=Path, required=True)
+    start_parser.add_argument("--action-id", required=True)
+    start_parser.add_argument("--evaluated-at", required=True)
+    complete_parser = sub.add_parser(
+        "browser-call-complete",
+        help="seal and persist one structured result immediately after browser execution",
+    )
+    complete_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(complete_parser)
     fallback_parser = sub.add_parser(
         "browser-lead-fallback",
         help="seal an ineligible specialist readiness interruption and open fenced Lead readiness",
@@ -339,11 +357,12 @@ def _add_orchestration_parsers(sub: Any) -> None:
     escalation_parser.add_argument("--run-dir", type=Path, required=True)
     escalation_parser.add_argument("--input", type=Path, required=True)
     escalation_parser.add_argument("--out", type=Path, required=True)
-    status_parser = sub.add_parser(
-        "run-status", help="reduce current browser state to one deterministic next action"
+    next_parser = sub.add_parser(
+        "run-next",
+        help="derive one exact next action exclusively from canonical run artifacts",
     )
-    add_common_input(status_parser)
-    status_parser.add_argument("--out", type=Path)
+    next_parser.add_argument("--run-dir", type=Path, required=True)
+    next_parser.add_argument("--evaluated-at", required=True)
     screenshot_outcomes_parser = sub.add_parser(
         "screenshot-outcomes",
         help="seal exact per-finding screenshot outcomes",
@@ -377,15 +396,18 @@ def _add_action_parsers(sub: Any) -> None:
     review_parser.add_argument("--tracker-scan", type=Path)
     review_parser.add_argument("--out", type=Path, required=True)
     selection_parser = sub.add_parser(
-        "action-selection", help="bind one QA ACTION reply to current run authority"
+        "action-selection", help="bind one typed action choice to current run authority"
     )
     _add_ledger_arguments(selection_parser)
     selection_parser.add_argument("--manifest", type=Path, required=True)
     selection_parser.add_argument("--tracker-scan", type=Path)
     selection_parser.add_argument("--review", type=Path, required=True)
-    reply_group = selection_parser.add_mutually_exclusive_group(required=True)
-    reply_group.add_argument("--reply")
-    reply_group.add_argument("--reply-file", type=Path)
+    selection_parser.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="typed browser-qa-action-selection-input/v1 choice",
+    )
     selection_parser.add_argument("--out", type=Path, required=True)
 
     ticket_action_parser = sub.add_parser(
@@ -404,6 +426,65 @@ def _add_action_parsers(sub: Any) -> None:
 
 
 def _add_memory_parsers(sub: Any) -> None:
+    feedback_parser = sub.add_parser(
+        "learning-feedback",
+        help="derive feedback from delivered memory and receipt-bound run evidence",
+    )
+    feedback_parser.add_argument("--run-dir", type=Path, required=True)
+    feedback_parser.add_argument("--plan", type=Path, required=True)
+    feedback_parser.add_argument("--ledger", type=Path, required=True)
+
+    peer_parser = sub.add_parser(
+        "learning-peer-insights",
+        help="seal a receipt-bound supplement for one unstarted dependent assignment",
+    )
+    peer_parser.add_argument("--run-dir", type=Path, required=True)
+    peer_parser.add_argument("--plan", type=Path, required=True)
+    peer_parser.add_argument("--target-assignment-id", required=True)
+    peer_parser.add_argument("--evaluated-at", required=True)
+
+    console_parser = sub.add_parser(
+        "learning-console-annotations",
+        help="annotate fresh console evidence with exact active known-console records",
+    )
+    console_parser.add_argument("--run-dir", type=Path, required=True)
+    console_parser.add_argument("--plan", type=Path, required=True)
+    console_parser.add_argument("--observations", type=Path, required=True)
+    console_parser.add_argument("--evaluated-at", required=True)
+
+    memory_enable_parser = sub.add_parser(
+        "memory-enable",
+        help="seal project-scoped v2 learning configuration and initialize its catalog",
+    )
+    memory_enable_parser.add_argument("--workspace-root", type=Path, required=True)
+    memory_enable_parser.add_argument(
+        "--mode",
+        choices=("off", "read-only", "read-write"),
+        default="read-write",
+    )
+    memory_enable_parser.add_argument("--namespace-id", required=True)
+    memory_enable_parser.add_argument("--application", required=True)
+    memory_enable_parser.add_argument(
+        "--environment-class",
+        required=True,
+        choices=("local", "development", "test", "staging", "production"),
+    )
+    memory_enable_parser.add_argument("--tenant")
+
+    memory_doctor_parser = sub.add_parser(
+        "memory-doctor",
+        help="report actionable project and optional run learning-memory health",
+    )
+    memory_doctor_parser.add_argument("--workspace-root", type=Path, required=True)
+    memory_doctor_parser.add_argument("--run-id")
+
+    memory_review_parser = sub.add_parser(
+        "memory-review",
+        help="apply exact approved held candidates for one finalized run",
+    )
+    memory_review_parser.add_argument("--run-dir", type=Path, required=True)
+    memory_review_parser.add_argument("--approval-file", type=Path, required=True)
+
     memory_init_parser = sub.add_parser(
         "memory-init", help="initialize an explicitly scoped cross-run memory catalog"
     )
@@ -420,9 +501,13 @@ def _add_memory_parsers(sub: Any) -> None:
     memory_query_parser = sub.add_parser(
         "memory-query", help="seal a bounded query for relevant cross-run QA memory"
     )
-    memory_query_parser.add_argument("--intake", type=Path, required=True)
+    memory_query_source = memory_query_parser.add_mutually_exclusive_group(required=True)
+    memory_query_source.add_argument("--intake", type=Path)
+    memory_query_source.add_argument("--plan", type=Path)
     memory_query_parser.add_argument("--memory-dir", type=Path, required=True)
     memory_query_parser.add_argument("--namespace-id", required=True)
+    memory_query_parser.add_argument("--phase", choices=("mapper", "plan"))
+    memory_query_parser.add_argument("--as-of", required=True)
     memory_query_parser.add_argument(
         "--selector", action="append", default=[], metavar="KEY=VALUE"
     )
@@ -453,6 +538,7 @@ def _add_memory_parsers(sub: Any) -> None:
     _add_finalization_authority_arguments(memory_candidates_parser)
     memory_candidates_parser.add_argument("--report", type=Path, required=True)
     memory_candidates_parser.add_argument("--observations-dir", type=Path)
+    memory_candidates_parser.add_argument("--evaluated-at", required=True)
     memory_candidates_parser.add_argument("--out", type=Path, required=True)
 
     memory_promote_parser = sub.add_parser(
@@ -470,6 +556,7 @@ def _add_memory_parsers(sub: Any) -> None:
         help="JSON mapping of exact candidate IDs to structured approval metadata",
     )
     memory_promote_parser.add_argument("--expected-catalog-digest")
+    memory_promote_parser.add_argument("--evaluated-at", required=True)
     memory_promote_parser.add_argument("--out", type=Path, required=True)
 
     memory_inspect_parser = sub.add_parser(
@@ -495,7 +582,7 @@ def _add_memory_parsers(sub: Any) -> None:
     )
     memory_prune_parser.add_argument("--memory-dir", type=Path, required=True)
     memory_prune_parser.add_argument("--namespace-id", required=True)
-    memory_prune_parser.add_argument("--as-of")
+    memory_prune_parser.add_argument("--as-of", required=True)
     memory_prune_parser.add_argument("--expected-catalog-digest")
     memory_prune_parser.add_argument("--out", type=Path, required=True)
 
@@ -526,7 +613,6 @@ def _add_finalization_authority_arguments(parser: argparse.ArgumentParser) -> No
         "resolution-results",
         "decision-queue",
         "decision-results",
-        "memory-selection",
         "orchestration-summary",
         "runtime-observations",
         "observation-triage",

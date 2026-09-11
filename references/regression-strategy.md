@@ -17,13 +17,19 @@ Map risk across:
 
 Assign more coverage where impact and likelihood are high. State assumptions instead of claiming complete regression.
 
-## Use cross-run memory as a risk signal
+## Use harness-delivered learning as a risk signal
 
-When the Lead has explicitly configured `QA_MEMORY_DIR` and a matching namespace, it may query, retrieve, and bind a bounded memory selection before agent packets are generated. The first release retains only sealed metadata and structured console observations for workflows, validated defects, flaky paths, regression edges, and known console noise. It does not retain screenshot or video blobs and performs no pixel comparison.
+Do not query, choose, copy, or summarize prior-run memory in prose. When `.qa/config.json` enables learning, `mapper-packet` and `agent-packets` deterministically query the configured namespace, qualify records, bind them to exact cases, compact the physical packets, and persist the delivery index. A specialist may use only the records and case bindings in its sealed packet. When learning is off, `learning/session.json` records the exact disabled reason and the rest of QA proceeds unchanged.
 
 Memory is evidence-backed history, not a current requirement or test result. Use matching records to add or prioritize coverage, choose historically fragile transitions, and explain why modules are tested together. Never use memory to skip current checkpoints, convert an unknown expectation into a defect oracle, inherit ticket or mutation authority, or count a prior pass as current coverage. A future run still needs fresh browser, console, and network evidence.
 
-Accept only records bound to the current namespace and compatible application, environment class, optional tenant, workflow/case identity, variants, and relevant browser context. Treat expired, revoked, incompatible, or conflicting records as stale. A remembered ticket state never replaces the current exact-key tracker search, and an empirical regression edge is correlation for risk planning rather than proof of a shared root cause.
+Qualification is a harness decision. Exact finding, case, checkpoint, action, workflow, scope, or state selectors qualify. Module, route, or term selectors require corroborating context. Browser or persona alone may support Mapper fallback but never specialist delivery. Expired, revoked, incompatible, weak, count-omitted, and byte-omitted records remain machine-visible exclusions. A remembered ticket state never replaces the current exact-key tracker search, and an empirical regression edge is correlation for risk planning rather than proof of a shared root cause.
+
+The plan's risk coverage is executable data. Every workflow step carries typed operations, and each regression packet carries their sealed `execution_queue`. Execute only the next `run-next.execution_action` after its exact `browser-call-start --action-id ...` command succeeds; return structured `observed` predicate/value data. A narrative charter may explain why coverage exists, but it cannot select a locator, value, mutation, timeout, expected result, or operation order.
+
+For every delivered binding, let the no-input feedback reducer selected by `run-next` derive the row. A structurally exact workflow effect proves its compiled case/action/checkpoint targets before it can become `applied/focused-retest`; an exact known-console annotation can become `applied/annotation-only`. Otherwise an executed binding is `consulted-no-change/none`, and an unexecuted binding is `not-exercised/none`. Validation plus attempt/checkpoint/evidence witnesses come from the delivered record, receipt-bound browser results, and typed ledger evidence. A specialist or Lead never supplies delivery, use, impact, validation, or witness state in prose or an input file.
+
+Knowledge order is also harness-derived. An assignment depends on every strictly higher-risk assignment sharing a scope; same-risk and cross-scope assignments remain parallel, independently of resource locks. Dependent work cannot start until the harness verifies every predecessor receipt and materializes the exact peer supplement. A clean predecessor produces a sealed zero-insight supplement with complete predecessor proof. Same-run peer mediation still operates when cross-run memory is off, without reading or mutating a catalog. Free-form agent memory is not an execution input.
 
 ## Choose the coverage tier
 

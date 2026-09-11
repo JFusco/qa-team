@@ -26,6 +26,7 @@ MEMORY_KINDS = (
     "memory-promotion",
     "memory-catalog",
 )
+AS_OF = "2026-09-05T12:00:00Z"
 
 
 class MemoryArtifactContractTests(unittest.TestCase):
@@ -90,34 +91,19 @@ class MemoryArtifactContractTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertEqual("MEMORY_DIR_INVALID", error[-1]["error"]["code"])
 
-    def test_every_public_memory_template_has_the_canonical_sidecar_version(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            for kind in (*MEMORY_KINDS, "console-observations"):
-                with self.subTest(kind=kind):
-                    path = root / f"{kind}.json"
-                    code, stdout, stderr = run_cli(
-                        "template",
-                        "--kind",
-                        kind,
-                        "--run-id",
-                        "memory-contract-run",
-                        "--out",
-                        str(path),
-                    )
-                    self.assertEqual(qh.EXIT_OK, code, stderr)
-                    self.assertEqual(kind, stdout[-1]["kind"])
-                    artifact = json.loads(path.read_text(encoding="utf-8"))
-                    expected_version = (
-                        "browser-qa-observation/v1"
-                        if kind == "console-observations"
-                        else "browser-qa-memory/v1"
-                    )
-                    self.assertEqual(expected_version, artifact["schema_version"])
-                    self.assertEqual(kind, artifact["kind"])
-                    self.assertTrue(artifact["content_digest"].startswith("sha256:"))
+    def test_internal_memory_builders_emit_valid_v2_artifacts(self) -> None:
+        for kind in (*MEMORY_KINDS, "console-observations"):
+            with self.subTest(kind=kind):
+                artifact = qh.build_memory_template(kind, "memory-contract-run")
+                self.assertEqual(qh.MEMORY_SCHEMA_VERSION, artifact["schema_version"])
+                self.assertEqual(kind, artifact["kind"])
+                self.assertTrue(artifact["content_digest"].startswith("sha256:"))
+                self.assertEqual(
+                    artifact,
+                    qh.validate_memory_artifact(artifact, kind),
+                )
 
-    def test_query_schema_fails_closed_for_unknown_fields_tampering_and_v7(self) -> None:
+    def test_query_schema_fails_closed_for_unknown_fields_tampering_and_v1(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             original = qh.build_memory_template("memory-query", "memory-contract-run")
@@ -132,7 +118,7 @@ class MemoryArtifactContractTests(unittest.TestCase):
             variants.append(("tampered", tampered, "content digest"))
 
             legacy = copy.deepcopy(original)
-            legacy["schema_version"] = "browser-qa/v7"
+            legacy["schema_version"] = "browser-qa-memory/v1"
             variants.append(("legacy", qh.seal_artifact(legacy), "version"))
 
             for name, artifact, message in variants:
@@ -177,6 +163,8 @@ class MemoryArtifactContractTests(unittest.TestCase):
                 str(memory_dir),
                 "--namespace-id",
                 "checkout-staging",
+                "--as-of",
+                AS_OF,
                 "--selector",
                 "scope_id=checkout",
                 "--selector",
@@ -192,6 +180,7 @@ class MemoryArtifactContractTests(unittest.TestCase):
             self.assertEqual("checkout-staging", query["namespace"]["namespace_id"])
             self.assertEqual("storefront", query["namespace"]["application"])
             self.assertEqual("shop-staging", query["namespace"]["tenant"])
+            self.assertEqual(AS_OF, query["as_of"])
             self.assertEqual(["checkout"], query["selectors"]["scope_ids"])
             self.assertEqual(["payment error"], query["selectors"]["terms"])
             self.assertEqual(
@@ -213,6 +202,8 @@ class MemoryArtifactContractTests(unittest.TestCase):
                         str(memory_dir),
                         "--namespace-id",
                         "checkout-staging",
+                        "--as-of",
+                        AS_OF,
                         "--selector",
                         selector,
                         "--out",
@@ -241,6 +232,8 @@ class MemoryArtifactContractTests(unittest.TestCase):
                         str(memory_dir),
                         "--namespace-id",
                         "checkout-staging",
+                        "--as-of",
+                        AS_OF,
                         flag,
                         value,
                         "--out",
@@ -262,6 +255,8 @@ class MemoryArtifactContractTests(unittest.TestCase):
                 str(memory_dir),
                 "--namespace-id",
                 "checkout-staging",
+                "--as-of",
+                AS_OF,
                 "--max-bytes",
                 "2047",
                 "--out",
@@ -280,6 +275,8 @@ class MemoryArtifactContractTests(unittest.TestCase):
                 str(memory_dir),
                 "--namespace-id",
                 "checkout-staging",
+                "--as-of",
+                AS_OF,
                 "--selector",
                 "unsupported=value",
                 "--out",

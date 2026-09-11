@@ -25,6 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    action_selection_fixture,
     attachment_results,
     capture_index_fixture,
     existing_screenshot_evidence,
@@ -61,9 +62,7 @@ class HarnessTicketProviderTests(unittest.TestCase):
         self, plan: dict, ledger: dict, manifest: dict, scan: dict
     ) -> tuple[dict, dict]:
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         return review, selection
 
     def ticket_authority(

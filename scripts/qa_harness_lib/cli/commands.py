@@ -8,7 +8,6 @@ from ..execution.capture import validate_finding_identity, validate_manifest_cap
 from .authority import (
     _effective_retest_artifacts_root,
     _read_retry_retests,
-    load_finalization_authority,
     load_action_selection_authority,
     load_ledger_authority,
     load_remediation_authority,
@@ -28,7 +27,8 @@ from .orchestration_commands import (
     lead_fallback,
     model_capability_escalate,
     persist_browser_call,
-    run_status,
+    renew_attachment_lease,
+    run_next,
     screenshot_outcomes,
     start_call,
     validated_run_dir,
@@ -43,9 +43,6 @@ from ..core import (
     EXIT_GATE,
     EXIT_OK,
     EXIT_USAGE,
-    FINAL_FAIL,
-    FINAL_PASS,
-    FINAL_PASS_WITH_ISSUES,
     HarnessError,
     SCHEMA_VERSION,
     TICKET_RESULT_VALUES,
@@ -53,6 +50,7 @@ from ..core import (
     document_digest,
     expect_list,
     expect_stable_id,
+    fail,
     finding_key,
     read_json,
     tracking_key,
@@ -88,8 +86,8 @@ from ..tickets.targets import validate_ticket_target
 from ..planning.templates import build_template
 from ..tickets.manifest import build_manifest, validate_manifest
 from ..tickets.action_review import (
+    build_action_selection_from_input,
     build_developer_action_review,
-    parse_action_selection,
     selected_actions_by_tracking,
     validate_action_review,
     validate_action_selection,
@@ -99,7 +97,10 @@ from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_ou
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .memory_commands import MEMORY_COMMANDS
-from ..memory import validate_memory_artifact
+from .mapper_commands import validate_mapper_result_command
+from .learning_commands import LEARNING_COMMANDS, validate_handoff_peer_delivery
+from .finalization_learning import finalize_command
+from ..memory import recall_mapper_memory
 
 Emit = Callable[[Any], None]
 
@@ -158,6 +159,8 @@ def _reconcile_observations(args: Any, emit: Emit) -> int:
 
 def _validate(args: Any, emit: Emit) -> int:
     validated_run_id = None
+    if args.kind == "mapper-result":
+        return validate_mapper_result_command(args, emit)
     if args.kind == "handoff":
         require_arguments(args, ("plan", "run_dir", "receipt_out"), args.kind)
         stable_run_dir, validated_run_id = validated_run_dir(args.run_dir)
@@ -165,18 +168,21 @@ def _validate(args: Any, emit: Emit) -> int:
     validated = validate_artifact(args)
     if args.kind == "handoff":
         handoff = validated
-        plan = validate_plan(read_json(args.plan), "plan:$")
-        if plan["run_id"] != validated_run_id:
+        supplied_plan = validate_plan(read_json(args.plan), "plan:$")
+        if supplied_plan["run_id"] != validated_run_id:
             raise HarnessError(
                 EXIT_USAGE,
                 "RUN_DIRECTORY_MISMATCH",
                 "the plan run_id must match the canonical --run-dir",
             )
-        state_path = args.run_dir / "orchestration" / "state.json"
-        orchestration_state = validate_orchestration_state(
-            read_json(state_path),
-            "orchestration-state:$",
-            expected_plan_digest=document_digest(plan),
+        canonical_plan_path = args.run_dir / "plan.json"
+        if canonical_plan_path.is_symlink():
+            fail("canonical run plan must not be a symlink", str(canonical_plan_path))
+        plan = validate_plan(read_json(canonical_plan_path), "canonical-plan:$")
+        if document_digest(supplied_plan) != document_digest(plan):
+            fail("supplied plan does not match the canonical run plan", "plan:$")
+        orchestration_state = validate_handoff_peer_delivery(
+            args.run_dir, plan, handoff
         )
         receipt = build_handoff_validation_receipt(
             plan, handoff, orchestration_state=orchestration_state
@@ -197,9 +203,9 @@ def _validate(args: Any, emit: Emit) -> int:
                     "received": args.receipt_out.as_posix(),
                 },
             )
-        # Match the JSON-line emitter byte-for-byte so the machine receipt is
-        # exactly the successful validator output, not a reformatted copy.
-        atomic_write_json(args.receipt_out, receipt, compact=True)
+        # Persist authority in the canonical encoding required by run-next.
+        # Stdout remains a compact JSON-line transport representation.
+        atomic_write_json(args.receipt_out, receipt)
         emit(receipt)
         return EXIT_OK
     emit({"ok": True, "command": "validate", "kind": args.kind, "input": str(args.input)})
@@ -207,15 +213,16 @@ def _validate(args: Any, emit: Emit) -> int:
 
 
 def _mapper_packet(args: Any, emit: Emit) -> int:
+    run_dir, run_id = validated_run_dir(args.run_dir)
     previous = read_json(args.previous_intake) if args.previous_intake else None
     intake = validate_intake(read_json(args.intake), "intake:$", previous_intake=previous)
-    memory_results = (
-        validate_memory_artifact(
-            read_json(args.memory_results), "memory-results", intake=intake
+    if intake["run_id"] != run_id:
+        raise HarnessError(
+            EXIT_USAGE,
+            "RUN_DIRECTORY_MISMATCH",
+            "the intake run_id must match the canonical --run-dir",
         )
-        if args.memory_results
-        else None
-    )
+    memory_results = recall_mapper_memory(run_dir, intake)
     packet = build_mapper_packet(
         intake, previous_intake=previous, memory_results=memory_results
     )
@@ -379,7 +386,7 @@ def _developer_action_review(args: Any, emit: Emit) -> int:
             "ok": True,
             "command": "developer-action-review",
             "review_id": review["review_id"],
-            "reply_syntax": review["reply_syntax"],
+            "recommended_selection": review["recommended_selection"],
             "output": str(args.out),
         }
     )
@@ -399,12 +406,7 @@ def _action_selection(args: Any, emit: Emit) -> int:
         manifest=manifest,
         scan=scan,
     )
-    reply = (
-        args.reply_file.read_text(encoding="utf-8")
-        if args.reply_file is not None
-        else args.reply
-    )
-    selection = parse_action_selection(review, reply)
+    selection = build_action_selection_from_input(review, read_json(args.input))
     validate_action_selection(
         selection,
         review,
@@ -722,24 +724,6 @@ def _decision_queue(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
-def _finalize(args: Any, emit: Emit) -> int:
-    authority = load_finalization_authority(args)
-    report = authority["report"]
-    exit_code = authority["exit_code"]
-    atomic_write_json(args.out, report)
-    emit(
-        {
-            "ok": exit_code in {FINAL_PASS, FINAL_PASS_WITH_ISSUES, FINAL_FAIL},
-            "command": "finalize",
-            "output": str(args.out),
-            "verdict": report["verdict"],
-            "completion_status": report["completion_status"],
-            "exit_code": exit_code,
-        }
-    )
-    return exit_code
-
-
 COMMANDS = {
     "template": _template,
     "init-reference-set": init_reference_set,
@@ -748,11 +732,12 @@ COMMANDS = {
     "browser-bootstrap-preflight": browser_bootstrap_preflight,
     "browser-claim-event": advance_claim,
     "browser-alias-bind": bind_browser_alias,
+    "browser-attachment-lease": renew_attachment_lease,
     "browser-call-start": start_call,
     "browser-call-complete": complete_call,
     "browser-lead-fallback": lead_fallback,
     "model-capability-escalate": model_capability_escalate,
-    "run-status": run_status,
+    "run-next": run_next,
     "screenshot-outcomes": screenshot_outcomes,
     "browser-call-before": persist_browser_call,
     "browser-call-after": persist_browser_call,
@@ -776,7 +761,8 @@ COMMANDS = {
     "pr-manifest": _pr_manifest,
     "record-pr": _record_pr,
     "decision-queue": _decision_queue,
-    "finalize": _finalize,
+    "finalize": finalize_command,
+    **LEARNING_COMMANDS,
     **MEMORY_COMMANDS,
 }
 

@@ -16,6 +16,7 @@ import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, remediation_plan_fixture
 from scripts.tests.unit.harness_result_fixtures import (
+    action_selection_fixture,
     handoff_fixture,
     materialize_handoff_authority_fixture,
     merge_run_fixture,
@@ -40,9 +41,11 @@ class TicketActionPreflightTests(unittest.TestCase):
             self.plan, self.ledger, self.manifest, self.scan
         )
 
-    def selection(self, command: str) -> dict:
-        return qh.parse_action_selection(
-            self.review, f"QA ACTION {self.review['review_id']}: {command}"
+    def selection(self, action: str | None = None) -> dict:
+        return action_selection_fixture(
+            self.review,
+            file=("Q1",) if action == "FILE" else (),
+            fix=("Q1",) if action == "FIX" else (),
         )
 
     def test_file_and_fix_seal_the_exact_create_payload(self) -> None:
@@ -53,7 +56,7 @@ class TicketActionPreflightTests(unittest.TestCase):
                     self.ledger,
                     self.manifest,
                     self.review,
-                    self.selection(f"{selected_action} Q1"),
+                    self.selection(selected_action),
                     self.entry["tracking_key"],
                     self.scan,
                 )
@@ -75,7 +78,7 @@ class TicketActionPreflightTests(unittest.TestCase):
                 self.ledger,
                 self.manifest,
                 self.review,
-                self.selection("NONE"),
+                self.selection(),
                 self.entry["tracking_key"],
                 self.scan,
             )
@@ -84,9 +87,7 @@ class TicketActionPreflightTests(unittest.TestCase):
         held_review = qh.build_developer_action_review(
             self.plan, self.ledger, held_manifest
         )
-        held_selection = qh.parse_action_selection(
-            held_review, f"QA ACTION {held_review['review_id']}: NONE"
-        )
+        held_selection = action_selection_fixture(held_review)
         self.assertEqual("hold", held_manifest["entries"][0]["operation"])
         with self.assertRaises(qh.HarnessError):
             qh.build_ticket_action(
@@ -109,9 +110,7 @@ class TicketActionPreflightTests(unittest.TestCase):
             draft_plan, draft_ledger, draft_manifest
         )
         self.assertEqual("scan-required", draft_review["items"][0]["ticket_readiness"])
-        draft_selection = qh.parse_action_selection(
-            draft_review, f"QA ACTION {draft_review['review_id']}: NONE"
-        )
+        draft_selection = action_selection_fixture(draft_review)
         with self.assertRaises(qh.HarnessError):
             qh.build_ticket_action(
                 draft_plan,
@@ -132,7 +131,7 @@ class TicketActionPreflightTests(unittest.TestCase):
                 self.ledger,
                 self.manifest,
                 self.review,
-                self.selection("FILE Q1"),
+                self.selection("FILE"),
                 self.entry["tracking_key"],
                 self.scan,
             )
@@ -158,9 +157,7 @@ class TicketActionPreflightTests(unittest.TestCase):
         scan = scan_fixture(plan)
         manifest = qh.build_manifest(plan, ledger, scan)
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         result = qh.build_ticket_action(
             plan,
             ledger,
@@ -247,9 +244,7 @@ class TicketActionPreflightTests(unittest.TestCase):
                 }},
             )
             review = qh.build_developer_action_review(plan, ledger, manifest, scan)
-            selection = qh.parse_action_selection(
-                review, f"QA ACTION {review['review_id']}: FILE Q1"
-            )
+            selection = action_selection_fixture(review, file=("Q1",))
             paths = {
                 name: write_json(root / f"{name}.json", value)
                 for name, value in {
@@ -330,9 +325,7 @@ class TicketActionPreflightTests(unittest.TestCase):
             self.assertIn("current per-finding", errors[0]["error"]["message"])
             self.assertFalse(rejected_results.exists())
 
-            fix_selection = qh.parse_action_selection(
-                review, f"QA ACTION {review['review_id']}: FIX Q1"
-            )
+            fix_selection = action_selection_fixture(review, fix=("Q1",))
             fix_selection_path = write_json(root / "fix-selection.json", fix_selection)
             fix_output = root / "tickets" / "actions" / "fix.json"
             fix_args = [

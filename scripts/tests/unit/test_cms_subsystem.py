@@ -110,6 +110,11 @@ def passing_cms_handoff(plan: dict) -> dict:
     for checkpoint in execution["checkpoint_results"]:
         checkpoint["status"] = "pass"
         checkpoint.pop("reason", None)
+        for action_result in checkpoint["action_results"]:
+            action_result["status"] = "completed"
+            action_result["expectation_outcome"] = "matched"
+            if action_result["observed"]["predicate"] == "mutation-applied":
+                action_result["observed"]["value"] = True
     handoff["findings"] = []
     trace, evidence = cms_publish_trace_fixture(plan)
     trace["adapter_id"] = qh.resolve_cms_profile(
@@ -269,7 +274,7 @@ class CmsCatalogAndPlanTests(unittest.TestCase):
         assignment = plan["agent_assignments"][0]
         assignment["roles"].append("regression")
         assignment["case_ids"].append(regular["case_id"])
-        self.assert_plan_error(plan, "dedicated physical agent")
+        self.assert_plan_error(plan, "exactly one roster role")
 
     def test_workflow_actor_separation_and_order_are_enforced(self) -> None:
         plan = cms_plan_fixture(publish_boundary="authorized-publish")
@@ -426,6 +431,7 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
         execution["cms_blocker_kind"] = "terminal-publish-failure"
         execution["checkpoint_results"][-1]["status"] = "blocked"
         execution["checkpoint_results"][-1]["reason"] = "Publish job failed."
+        execution["checkpoint_results"][-1]["action_results"][-1]["status"] = "error"
         ref_trace = execution["cms_trace"]["refs"][0]
         ref_trace["events"] = ref_trace["events"][:5]
         ref_trace["events"][-1]["publish_job"]["status"] = "failed"
@@ -443,6 +449,7 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
         pending_execution["cms_blocker_kind"] = "terminal-publish-failure"
         pending_execution["checkpoint_results"][-1]["status"] = "blocked"
         pending_execution["checkpoint_results"][-1]["reason"] = "Publish remains pending."
+        pending_execution["checkpoint_results"][-1]["action_results"][-1]["status"] = "error"
         pending_ref = pending_execution["cms_trace"]["refs"][0]
         pending_ref["events"] = pending_ref["events"][:4]
         pending_ref["last_phase"] = "publish-submitted"

@@ -1,7 +1,6 @@
 """Strict run-sidecar and catalog artifact validation."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from ..core import (
@@ -23,22 +22,31 @@ from ..core import (
 )
 from .constants import (
     ARTIFACT_KINDS,
-    LEAD_MEMORY_SCORE_THRESHOLD,
+    CONTEXT_SELECTOR_FIELDS,
+    EXACT_SELECTOR_FIELDS,
+    MAPPER_FALLBACK_FIELDS,
     MEMORY_AUDIENCES,
     MEMORY_PROMOTION_STATUSES,
     MEMORY_RESULT_STATUSES,
+    MEMORY_SELECTION_STATUSES,
     MEMORY_SCHEMA_VERSION,
     OBSERVATION_SCHEMA_VERSION,
     PROMOTION_POLICIES,
     SELECTOR_FIELDS,
-    SPECIALIST_MEMORY_SCORE_THRESHOLD,
+)
+from .promotion_policy import (
+    PROMOTION_BASES,
+    PROMOTION_BASES_BY_MEMORY_KIND,
+    promotion_basis_requires_review,
+    workflow_promotion_basis,
+    workflow_source_descriptors,
 )
 from .records import (
     console_signature,
-    project_memory_selection,
     validate_memory_record,
     validate_tombstone,
 )
+from .record_binding import project_memory_selection
 from .security import (
     CANDIDATE_ID_RE,
     CONSOLE_SIGNATURE_RE,
@@ -94,9 +102,23 @@ def validate_case_selector(value: Any, path: str) -> dict[str, Any]:
 
 
 def _validate_query(artifact: dict[str, Any], path: str) -> dict[str, Any]:
-    expect_keys(artifact, path, required={"schema_version", "kind", "run_id", "namespace", "intake_digest", "selectors", "case_selectors", "limits", "content_digest"})
+    expect_keys(
+        artifact,
+        path,
+        required={
+            "schema_version", "kind", "run_id", "namespace", "phase",
+            "as_of", "plan_digest", "intake_digest", "selectors",
+            "case_selectors", "limits", "content_digest",
+        },
+    )
     expect_stable_id(artifact["run_id"], f"{path}.run_id")
     validate_memory_namespace(artifact["namespace"], f"{path}.namespace")
+    phase = expect_enum(artifact["phase"], f"{path}.phase", {"mapper", "plan"})
+    validate_timestamp(artifact["as_of"], f"{path}.as_of")
+    if phase == "plan":
+        expect_digest(artifact["plan_digest"], f"{path}.plan_digest")
+    elif artifact["plan_digest"] is not None:
+        fail("mapper query cannot carry plan_digest", f"{path}.plan_digest")
     expect_digest(artifact["intake_digest"], f"{path}.intake_digest")
     if normalize_selectors(artifact["selectors"], f"{path}.selectors") != artifact["selectors"]:
         fail("query selectors must be canonical", f"{path}.selectors")
@@ -114,16 +136,17 @@ def _validate_query(artifact: dict[str, Any], path: str) -> dict[str, Any]:
 
 def validate_match(value: Any, path: str) -> dict[str, Any]:
     item = expect_object(value, path)
-    expect_keys(item, path, required={"rank", "score", "audience", "matched_selectors", "target_case_ids", "record"})
+    expect_keys(item, path, required={"rank", "score", "audience", "qualification", "matched_selectors", "target_case_ids", "record"})
     expect_int(item["rank"], f"{path}.rank", minimum=1)
     score = expect_int(item["score"], f"{path}.score", minimum=0)
     if score > 10_000:
         fail("memory score exceeds the canonical maximum", f"{path}.score")
     audience = expect_enum(item["audience"], f"{path}.audience", MEMORY_AUDIENCES)
-    if audience == "specialist" and score < SPECIALIST_MEMORY_SCORE_THRESHOLD:
-        fail("specialist score is below threshold", f"{path}.score")
-    if audience == "lead-only" and not LEAD_MEMORY_SCORE_THRESHOLD <= score < SPECIALIST_MEMORY_SCORE_THRESHOLD:
-        fail("Lead-only score is outside threshold band", f"{path}.score")
+    qualification = expect_enum(
+        item["qualification"],
+        f"{path}.qualification",
+        {"exact", "corroborated", "mapper-fallback"},
+    )
     matched = expect_list(item["matched_selectors"], f"{path}.matched_selectors", nonempty=True)
     if (
         matched != sorted(set(matched))
@@ -137,7 +160,20 @@ def validate_match(value: Any, path: str) -> dict[str, Any]:
         fail("specialist memory requires at least one target case", f"{path}.target_case_ids")
     if audience == "lead-only" and targets:
         fail("Lead-only memory cannot target specialist cases", f"{path}.target_case_ids")
+    semantic = set(matched) - {"memory_kinds"}
+    if qualification == "exact" and not semantic & EXACT_SELECTOR_FIELDS:
+        fail("exact qualification requires an exact selector match", f"{path}.qualification")
+    if qualification == "corroborated" and len(semantic & CONTEXT_SELECTOR_FIELDS) < 2:
+        fail("corroborated qualification requires two context selectors", f"{path}.qualification")
+    if qualification == "mapper-fallback" and (
+        audience != "lead-only" or not semantic or not semantic <= MAPPER_FALLBACK_FIELDS
+    ):
+        fail("mapper fallback is Lead-only browser/persona context", f"{path}.qualification")
+    if audience == "specialist" and qualification == "mapper-fallback":
+        fail("mapper fallback cannot reach specialists", f"{path}.qualification")
     record = validate_memory_record(item["record"], f"{path}.record")
+    if qualification == "mapper-fallback" and record["memory_kind"] != "workflow":
+        fail("mapper fallback is limited to workflow memory", f"{path}.record.memory_kind")
     if record["status"] != "active":
         fail("retrieved memory records must be active", f"{path}.record.status")
     return item
@@ -147,16 +183,40 @@ def _validate_results(artifact: dict[str, Any], path: str) -> dict[str, Any]:
     expect_keys(
         artifact, path,
         required={
-            "schema_version", "kind", "run_id", "namespace", "query_digest",
-            "catalog_digest", "intake_digest", "status", "matches", "content_digest",
+            "schema_version", "kind", "run_id", "namespace", "phase",
+            "evaluated_at", "plan_digest", "query_digest", "catalog_digest",
+            "catalog_generation", "intake_digest", "status", "diagnostics",
+            "matches", "content_digest",
         },
     )
     expect_stable_id(artifact["run_id"], f"{path}.run_id")
     validate_memory_namespace(artifact["namespace"], f"{path}.namespace")
+    phase = expect_enum(artifact["phase"], f"{path}.phase", {"mapper", "plan"})
+    validate_timestamp(artifact["evaluated_at"], f"{path}.evaluated_at")
+    if phase == "plan":
+        expect_digest(artifact["plan_digest"], f"{path}.plan_digest")
+    elif artifact["plan_digest"] is not None:
+        fail("mapper results cannot carry plan_digest", f"{path}.plan_digest")
     expect_digest(artifact["query_digest"], f"{path}.query_digest")
     expect_digest(artifact["catalog_digest"], f"{path}.catalog_digest")
+    expect_int(artifact["catalog_generation"], f"{path}.catalog_generation", minimum=0)
     expect_digest(artifact["intake_digest"], f"{path}.intake_digest")
     status = expect_enum(artifact["status"], f"{path}.status", MEMORY_RESULT_STATUSES)
+    diagnostics = expect_object(artifact["diagnostics"], f"{path}.diagnostics")
+    diagnostic_counts = {
+        "catalog_records_considered",
+        "excluded_inactive",
+        "excluded_expired",
+        "excluded_incompatible",
+        "excluded_weak_relevance",
+        "eligible_matches",
+        "omitted_by_count_cap",
+        "omitted_by_byte_cap",
+    }
+    expect_keys(diagnostics, f"{path}.diagnostics", required=diagnostic_counts | {"backend"})
+    for field in diagnostic_counts:
+        expect_int(diagnostics[field], f"{path}.diagnostics.{field}", minimum=0)
+    expect_enum(diagnostics["backend"], f"{path}.diagnostics.backend", {"sqlite", "json-fallback"})
     matches = expect_list(artifact["matches"], f"{path}.matches")
     for index, item in enumerate(matches):
         validate_match(item, f"{path}.matches[{index}]")
@@ -174,8 +234,26 @@ def _validate_results(artifact: dict[str, Any], path: str) -> dict[str, Any]:
     )
     if matches != expected_order:
         fail("memory results do not follow deterministic ranking", f"{path}.matches")
-    if status != ("matched" if matches else "no-memory"):
-        fail("result status mismatch", f"{path}.status")
+    omitted = diagnostics["omitted_by_count_cap"] + diagnostics["omitted_by_byte_cap"]
+    if matches and status not in ({"matched-with-omissions"} if omitted else {"matched"}):
+        fail("result status does not reflect omissions", f"{path}.status")
+    if not matches and omitted and status != "matched-with-omissions":
+        fail("fully omitted results must report their eligible match", f"{path}.status")
+    if not matches and not omitted and status in {"matched", "matched-with-omissions"}:
+        fail("empty results cannot report a match", f"{path}.status")
+    if diagnostics["eligible_matches"] != len(matches) + omitted:
+        fail("eligible/selected/omitted result counts are inconsistent", f"{path}.diagnostics")
+    considered_outcomes = (
+        diagnostics["excluded_inactive"]
+        + diagnostics["excluded_expired"]
+        + diagnostics["excluded_incompatible"]
+        + diagnostics["excluded_weak_relevance"]
+        + diagnostics["eligible_matches"]
+    )
+    if considered_outcomes != diagnostics["catalog_records_considered"]:
+        fail("retrieval diagnostics must account for every catalog record", f"{path}.diagnostics")
+    if status == "empty-catalog" and diagnostics["catalog_records_considered"] != 0:
+        fail("empty-catalog status requires an empty catalog", f"{path}.status")
     verify_artifact_seal(artifact, path)
     reject_forbidden_memory_data(artifact, path)
     return artifact
@@ -187,6 +265,7 @@ def _validate_selection(artifact: dict[str, Any], path: str, plan: dict[str, Any
         required={
             "schema_version", "kind", "run_id", "namespace", "plan_digest",
             "results_digest", "query_digest", "catalog_digest", "intake_digest", "status",
+            "evaluated_at",
             "authority", "satisfies_current_run_evidence", "selections",
             "lead_only_matches", "content_digest",
         },
@@ -195,7 +274,8 @@ def _validate_selection(artifact: dict[str, Any], path: str, plan: dict[str, Any
     validate_memory_namespace(artifact["namespace"], f"{path}.namespace")
     for field in ("plan_digest", "results_digest", "query_digest", "catalog_digest", "intake_digest"):
         expect_digest(artifact[field], f"{path}.{field}")
-    status = expect_enum(artifact["status"], f"{path}.status", MEMORY_RESULT_STATUSES)
+    validate_timestamp(artifact["evaluated_at"], f"{path}.evaluated_at")
+    status = expect_enum(artifact["status"], f"{path}.status", MEMORY_SELECTION_STATUSES)
     if artifact["authority"] != "advisory-only" or expect_bool(artifact["satisfies_current_run_evidence"], f"{path}.satisfies_current_run_evidence"):
         fail("memory selection must be advisory and cannot satisfy current evidence", path)
     selections = expect_list(artifact["selections"], f"{path}.selections")
@@ -250,26 +330,125 @@ def _validate_selection(artifact: dict[str, Any], path: str, plan: dict[str, Any
     return artifact
 
 
-def validate_memory_candidate(value: Any, path: str = "$.candidate") -> dict[str, Any]:
+def validate_memory_candidate(
+    value: Any,
+    path: str = "$.candidate",
+    *,
+    plan: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     item = expect_object(value, path)
-    expect_keys(item, path, required={"candidate_id", "memory_id", "memory_kind", "reason", "promotion_eligible", "promotion_policy", "record", "content_digest"})
+    expect_keys(item, path, required={"candidate_id", "memory_id", "memory_kind", "reason", "promotion_eligible", "promotion_policy", "promotion_basis", "review_required", "record", "content_digest"})
     if not CANDIDATE_ID_RE.fullmatch(expect_string(item["candidate_id"], f"{path}.candidate_id")):
         fail("invalid candidate ID", f"{path}.candidate_id")
     record = validate_memory_record(item["record"], f"{path}.record")
     if item["memory_id"] != record["memory_id"] or item["memory_kind"] != record["memory_kind"]:
         fail("candidate identity does not match record", path)
     expect_excerpt(item["reason"], f"{path}.reason")
-    expect_bool(item["promotion_eligible"], f"{path}.promotion_eligible")
+    eligible = expect_bool(item["promotion_eligible"], f"{path}.promotion_eligible")
     expect_enum(item["promotion_policy"], f"{path}.promotion_policy", PROMOTION_POLICIES)
+    promotion_basis = expect_enum(
+        item["promotion_basis"], f"{path}.promotion_basis", PROMOTION_BASES
+    )
+    if promotion_basis not in PROMOTION_BASES_BY_MEMORY_KIND[item["memory_kind"]]:
+        fail(
+            "candidate promotion basis does not match its memory kind",
+            f"{path}.promotion_basis",
+        )
+    review_required = expect_bool(item["review_required"], f"{path}.review_required")
+    expected_review = promotion_basis_requires_review(promotion_basis)
+    if review_required != expected_review:
+        fail(
+            "candidate review gate does not match its deterministic promotion basis",
+            f"{path}.review_required",
+            details={"promotion_basis": promotion_basis, "expected": expected_review},
+        )
+    if promotion_basis == "source-backed-workflow":
+        payloads = [observation["payload"] for observation in record["observations"]]
+        if (
+            not eligible
+            or record["status"] != "active"
+            or any("checkpoint_reachability" in payload for payload in payloads)
+            or any(
+                not workflow_source_descriptors(payload["workflow"])
+                or any(
+                    kind not in {"requirement", "user-instruction"} or not reference
+                    for kind, reference in workflow_source_descriptors(
+                        payload["workflow"]
+                    )
+                )
+                for payload in payloads
+            )
+        ):
+            fail(
+                "source-backed workflow basis requires an active, source-only workflow",
+                f"{path}.promotion_basis",
+            )
+    elif promotion_basis == "browser-observed-workflow":
+        if record["status"] != "candidate" or not all(
+            payload.get("checkpoint_reachability")
+            for payload in (
+                observation["payload"] for observation in record["observations"]
+            )
+        ):
+            fail(
+                "browser-observed workflow basis requires typed checkpoint reachability",
+                f"{path}.promotion_basis",
+            )
+    elif promotion_basis == "unverified-workflow" and (
+        record["status"] != "candidate"
+        or any(
+            "checkpoint_reachability" in observation["payload"]
+            for observation in record["observations"]
+        )
+    ):
+        fail(
+            "unverified workflow basis requires a non-observational candidate record",
+            f"{path}.promotion_basis",
+        )
+    if plan is not None and item["memory_kind"] == "workflow" and (
+        promotion_basis != "contradicted-delivery"
+    ):
+        plan_workflows = {
+            workflow["workflow_id"]: workflow for workflow in plan.get("workflows", [])
+        }
+        for observation_index, observation in enumerate(record["observations"]):
+            payload = observation["payload"]
+            workflow = payload["workflow"]
+            expected_workflow = plan_workflows.get(workflow["workflow_id"])
+            if (
+                expected_workflow is None
+                or canonical_json(workflow) != canonical_json(expected_workflow)
+            ):
+                fail(
+                    "workflow candidate does not match the exact source plan workflow",
+                    f"{path}.record.observations[{observation_index}].payload.workflow",
+                )
+            expected_basis = workflow_promotion_basis(
+                plan,
+                workflow,
+                browser_observed="checkpoint_reachability" in payload,
+            )
+            if promotion_basis != expected_basis:
+                fail(
+                    "workflow candidate promotion basis does not match sealed intake provenance",
+                    f"{path}.promotion_basis",
+                    details={"expected": expected_basis, "received": promotion_basis},
+                )
+            if observation["authority_digests"].get("plan") != document_digest(plan):
+                fail(
+                    "workflow candidate observation is not bound to the source plan",
+                    f"{path}.record.observations[{observation_index}].authority_digests.plan",
+                )
     verify_artifact_seal(item, path)
     reject_forbidden_memory_data(item, path)
     return item
 
 
 def _validate_candidates(artifact: dict[str, Any], path: str, plan: dict[str, Any] | None) -> dict[str, Any]:
-    expect_keys(artifact, path, required={"schema_version", "kind", "run_id", "namespace", "plan_digest", "source_digest", "authority_digests", "candidates", "content_digest"})
+    expect_keys(artifact, path, required={"schema_version", "kind", "run_id", "namespace", "evaluated_at", "plan_digest", "source_digest", "authority_digests", "candidates", "content_digest"})
     expect_stable_id(artifact["run_id"], f"{path}.run_id")
     validate_memory_namespace(artifact["namespace"], f"{path}.namespace")
+    validate_timestamp(artifact["evaluated_at"], f"{path}.evaluated_at")
     expect_digest(artifact["plan_digest"], f"{path}.plan_digest")
     sources = expect_object(artifact["authority_digests"], f"{path}.authority_digests")
     expect_keys(sources, f"{path}.authority_digests", required={"plan"}, optional={"ledger", "handoffs", "triage", "report", "console_observations"})
@@ -279,7 +458,9 @@ def _validate_candidates(artifact: dict[str, Any], path: str, plan: dict[str, An
         fail("candidate authority digests mismatch", path)
     candidates = expect_list(artifact["candidates"], f"{path}.candidates")
     for index, item in enumerate(candidates):
-        validate_memory_candidate(item, f"{path}.candidates[{index}]")
+        validate_memory_candidate(
+            item, f"{path}.candidates[{index}]", plan=plan
+        )
     if candidates != sorted(candidates, key=lambda item: item["candidate_id"]) or len({item["candidate_id"] for item in candidates}) != len(candidates):
         fail("candidates must be unique and sorted", f"{path}.candidates")
     if plan is not None and (artifact["run_id"] != plan.get("run_id") or artifact["plan_digest"] != document_digest(plan)):
@@ -307,30 +488,44 @@ def _validate_promotion(artifact: dict[str, Any], path: str) -> dict[str, Any]:
         artifact, path,
         required={
             "schema_version", "kind", "run_id", "namespace", "candidates_digest",
+            "evaluated_at",
             "catalog_before_digest", "catalog_after_digest", "generation_before",
-            "generation_after", "status", "promoted", "held", "noop",
+            "generation_after", "status", "activated", "updated-active",
+            "aggregated-pending", "quarantined", "held", "noop",
             "content_digest",
         },
     )
     expect_stable_id(artifact["run_id"], f"{path}.run_id")
     validate_memory_namespace(artifact["namespace"], f"{path}.namespace")
+    validate_timestamp(artifact["evaluated_at"], f"{path}.evaluated_at")
     for field in ("candidates_digest", "catalog_before_digest", "catalog_after_digest"):
         expect_digest(artifact[field], f"{path}.{field}")
     before = expect_int(artifact["generation_before"], f"{path}.generation_before", minimum=0)
     after = expect_int(artifact["generation_after"], f"{path}.generation_after", minimum=0)
     status = expect_enum(artifact["status"], f"{path}.status", MEMORY_PROMOTION_STATUSES)
     all_ids: list[str] = []
-    for name in ("promoted", "held", "noop"):
+    outcome_names = (
+        "activated", "updated-active", "aggregated-pending", "quarantined",
+        "held", "noop",
+    )
+    for name in outcome_names:
         rows = expect_list(artifact[name], f"{path}.{name}")
         for index, item in enumerate(rows):
-            _validate_outcome(item, name[:-2] if name == "promoted" else name, f"{path}.{name}[{index}]")
+            _validate_outcome(item, name, f"{path}.{name}[{index}]")
             all_ids.append(item["candidate_id"])
         if rows != sorted(rows, key=lambda item: item["candidate_id"]):
             fail("promotion outcome arrays must be sorted", f"{path}.{name}")
     if len(set(all_ids)) != len(all_ids):
         fail("candidate appears in multiple promotion outcomes", path)
-    expected = "promoted" if artifact["promoted"] else "held" if artifact["held"] else "noop"
-    if status != expected or after != before + (1 if artifact["promoted"] else 0):
+    expected = next(
+        (name for name in (
+            "quarantined", "activated", "updated-active", "aggregated-pending",
+            "held", "noop",
+        ) if artifact[name]),
+        "noop",
+    )
+    changed = any(artifact[name] for name in outcome_names[:4])
+    if status != expected or after != before + (1 if changed else 0):
         fail("promotion status/generation mismatch", path)
     verify_artifact_seal(artifact, path)
     reject_forbidden_memory_data(artifact, path)
@@ -368,6 +563,9 @@ def validate_memory_artifact(value: Any, kind: str, **context: Any) -> dict[str,
             validated["run_id"] != query["run_id"]
             or validated["query_digest"] != query["content_digest"]
             or validated["intake_digest"] != query["intake_digest"]
+            or validated["phase"] != query["phase"]
+            or validated["evaluated_at"] != query["as_of"]
+            or validated["plan_digest"] != query["plan_digest"]
             or canonical_json(validated["namespace"]) != canonical_json(query["namespace"])
         ):
             fail("memory results are bound to a different query", "$")
@@ -391,6 +589,7 @@ def validate_memory_artifact(value: Any, kind: str, **context: Any) -> dict[str,
             or validated["query_digest"] != results["query_digest"]
             or validated["catalog_digest"] != results["catalog_digest"]
             or validated["intake_digest"] != results["intake_digest"]
+            or validated["evaluated_at"] != results["evaluated_at"]
             or canonical_json(validated["namespace"]) != canonical_json(results["namespace"])
         )
         if selection_source_mismatch:
@@ -460,7 +659,10 @@ def validate_memory_artifact(value: Any, kind: str, **context: Any) -> dict[str,
         candidate_ids = {item["candidate_id"] for item in candidates["candidates"]}
         outcome_ids = {
             item["candidate_id"]
-            for name in ("promoted", "held", "noop")
+            for name in (
+                "activated", "updated-active", "aggregated-pending",
+                "quarantined", "held", "noop",
+            )
             for item in validated[name]
         }
         if outcome_ids != candidate_ids:
@@ -516,8 +718,6 @@ def validate_console_observations(value: Any, plan: dict[str, Any] | None = None
         profile = expect_stable_id(item["browser_profile"], f"{item_path}.browser_profile")
         persona = expect_stable_id(item["persona"], f"{item_path}.persona")
         validate_timestamp(item["observed_at"], f"{item_path}.observed_at")
-        if timestamp_value(item["observed_at"]) > datetime.now(timezone.utc).timestamp() + 300:
-            fail("console observation timestamp is materially in the future", f"{item_path}.observed_at")
         level = expect_enum(item["level"], f"{item_path}.level", {"debug", "info", "warning", "error"})
         message = expect_excerpt(item["message_template"], f"{item_path}.message_template")
         if message != canonical_text(message):

@@ -188,13 +188,10 @@ def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
             "repro_specs",
         },
     )
-    # ``not-required`` is accepted only as the legacy spelling of ``off`` so
-    # existing completed v8 fixtures remain readable during the v9 rollout.
-    # New contracts use the explicit off | best-effort | required policy.
     mode = expect_enum(
         capture["screenshots"],
         f"{path}.screenshots",
-        {"off", "best-effort", "required", "not-required"},
+        {"off", "best-effort", "required"},
     )
     configured = {
         "adapter",
@@ -204,7 +201,7 @@ def validate_capture_contract(value: Any, path: str) -> tuple[str, set[str]]:
         "retest_index_path",
         "repro_specs",
     }
-    if mode in {"off", "not-required"}:
+    if mode == "off":
         unexpected = sorted(configured & set(capture))
         if unexpected:
             fail("screenshot-free capture contracts must not configure an adapter", path, details=unexpected)

@@ -21,6 +21,7 @@ from ..core import (
     fail,
     validate_expectation_source,
 )
+from .execution import validate_step_execution
 
 
 def validate_workflows(
@@ -80,13 +81,18 @@ def _validate_steps(
     for index, raw_step in enumerate(steps):
         item_path = f"{path}.steps[{index}]"
         item = expect_object(raw_step, item_path)
-        expect_keys(item, item_path, required={"step_id", "action", "expected_state", "source"})
+        expect_keys(
+            item,
+            item_path,
+            required={"step_id", "action", "expected_state", "execution", "source"},
+        )
         step_id = expect_stable_id(item["step_id"], f"{item_path}.step_id")
         if step_id in step_by_id:
             fail("duplicate step_id", f"{item_path}.step_id")
         step_by_id[step_id] = item
         expect_string(item["action"], f"{item_path}.action")
         expect_string(item["expected_state"], f"{item_path}.expected_state")
+        validate_step_execution(item["execution"], f"{item_path}.execution")
         validate_expectation_source(item["source"], f"{item_path}.source", evidence_ids)
     return step_by_id
 

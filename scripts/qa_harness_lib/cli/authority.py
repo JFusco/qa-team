@@ -6,10 +6,22 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..core import EXIT_USAGE, HarnessError, document_digest, expect_object, read_json
+from ..core import (
+    EXIT_VALIDATION,
+    EXIT_USAGE,
+    HarnessError,
+    document_digest,
+    expect_object,
+    read_json,
+    seal_artifact,
+)
 from ..execution.finalization import finalize_run
 from ..execution.ledger import load_handoffs, validate_canonical_ledger
-from ..memory import validate_memory_artifact
+from ..memory import validate_memory_feedback
+from ..memory.console import load_console_authorities
+from ..memory.learning_summary import blocked_memory_learning_summary
+from ..memory.lifecycle import load_run_learning_session
+from ..memory.run_finalization_artifacts import load_finalization_delivery
 from ..orchestration.storage import validate_run_layout
 from ..planning.plan import validate_plan
 from ..remediation.pr import validate_pr_manifest, validate_pr_results
@@ -32,6 +44,7 @@ from ..tickets.ticket_action import (
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 
 __all__ = [
+    "canonical_run_finalization_args",
     "load_finalization_authority",
     "load_action_selection_authority",
     "load_ledger_authority",
@@ -39,6 +52,67 @@ __all__ = [
     "load_ticket_action_authority",
     "parse_verified_field_arguments",
 ]
+
+
+def canonical_run_finalization_args(
+    run_dir: Path | str, *, evaluated_at: str
+) -> argparse.Namespace:
+    """Resolve the only finalization authority accepted for a stable run.
+
+    ``run-next`` uses this projection to rederive a persisted final report from
+    the same canonical files that its own ``finalize`` action names.  Optional
+    files gain authority only by occupying their fixed run-local path; callers
+    cannot substitute an alternate artifact after finalization.
+    """
+
+    resolved = Path(run_dir).expanduser().resolve()
+    run_id = resolved.name
+    validate_run_layout(resolved.parents[2], run_id)
+
+    def optional(relative: str) -> Path | None:
+        path = resolved / relative
+        return path if path.is_file() and not path.is_symlink() else None
+
+    return argparse.Namespace(
+        command="finalize",
+        plan=resolved / "plan.json",
+        ledger=resolved / "ledger.json",
+        handoffs_dir=resolved / "handoffs",
+        triage=optional("triage.json"),
+        manifest=resolved / "tickets" / "manifest.json",
+        tracker_scan=optional("tickets/tracker-scan.json"),
+        results=optional("tickets/results.json"),
+        action_review=optional("tickets/action-review.json"),
+        action_selection=optional("tickets/action-selection.json"),
+        remediation_plan=optional("tickets/remediation-plan.json"),
+        fix_handoffs_dir=(
+            resolved / "fixes"
+            if optional("tickets/remediation-plan.json") is not None
+            and (resolved / "fixes").is_dir()
+            and not (resolved / "fixes").is_symlink()
+            else None
+        ),
+        commit_results=optional("tickets/commit-results.json"),
+        pr_manifest=optional("tickets/pr-manifest.json"),
+        pr_results=optional("tickets/pr-results.json"),
+        retest_handoffs_dir=(
+            resolved / "retests"
+            if (resolved / "retests").is_dir()
+            and not (resolved / "retests").is_symlink()
+            else None
+        ),
+        artifacts_root=None,
+        resolution_results=optional("tickets/resolution-results.json"),
+        decision_queue=optional("tickets/decision-queue.json"),
+        decision_results=optional("tickets/decision-results.json"),
+        orchestration_summary=optional("orchestration/summary.json"),
+        runtime_observations=optional(
+            "observations/runtime-observations.json"
+        ),
+        observation_triage=optional("observations/triage.json"),
+        learning_evaluated_at=evaluated_at,
+        out=resolved / "report.json",
+    )
 
 
 def _runtime_observation_path(
@@ -268,52 +342,104 @@ def _effective_retest_artifacts_root(args: argparse.Namespace) -> Path | None:
     return explicit if explicit is not None else (directory.parent if directory is not None else None)
 
 
-def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
-    """Load canonical inputs and reproduce the exact final report for one run."""
+def _stable_run_dir(args: argparse.Namespace, plan: dict[str, Any]) -> Path | None:
+    plan_path = args.plan.resolve()
+    run_dir = plan_path.parent
+    if (
+        run_dir.name == plan["run_id"]
+        and run_dir.parent.name == "runs"
+        and run_dir.parent.parent.name == ".qa"
+    ):
+        return run_dir
+    return None
 
-    plan = validate_plan(read_json(args.plan), "plan:$")
-    handoffs, triage = load_ledger_authority(args, plan)
-    ledger = validate_canonical_ledger(
-        read_json(args.ledger), plan, handoffs, triage, "ledger:$"
+
+def _load_run_learning_authority(
+    args: argparse.Namespace,
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    handoffs: list[tuple[str, dict[str, Any]]],
+) -> dict[str, Any]:
+    """Load only persisted run-local learning bytes for stable v10 finalization."""
+
+    run_dir = _stable_run_dir(args, plan)
+    if run_dir is None:
+        return {
+            "session": None,
+            "selection": None,
+            "packet_index": None,
+            "packets": None,
+            "receipts": None,
+            "feedback": None,
+            "mapper_execution": None,
+            "console_authorities": [],
+        }
+    session = load_run_learning_session(run_dir)
+    if session["effective_mode"] == "off":
+        return {
+            "session": session,
+            "selection": None,
+            "packet_index": None,
+            "packets": None,
+            "receipts": None,
+            "feedback": None,
+            "mapper_execution": None,
+            "console_authorities": [],
+        }
+    selection, index, packets = load_finalization_delivery(
+        run_dir, session, plan
     )
-    scan_path = getattr(args, "tracker_scan", None)
-    scan = (
-        validate_tracker_scan(read_json(scan_path), plan, "tracker-scan:$")
-        if scan_path
-        else None
+    from ..orchestration.mapper_execution import (
+        require_plan_mapper_execution_authority,
     )
-    manifest_path = getattr(args, "manifest", None)
-    if manifest_path is None:
+
+    mapper_execution = require_plan_mapper_execution_authority(run_dir, plan)
+    receipts = getattr(handoffs, "validation_receipts", None)
+    console_authorities, missing_console_source = load_console_authorities(
+        run_dir, plan, session, selection
+    )
+    if missing_console_source is not None:
         raise HarnessError(
-            EXIT_USAGE,
-            "USAGE_ERROR",
-            "canonical finalization validation requires --manifest",
+            EXIT_VALIDATION,
+            "LEARNING_CONSOLE_ANNOTATIONS_REQUIRED",
+            "memory feedback requires annotations for every console source",
+            path=str(missing_console_source),
         )
-    manifest = validate_manifest(
-        read_json(manifest_path), plan, ledger, scan, "manifest:$"
+    feedback = validate_memory_feedback(
+        read_json(run_dir / "learning" / "feedback.json"),
+        plan=plan,
+        memory_selection=selection,
+        packet_index=index,
+        packets=packets,
+        validation_receipts=receipts,
+        ledger=ledger,
+        console_authorities=console_authorities,
     )
-    action_review, action_selection = load_action_selection_authority(
-        args, plan, ledger, manifest, scan
-    )
-    ticket_action_digests = (
-        ticket_action_digests_by_tracking(
-            plan, ledger, manifest, action_review, action_selection, scan
-        )
-        if action_selection is not None else None
-    )
-    results_path = getattr(args, "results", None)
-    results = (
-        validate_ticket_results(
-            read_json(results_path), plan["run_id"], "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest), manifest=manifest,
-            authorized_actions=(
-                selected_actions_by_tracking(action_selection)
-                if action_selection is not None else None
-            ),
-            authorized_ticket_action_digests=ticket_action_digests,
-        )
-        if results_path else None
-    )
+    return {
+        "session": session,
+        "selection": selection,
+        "packet_index": index,
+        "packets": packets,
+        "receipts": receipts,
+        "feedback": feedback,
+        "mapper_execution": mapper_execution,
+        "console_authorities": console_authorities,
+    }
+
+
+def _load_finalization_remediation(
+    args: argparse.Namespace,
+    *,
+    plan: dict[str, Any],
+    ledger: dict[str, Any],
+    manifest: dict[str, Any],
+    results: dict[str, Any] | None,
+    scan: dict[str, Any] | None,
+    action_review: dict[str, Any] | None,
+    action_selection: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Load the optional fix/PR/retest chain as one bounded authority unit."""
+
     remediation_path = getattr(args, "remediation_plan", None)
     remediation = (
         validate_remediation_plan(
@@ -368,7 +494,9 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
             retest_handoffs=retries,
         )
         raw_pr_results = (
-            read_json(args.pr_results) if getattr(args, "pr_results", None) else None
+            read_json(args.pr_results)
+            if getattr(args, "pr_results", None)
+            else None
         )
         pr_manifest = validate_pr_manifest(
             read_json(pr_manifest_path),
@@ -407,15 +535,105 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
             artifacts_root=_effective_retest_artifacts_root(args),
             fix_handoffs=fix_handoffs,
         )
+    return {
+        "remediation": remediation,
+        "fix_handoffs": fix_handoffs,
+        "commit_results": commit_results,
+        "pr_manifest": pr_manifest,
+        "pr_results": pr_results,
+        "retests": retests,
+    }
 
-    memory_selection_path = getattr(args, "memory_selection", None)
-    memory_selection = (
-        validate_memory_artifact(
-            read_json(memory_selection_path), "memory-selection", plan=plan
-        )
-        if memory_selection_path
+
+def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
+    """Load canonical inputs and reproduce the exact final report for one run."""
+
+    plan = validate_plan(read_json(args.plan), "plan:$")
+    handoffs, triage = load_ledger_authority(args, plan)
+    ledger = validate_canonical_ledger(
+        read_json(args.ledger), plan, handoffs, triage, "ledger:$"
+    )
+    scan_path = getattr(args, "tracker_scan", None)
+    scan = (
+        validate_tracker_scan(read_json(scan_path), plan, "tracker-scan:$")
+        if scan_path
         else None
     )
+    manifest_path = getattr(args, "manifest", None)
+    if manifest_path is None:
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "canonical finalization validation requires --manifest",
+        )
+    manifest = validate_manifest(
+        read_json(manifest_path), plan, ledger, scan, "manifest:$"
+    )
+    action_review, action_selection = load_action_selection_authority(
+        args, plan, ledger, manifest, scan
+    )
+    ticket_action_digests = (
+        ticket_action_digests_by_tracking(
+            plan, ledger, manifest, action_review, action_selection, scan
+        )
+        if action_selection is not None else None
+    )
+    results_path = getattr(args, "results", None)
+    results = (
+        validate_ticket_results(
+            read_json(results_path), plan["run_id"], "ticket-results:$",
+            expected_manifest_digest=document_digest(manifest), manifest=manifest,
+            authorized_actions=(
+                selected_actions_by_tracking(action_selection)
+                if action_selection is not None else None
+            ),
+            authorized_ticket_action_digests=ticket_action_digests,
+        )
+        if results_path else None
+    )
+    remediation_authority = _load_finalization_remediation(
+        args,
+        plan=plan,
+        ledger=ledger,
+        manifest=manifest,
+        results=results,
+        scan=scan,
+        action_review=action_review,
+        action_selection=action_selection,
+    )
+    remediation = remediation_authority["remediation"]
+    fix_handoffs = remediation_authority["fix_handoffs"]
+    commit_results = remediation_authority["commit_results"]
+    pr_manifest = remediation_authority["pr_manifest"]
+    pr_results = remediation_authority["pr_results"]
+    retests = remediation_authority["retests"]
+
+    learning_failure: HarnessError | None = None
+    try:
+        learning_authority = _load_run_learning_authority(
+            args, plan, ledger, handoffs
+        )
+    except HarnessError as error:
+        stable_run_dir = _stable_run_dir(args, plan)
+        if stable_run_dir is None:
+            raise
+        learning_failure = error
+        try:
+            failed_session = load_run_learning_session(stable_run_dir)
+        except HarnessError:
+            failed_session = None
+        learning_authority = {
+            "session": failed_session,
+            "selection": None,
+            "packet_index": None,
+            "packets": None,
+            "receipts": None,
+            "feedback": None,
+            "mapper_execution": None,
+            "console_authorities": [],
+        }
+    memory_selection = learning_authority["selection"]
+    session = learning_authority["session"]
     orchestration_summary = (
         read_json(args.orchestration_summary)
         if getattr(args, "orchestration_summary", None)
@@ -459,13 +677,49 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         resolution_results=resolution_results,
         decision_queue=decision_queue,
         decision_results=decision_results,
+        learning_effective_mode=(
+            session["effective_mode"] if session is not None else "off"
+        ),
         memory_selection=memory_selection,
+        agent_packet_index=learning_authority["packet_index"],
+        agent_packets=learning_authority["packets"],
+        handoff_validation_receipts=learning_authority["receipts"],
+        memory_feedback=learning_authority["feedback"],
+        mapper_execution_authority=learning_authority["mapper_execution"],
+        console_authorities=learning_authority["console_authorities"],
         orchestration_summary=orchestration_summary,
         observation_log=observation_log,
         observation_triage=observation_triage,
         action_review=action_review,
         action_selection=action_selection,
     )
+    if learning_failure is not None:
+        report["learning"] = blocked_memory_learning_summary(learning_failure)
+        report = seal_artifact(
+            {key: value for key, value in report.items() if key != "content_digest"}
+        )
+    if session is not None:
+        report["learning"] = {
+            **report["learning"],
+            "session_digest": session["content_digest"],
+            "configured_mode": session["configured_mode"],
+            "effective_mode": session["effective_mode"],
+            "as_of": session["as_of"],
+        }
+        if session["effective_mode"] == "off":
+            report["learning"].update(
+                {
+                    "reason_code": session["reason"],
+                    "next_action": (
+                        "memory-enable"
+                        if session["reason"] == "memory-not-configured"
+                        else "none"
+                    ),
+                }
+            )
+        report = seal_artifact(
+            {key: value for key, value in report.items() if key != "content_digest"}
+        )
     return {
         "plan": plan,
         "handoffs": handoffs,
@@ -484,6 +738,14 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         "decision_queue": decision_queue,
         "decision_results": decision_results,
         "memory_selection": memory_selection,
+        "learning_session": session,
+        "agent_packet_index": learning_authority["packet_index"],
+        "agent_packets": learning_authority["packets"],
+        "handoff_validation_receipts": learning_authority["receipts"],
+        "memory_feedback": learning_authority["feedback"],
+        "mapper_execution_authority": learning_authority["mapper_execution"],
+        "console_authorities": learning_authority["console_authorities"],
+        "learning_failure": learning_failure,
         "orchestration_summary": orchestration_summary,
         "observation_log": observation_log,
         "observation_triage": observation_triage,

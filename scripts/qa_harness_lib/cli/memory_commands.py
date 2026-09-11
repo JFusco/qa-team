@@ -18,23 +18,58 @@ from ..core import (
     expect_stable_id,
     expect_string,
     read_json,
+    verify_artifact_seal,
 )
 from .authority import load_finalization_authority
 from ..memory import (
     bind_memory,
     build_memory_query,
+    build_plan_memory_query,
     retrieve_memory,
     validate_console_observations,
     validate_memory_artifact,
 )
 from ..memory.candidates import derive_memory_candidates
+from ..memory.configuration import (
+    LEARNING_CANDIDATES_RELATIVE_PATH,
+    LEARNING_REPORT_RELATIVE_PATH,
+    LEARNING_SESSION_RELATIVE_PATH,
+    MEMORY_PROMOTION_RELATIVE_PATH,
+    MEMORY_REVIEW_QUEUE_RELATIVE_PATH,
+    build_memory_review_queue,
+    enable_memory,
+    load_memory_configuration,
+    memory_configuration_path,
+    resolve_workspace_from_run_dir,
+    validate_learning_session,
+)
+from ..memory.doctor import diagnose_memory
+from ..memory.review import (
+    validate_learning_report,
+    validate_memory_review_approval,
+    validate_memory_review_queue,
+)
 from ..memory.operations import (
     forget_memory,
     inspect_memory,
     promote_memory,
     prune_memory,
 )
+from ..memory.review_transaction import (
+    REVIEW_OUTPUT_RELATIVE_PATHS,
+    REVIEW_TRANSACTION_RELATIVE_PATH,
+    build_review_transaction,
+    review_output_state,
+    validate_review_outputs,
+    validate_review_transaction,
+)
+from ..memory.run_finalization_artifacts import (
+    persist_finalization_artifacts,
+    read_canonical_finalization_artifact,
+)
 from ..memory.store import init_memory_store
+from ..memory.store import MemoryStore
+from ..orchestration.storage import validate_run_layout
 from ..planning.intake import validate_intake
 from ..planning.plan import validate_plan
 
@@ -56,6 +91,295 @@ _SELECTOR_ALIASES = {
     "persona": "personas",
     "term": "terms",
 }
+
+
+def _memory_enable(args: Any, emit: Emit) -> int:
+    config, catalog = enable_memory(
+        args.workspace_root,
+        mode=args.mode,
+        namespace_id=args.namespace_id,
+        application=args.application,
+        environment_class=args.environment_class,
+        tenant=args.tenant,
+    )
+    emit(
+        {
+            "ok": True,
+            "command": "memory-enable",
+            "config": str(memory_configuration_path(args.workspace_root)),
+            "config_digest": config["content_digest"],
+            "memory_dir": config["memory"]["memory_dir"],
+            "namespace_id": config["memory"]["namespace"]["namespace_id"],
+            "mode": config["memory"]["mode"],
+            "catalog_digest": None if catalog is None else catalog["content_digest"],
+        }
+    )
+    return EXIT_OK
+
+
+def _memory_doctor(args: Any, emit: Emit) -> int:
+    diagnosis = diagnose_memory(args.workspace_root, run_id=args.run_id)
+    emit(diagnosis)
+    return EXIT_OK if diagnosis["ok"] else EXIT_GATE
+
+
+def _review_output_paths(run_dir: Path) -> dict[str, Path]:
+    paths = {
+        field: run_dir / relative_path
+        for field, relative_path in REVIEW_OUTPUT_RELATIVE_PATHS.items()
+    }
+    learning_dir = run_dir / "learning"
+    if learning_dir.is_symlink() or any(path.is_symlink() for path in paths.values()):
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_REVIEW_PATH_UNSAFE",
+            "memory review paths must not be symlinks",
+            path=str(learning_dir),
+        )
+    return paths
+
+
+def _initial_review_lineage(
+    run_dir: Path,
+    session: dict[str, Any],
+    candidates: dict[str, Any],
+    queue: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    promotion_path = run_dir / MEMORY_PROMOTION_RELATIVE_PATH
+    report_path = run_dir / LEARNING_REPORT_RELATIVE_PATH
+    promotion = validate_memory_artifact(
+        read_canonical_finalization_artifact(promotion_path),
+        "memory-promotion",
+        candidates=candidates,
+    )
+    report = validate_learning_report(
+        read_canonical_finalization_artifact(report_path)
+    )
+    expected_queue = validate_memory_review_queue(
+        build_memory_review_queue(session, candidates, promotion),
+        session=session,
+        candidates=candidates,
+    )
+    expected_report = {
+        "run_id": queue["run_id"],
+        "session_digest": session["content_digest"],
+        "candidates_digest": candidates["content_digest"],
+        "review_queue_digest": queue["content_digest"],
+        "review_receipt_digest": None,
+        "promotion_digest": promotion["content_digest"],
+        "evaluated_at": promotion["evaluated_at"],
+        "status": "partial",
+        "next_action": "memory-review",
+    }
+    actual_report = {key: report[key] for key in expected_report}
+    if (
+        canonical_json(expected_queue) != canonical_json(queue)
+        or canonical_json(actual_report) != canonical_json(expected_report)
+        or report["catalog_health"]["catalog_digest"] != queue["catalog_digest"]
+    ):
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_REVIEW_INITIAL_LINEAGE_MISMATCH",
+            "initial promotion, review queue, and learning report do not share exact lineage",
+            path=str(run_dir / "learning"),
+        )
+    return promotion, report
+
+
+def _emit_review(
+    receipt: dict[str, Any], paths: dict[str, Path], emit: Emit
+) -> int:
+    decisions = receipt["decisions"]
+    emit(
+        {
+            "ok": True,
+            "command": "memory-review",
+            "receipt": str(paths["receipt"]),
+            "receipt_digest": receipt["content_digest"],
+            "promotion": str(paths["promotion"]),
+            "report": str(paths["report"]),
+            "status": receipt["status"],
+            "approved": len(decisions["approve"]),
+            "rejected": len(decisions["reject"]),
+            "held": len(decisions["hold"]),
+            "terminal_held": len(receipt["terminal_held"]),
+            "next_action": receipt["next_action"],
+        }
+    )
+    return EXIT_OK
+
+
+def _memory_review(args: Any, emit: Emit) -> int:
+    workspace, run_id = resolve_workspace_from_run_dir(args.run_dir)
+    run_dir = Path(args.run_dir).expanduser().resolve()
+    validate_run_layout(workspace, run_id)
+    config = load_memory_configuration(workspace)
+    session = validate_learning_session(
+        read_canonical_finalization_artifact(
+            run_dir / LEARNING_SESSION_RELATIVE_PATH
+        ),
+        config=config,
+        run_id=run_id,
+    )
+    if session["effective_mode"] != "read-write":
+        raise HarnessError(
+            EXIT_GATE,
+            "MEMORY_REVIEW_AUTHORITY_DENIED",
+            "memory review requires effective read-write authority",
+            path=str(run_dir / LEARNING_SESSION_RELATIVE_PATH),
+            details={
+                "effective_mode": session["effective_mode"],
+                "next_action": "none",
+            },
+        )
+    final_report = expect_object(
+        read_canonical_finalization_artifact(run_dir / "report.json"),
+        "report:$",
+    )
+    if final_report.get("completion_status") != "complete" or "content_digest" not in final_report:
+        raise HarnessError(
+            EXIT_GATE,
+            "MEMORY_REVIEW_FINALIZED_RUN_REQUIRED",
+            "memory review requires a sealed complete final report",
+            path=str(run_dir / "report.json"),
+            details={"next_action": "finalize"},
+        )
+    verify_artifact_seal(final_report, "report:$")
+    candidates_path = run_dir / LEARNING_CANDIDATES_RELATIVE_PATH
+    candidates = validate_memory_artifact(
+        read_canonical_finalization_artifact(candidates_path),
+        "memory-candidates",
+    )
+    if (
+        candidates["run_id"] != run_id
+        or candidates["authority_digests"].get("report")
+        != document_digest(final_report)
+        or canonical_json(candidates["namespace"])
+        != canonical_json(session["namespace"])
+    ):
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_REVIEW_FINAL_AUTHORITY_MISMATCH",
+            "memory candidates are not bound to the exact finalized run",
+            path=str(candidates_path),
+        )
+    queue_path = run_dir / MEMORY_REVIEW_QUEUE_RELATIVE_PATH
+    queue = validate_memory_review_queue(
+        read_canonical_finalization_artifact(queue_path),
+        session=session,
+        candidates=candidates,
+    )
+    if queue["status"] != "pending":
+        raise HarnessError(
+            EXIT_GATE,
+            "MEMORY_REVIEW_NOT_PENDING",
+            "memory review queue has no pending candidates",
+            path=str(queue_path),
+            details={"next_action": "none"},
+        )
+    approval = validate_memory_review_approval(
+        read_canonical_finalization_artifact(
+            Path(args.approval_file).expanduser().resolve()
+        ),
+        queue=queue,
+        session=session,
+        candidates=candidates,
+    )
+    paths = _review_output_paths(run_dir)
+    initial_promotion, initial_report = _initial_review_lineage(
+        run_dir, session, candidates, queue
+    )
+    transaction_path = run_dir / REVIEW_TRANSACTION_RELATIVE_PATH
+    any_outputs, _ = review_output_state(paths)
+    store = MemoryStore(
+        config["memory"]["memory_dir"], config["memory"]["namespace"]
+    )
+    if transaction_path.exists() or transaction_path.is_symlink():
+        transaction = validate_review_transaction(
+            read_canonical_finalization_artifact(transaction_path),
+            session=session,
+            candidates=candidates,
+            queue=queue,
+            approval=approval,
+            initial_promotion=initial_promotion,
+            initial_report=initial_report,
+            path=transaction_path,
+        )
+    else:
+        if any_outputs:
+            raise HarnessError(
+                EXIT_VALIDATION,
+                "MEMORY_REVIEW_PARTIAL_STATE",
+                "review outputs without a recovery transaction are unsafe",
+                path=str(paths["receipt"].parent),
+                details={"next_action": "memory-doctor"},
+            )
+        transaction = build_review_transaction(
+            session=session,
+            candidates=candidates,
+            queue=queue,
+            approval=approval,
+            initial_promotion=initial_promotion,
+            initial_report=initial_report,
+            catalog_before=store.load(),
+        )
+        persist_finalization_artifacts(
+            run_dir, [(REVIEW_TRANSACTION_RELATIVE_PATH, transaction)]
+        )
+
+    _, complete = validate_review_outputs(paths, transaction)
+    receipt = transaction["outputs"]["receipt"]
+    if complete:
+        current = store.load()
+        if current["content_digest"] != transaction["catalog_after_digest"]:
+            raise HarnessError(
+                EXIT_VALIDATION,
+                "MEMORY_REVIEW_RECOVERY_CONFLICT",
+                "completed review outputs do not match the live catalog",
+                path=str(transaction_path),
+                details={
+                    "expected": transaction["catalog_after_digest"],
+                    "actual": current["content_digest"],
+                },
+            )
+        return _emit_review(receipt, paths, emit)
+
+    promotion = promote_memory(
+        transaction["approved_candidates"],
+        config["memory"]["memory_dir"],
+        {
+            "approved": [
+                item["candidate_id"]
+                for item in approval["decisions"]
+                if item["decision"] == "approve"
+            ],
+            "details": {
+                item["candidate_id"]: item["details"]
+                for item in approval["decisions"]
+                if item["decision"] == "approve"
+            },
+        },
+        expected_catalog_digest=approval["expected_catalog_digest"],
+        evaluated_at=approval["evaluated_at"],
+        catalog_before=transaction["catalog_before"],
+    )
+    if canonical_json(promotion) != canonical_json(
+        transaction["outputs"]["promotion"]
+    ):
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_REVIEW_RECOVERY_CONFLICT",
+            "promotion recovery differs from the sealed review transaction",
+            path=str(transaction_path),
+        )
+    persist_finalization_artifacts(
+        run_dir,
+        [
+            (relative_path, transaction["outputs"][field])
+            for field, relative_path in REVIEW_OUTPUT_RELATIVE_PATHS.items()
+        ],
+    )
+    return _emit_review(receipt, paths, emit)
 
 
 def _namespace(namespace_id: str, application: str, environment_class: str, tenant: str | None) -> dict[str, Any]:
@@ -113,18 +437,43 @@ def _memory_init(args: Any, emit: Emit) -> int:
 
 
 def _memory_query(args: Any, emit: Emit) -> int:
-    intake = validate_intake(read_json(args.intake), "intake:$")
     namespace = _catalog_namespace(args.memory_dir, args.namespace_id)
-    query = build_memory_query(
-        intake,
-        namespace,
-        _parse_selectors(args.selector),
-        {
-            "per_kind": args.per_kind_limit,
-            "total": args.total_limit,
-            "max_bytes": args.max_bytes,
-        },
-    )
+    limits = {
+        "per_kind": args.per_kind_limit,
+        "total": args.total_limit,
+        "max_bytes": args.max_bytes,
+    }
+    expected_phase = "plan" if args.plan is not None else "mapper"
+    if args.phase is not None and args.phase != expected_phase:
+        raise HarnessError(
+            EXIT_USAGE,
+            "USAGE_ERROR",
+            "--phase must match the selected --intake or --plan source",
+            path="--phase",
+            details={"expected": expected_phase, "received": args.phase},
+        )
+    if args.plan is not None:
+        if args.selector:
+            raise HarnessError(
+                EXIT_USAGE,
+                "USAGE_ERROR",
+                "plan-phase queries derive selectors from the sealed plan",
+                path="--selector",
+            )
+        plan = validate_plan(read_json(args.plan), "plan:$")
+        query = build_plan_memory_query(
+            plan, namespace, limits, as_of=args.as_of
+        )
+    else:
+        intake = validate_intake(read_json(args.intake), "intake:$")
+        query = build_memory_query(
+            intake,
+            namespace,
+            _parse_selectors(args.selector),
+            limits,
+            phase="mapper",
+            as_of=args.as_of,
+        )
     atomic_write_json(args.out, query)
     emit(
         {
@@ -235,6 +584,7 @@ def _derive_candidates_from_sources(
         report=report,
         observations=_load_observations(args.observations_dir, plan),
         namespace=namespace,
+        evaluated_at=args.evaluated_at,
     )
 
 
@@ -322,6 +672,8 @@ def _memory_promote(args: Any, emit: Emit) -> int:
         args.memory_dir,
         _promotion_approvals(args),
         expected_catalog_digest=args.expected_catalog_digest,
+        evaluated_at=args.evaluated_at,
+        source_plan=validate_plan(read_json(args.plan), "plan:$"),
     )
     atomic_write_json(args.out, receipt)
     emit(
@@ -329,7 +681,10 @@ def _memory_promote(args: Any, emit: Emit) -> int:
             "ok": True,
             "command": "memory-promote",
             "output": str(args.out),
-            "promoted": len(receipt.get("promoted", [])),
+            "activated": len(receipt.get("activated", [])),
+            "updated_active": len(receipt.get("updated-active", [])),
+            "aggregated_pending": len(receipt.get("aggregated-pending", [])),
+            "quarantined": len(receipt.get("quarantined", [])),
             "held": len(receipt.get("held", [])),
             "noop": len(receipt.get("noop", [])),
         }
@@ -384,6 +739,9 @@ def _memory_prune(args: Any, emit: Emit) -> int:
 
 
 MEMORY_COMMANDS: dict[str, Callable[[Any, Emit], int]] = {
+    "memory-enable": _memory_enable,
+    "memory-doctor": _memory_doctor,
+    "memory-review": _memory_review,
     "memory-init": _memory_init,
     "memory-query": _memory_query,
     "memory-retrieve": _memory_retrieve,

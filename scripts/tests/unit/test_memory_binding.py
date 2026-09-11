@@ -17,7 +17,8 @@ import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.test_memory_cli import (
-    cli_json_bytes,
+    AS_OF,
+    enable_learning_workspace,
     initialize_run_for_plan,
     read_physical_packets,
     run_cli,
@@ -62,12 +63,89 @@ def mapper_required_intake(plan: dict[str, Any]) -> dict[str, Any]:
     return qh.seal_artifact(intake)
 
 
+def materialize_canonical_learning_run(
+    workspace: Path,
+    *,
+    plan: dict[str, Any] | None = None,
+    records: list[dict[str, Any]] | None = None,
+    functional_pass: bool = True,
+    as_of: str = AS_OF,
+) -> dict[str, Any]:
+    """Complete one stable run after automatic plan recall and packet projection."""
+
+    plan_value = copy.deepcopy(plan or plan_fixture(mode="off"))
+    memory_dir = enable_learning_workspace(workspace)
+    initialize_catalog(memory_dir, records=records or [])
+    run_dir = initialize_run_for_plan(workspace, plan_value, as_of=as_of)
+    qh.recall_mapper_memory(run_dir, plan_value["contract"]["intake"])
+    plan_path = run_dir / "plan.json"
+    qh.atomic_write_json(plan_path, plan_value)
+    code, _, error = run_cli(
+        "agent-packets",
+        "--plan",
+        str(plan_path),
+        "--run-dir",
+        str(run_dir),
+    )
+    if code != qh.EXIT_OK:
+        raise AssertionError(error)
+
+    packet_index = json.loads(
+        (run_dir / "packets" / "index.json").read_text(encoding="utf-8")
+    )
+    packet_set = {
+        "packets": read_physical_packets(run_dir),
+        "blocked_assignments": packet_index["blocked_assignments"],
+        "blocked_work": packet_index["blocked_work"],
+        **(
+            {"memory_selection_digest": packet_index["memory_selection_digest"]}
+            if "memory_selection_digest" in packet_index
+            else {}
+        ),
+    }
+    run = materialize_completed_run(
+        run_dir,
+        run_id=plan_value["run_id"],
+        plan_value=plan_value,
+        packet_set_value=packet_set,
+        functional_pass=functional_pass,
+    )
+    plan_value = run["plan_value"]
+    baseline_report = run["report_value"]
+    _, baseline_exit_code = qh.finalize_run(
+        plan_value,
+        json.loads(run["ledger"].read_text(encoding="utf-8")),
+        json.loads(run["manifest"].read_text(encoding="utf-8")),
+        None,
+    )
+
+    code, _, error = run_cli(
+        "learning-feedback",
+        "--run-dir",
+        str(run_dir),
+        "--plan",
+        str(run["plan"]),
+        "--ledger",
+        str(run["ledger"]),
+    )
+    if code != qh.EXIT_OK:
+        raise AssertionError(error)
+    return {
+        **run,
+        "run_dir": run_dir,
+        "memory_dir": memory_dir,
+        "packet_index_value": packet_index,
+        "packet_set_value": packet_set,
+        "baseline_report_value": baseline_report,
+        "baseline_exit_code": baseline_exit_code,
+    }
+
+
 class MemoryBindingTests(unittest.TestCase):
     def _results(
         self,
         root: Path,
         *,
-        selector: str = "case_id=checkout.rapid-submit.desktop",
         record_count: int = 1,
         max_bytes: int = 65536,
     ) -> tuple[dict[str, Any], Path, Path, Path]:
@@ -83,7 +161,7 @@ class MemoryBindingTests(unittest.TestCase):
         query_path = make_query(
             root,
             memory_dir,
-            selector=selector,
+            plan=plan,
             per_kind=min(record_count, 10),
             total=min(record_count, 10),
             max_bytes=max_bytes,
@@ -139,11 +217,15 @@ class MemoryBindingTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertIn("different plan", error[-1]["error"]["message"])
 
-            narrower = copy.deepcopy(results)
-            narrower["matches"] = []
-            narrower["status"] = "no-memory"
-            narrower = qh.seal_artifact(narrower)
-            narrower_path = write_json(root / "narrower-results.json", narrower)
+            alternate_query = make_query(
+                root,
+                root / "memory",
+                plan=plan,
+                name="alternate-query",
+                as_of="2026-09-06T12:00:00Z",
+            )
+            narrower_path = root / "alternate-results.json"
+            retrieve(alternate_query, root / "memory", narrower_path)
             code, _, error = run_cli(
                 "validate",
                 "--kind",
@@ -158,61 +240,28 @@ class MemoryBindingTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertIn("different results", error[-1]["error"]["message"])
 
-    def test_specialist_memory_is_projected_but_lead_only_memory_never_reaches_workers(self) -> None:
+    def test_plan_scoped_workflow_memory_projects_only_as_advisory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             plan, plan_path, _, specialist_results_path = self._results(root / "specialist")
             specialist_selection_path = root / "specialist-selection.json"
-            bind_selection(plan_path, specialist_results_path, specialist_selection_path)
-            run_dir = initialize_run_for_plan(root / "specialist-workspace", plan)
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(plan_path),
-                "--memory-selection",
-                str(specialist_selection_path),
-                "--run-dir",
-                str(run_dir),
+            specialist_selection = bind_selection(
+                plan_path, specialist_results_path, specialist_selection_path
             )
-            self.assertEqual(qh.EXIT_OK, code, error)
-            packets = read_physical_packets(run_dir)
+            packets = qh.build_agent_packets(plan, specialist_selection)["packets"]
             functional = next(item for item in packets if item["agent_id"] == "functional-a")
             self.assertEqual("advisory-only", functional["memory"]["authority"])
             self.assertFalse(functional["memory"]["satisfies_current_run_evidence"])
-            self.assertNotIn(
-                "memory",
-                next(item for item in packets if item["agent_id"] == "regression-a"),
-            )
-
-            lead_root = root / "lead"
-            lead_plan, lead_plan_path, _, lead_results_path = self._results(
-                lead_root, selector="workflow_id=place-order"
-            )
-            lead_results = json.loads(lead_results_path.read_text(encoding="utf-8"))
-            self.assertTrue(lead_results["matches"])
             self.assertTrue(
-                all(item["audience"] == "lead-only" for item in lead_results["matches"])
+                all(packet["memory"]["records"] for packet in packets)
             )
-            lead_selection_path = root / "lead-selection.json"
-            selection = bind_selection(lead_plan_path, lead_results_path, lead_selection_path)
-            self.assertEqual([], selection["lead_only_matches"])
             self.assertTrue(
-                any(row["memories"] for row in selection["selections"])
+                all(
+                    binding["case_id"] in packet["case_ids"]
+                    for packet in packets
+                    for binding in packet["memory"]["bindings"]
+                )
             )
-            lead_run_dir = initialize_run_for_plan(root / "lead-workspace", lead_plan)
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(lead_plan_path),
-                "--memory-selection",
-                str(lead_selection_path),
-                "--run-dir",
-                str(lead_run_dir),
-            )
-            self.assertEqual(qh.EXIT_OK, code, error)
-            lead_packets = read_physical_packets(lead_run_dir)
-            self.assertTrue(any("memory" in packet for packet in lead_packets))
-            qh.validate_plan(lead_plan)
 
             incompatible_root = root / "incompatible"
             incompatible_plan = plan_fixture(mode="off")
@@ -234,11 +283,10 @@ class MemoryBindingTests(unittest.TestCase):
             initialize_catalog(
                 incompatible_memory_dir, records=[incompatible_record]
             )
-            finding_key = incompatible_record["selectors"]["finding_keys"][0]
             incompatible_query = make_query(
                 incompatible_root,
                 incompatible_memory_dir,
-                selector=f"finding_key={finding_key}",
+                plan=incompatible_plan,
             )
             incompatible_results_path = incompatible_root / "results.json"
             incompatible_results = retrieve(
@@ -246,40 +294,24 @@ class MemoryBindingTests(unittest.TestCase):
                 incompatible_memory_dir,
                 incompatible_results_path,
             )
-            self.assertTrue(incompatible_results["matches"])
-            self.assertTrue(
-                all(
-                    item["audience"] == "lead-only"
-                    for item in incompatible_results["matches"]
-                )
-            )
+            self.assertEqual("weak-relevance", incompatible_results["status"])
+            self.assertEqual([], incompatible_results["matches"])
             incompatible_selection_path = incompatible_root / "selection.json"
             incompatible_selection = bind_selection(
                 incompatible_plan_path,
                 incompatible_results_path,
                 incompatible_selection_path,
             )
-            self.assertEqual(
-                incompatible_results["matches"],
-                incompatible_selection["lead_only_matches"],
+            self.assertEqual("no-memory", incompatible_selection["status"])
+            self.assertEqual([], incompatible_selection["lead_only_matches"])
+            incompatible_packets = qh.build_agent_packets(
+                incompatible_plan, incompatible_selection
+            )["packets"]
+            self.assertTrue(
+                all(not packet["memory"]["records"] for packet in incompatible_packets)
             )
-            incompatible_run_dir = initialize_run_for_plan(
-                incompatible_root / "workspace", incompatible_plan
-            )
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(incompatible_plan_path),
-                "--memory-selection",
-                str(incompatible_selection_path),
-                "--run-dir",
-                str(incompatible_run_dir),
-            )
-            self.assertEqual(qh.EXIT_OK, code, error)
-            incompatible_packets = read_physical_packets(incompatible_run_dir)
-            self.assertFalse(any("memory" in packet for packet in incompatible_packets))
 
-    def test_non_browser_variant_mismatch_remains_lead_only(self) -> None:
+    def test_non_browser_variant_mismatch_is_not_projected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             plan = plan_fixture(mode="off")
@@ -308,47 +340,34 @@ class MemoryBindingTests(unittest.TestCase):
             query_path = make_query(
                 root,
                 memory_dir,
-                intake=plan["contract"]["intake"],
-                selector="scope_id=checkout",
+                plan=plan,
             )
             results_path = root / "results.json"
             results = retrieve(query_path, memory_dir, results_path)
-            self.assertEqual("lead-only", results["matches"][0]["audience"])
+            self.assertEqual("specialist", results["matches"][0]["audience"])
 
             selection_path = root / "selection.json"
             selection = bind_selection(plan_path, results_path, selection_path)
             self.assertFalse(
                 any(row["memories"] for row in selection["selections"])
             )
-            self.assertEqual(
-                [record["memory_id"]],
-                [match["record"]["memory_id"] for match in selection["lead_only_matches"]],
-            )
+            self.assertEqual([], selection["lead_only_matches"])
 
-            run_dir = initialize_run_for_plan(root / "workspace", plan)
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(plan_path),
-                "--memory-selection",
-                str(selection_path),
-                "--run-dir",
-                str(run_dir),
-            )
-            self.assertEqual(qh.EXIT_OK, code, error)
-            packets = read_physical_packets(run_dir)
-            self.assertFalse(any("memory" in packet for packet in packets))
+            packets = qh.build_agent_packets(plan, selection)["packets"]
+            self.assertTrue(all(not packet["memory"]["records"] for packet in packets))
 
-    def test_broad_preplan_scope_query_is_rescored_against_exact_planned_cases(self) -> None:
+    def test_fresh_plan_query_is_bound_to_exact_planned_cases(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            _, plan_path, _, results_path = self._results(
-                root, selector="scope_id=checkout"
-            )
+            _, plan_path, _, results_path = self._results(root)
             results = json.loads(results_path.read_text(encoding="utf-8"))
             self.assertTrue(results["matches"])
+            query = json.loads((root / "query.json").read_text(encoding="utf-8"))
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            self.assertEqual("plan", query["phase"])
+            self.assertEqual(qh.document_digest(plan), query["plan_digest"])
             self.assertTrue(
-                all(item["audience"] == "lead-only" for item in results["matches"])
+                all(item["audience"] == "specialist" for item in results["matches"])
             )
 
             selection_path = root / "broad-scope-selection.json"
@@ -366,23 +385,12 @@ class MemoryBindingTests(unittest.TestCase):
                 all(item["record"] in [match["record"] for match in results["matches"]] for item in selected)
             )
 
-            plan = json.loads(plan_path.read_text(encoding="utf-8"))
-            run_dir = initialize_run_for_plan(root / "workspace", plan)
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(plan_path),
-                "--memory-selection",
-                str(selection_path),
-                "--run-dir",
-                str(run_dir),
-            )
-            self.assertEqual(qh.EXIT_OK, code, error)
-            packets = read_physical_packets(run_dir)
+            packets = qh.build_agent_packets(plan, selection)["packets"]
             functional = next(item for item in packets if item["agent_id"] == "functional-a")
-            self.assertTrue(functional["memory"]["selections"])
+            self.assertTrue(functional["memory"]["records"])
+            self.assertTrue(functional["memory"]["bindings"])
 
-    def test_specialist_projection_has_a_hard_24_kib_limit(self) -> None:
+    def test_specialist_projection_is_deterministically_compacted_below_24_kib(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             _, plan_path, _, results_path = self._results(
@@ -390,45 +398,46 @@ class MemoryBindingTests(unittest.TestCase):
             )
             selection_path = root / "selection.json"
             selection = bind_selection(plan_path, results_path, selection_path)
-            projected = {
-                "selection_digest": selection["content_digest"],
-                "namespace": selection["namespace"],
-                "authority": "advisory-only",
-                "satisfies_current_run_evidence": False,
-                "selections": [
-                    row for row in selection["selections"] if row["memories"]
-                ],
-            }
-            self.assertGreater(len(qh.canonical_json(projected).encode("utf-8")), 24 * 1024)
             plan = json.loads(plan_path.read_text(encoding="utf-8"))
-            run_dir = initialize_run_for_plan(root / "workspace", plan)
-            code, _, error = run_cli(
-                "agent-packets",
-                "--plan",
-                str(plan_path),
-                "--memory-selection",
-                str(selection_path),
-                "--run-dir",
-                str(run_dir),
+            first = qh.build_agent_packets(plan, selection)["packets"]
+            second = qh.build_agent_packets(plan, selection)["packets"]
+            self.assertEqual(first, second)
+            projections = [packet["memory"] for packet in first]
+            self.assertTrue(
+                all(
+                    len(qh.canonical_json(projection).encode("utf-8"))
+                    <= 24 * 1024
+                    for projection in projections
+                )
             )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("24 KiB", error[-1]["error"]["message"])
-            self.assertEqual([], read_physical_packets(run_dir))
+            self.assertTrue(
+                any(projection["omissions"]["record_count"] for projection in projections)
+            )
+            for projection in projections:
+                delivered = {item["memory_id"] for item in projection["records"]}
+                self.assertTrue(
+                    all(
+                        binding["memory_id"] in delivered
+                        for binding in projection["bindings"]
+                    )
+                )
 
-    def test_mapper_receives_only_optional_advisory_workflow_memory(self) -> None:
+    def test_mapper_recall_uses_only_canonical_run_learning_artifacts(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            plan, _, _, results_path = self._results(
-                root, selector="workflow_id=place-order"
-            )
+            plan = plan_fixture(mode="off")
             intake = mapper_required_intake(plan)
             intake_path = write_json(root / "mapper-intake.json", intake)
 
+            off_workspace = root / "off-workspace"
+            off_run_dir = initialize_run_for_plan(off_workspace, plan)
             baseline_path = root / "mapper-baseline.json"
             code, _, error = run_cli(
                 "mapper-packet",
                 "--intake",
                 str(intake_path),
+                "--run-dir",
+                str(off_run_dir),
                 "--out",
                 str(baseline_path),
             )
@@ -436,41 +445,38 @@ class MemoryBindingTests(unittest.TestCase):
             baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
             self.assertNotIn("memory", baseline)
 
-            stale_path = root / "mapper-stale-memory.json"
-            code, _, error = run_cli(
-                "mapper-packet",
-                "--intake",
-                str(intake_path),
-                "--memory-results",
-                str(results_path),
-                "--out",
-                str(stale_path),
+            workspace = root / "learning-workspace"
+            memory_dir = enable_learning_workspace(workspace)
+            initialize_catalog(
+                memory_dir,
+                records=[memory_record("workflow", plan)],
             )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("intake", error[-1]["error"]["message"].lower())
-            self.assertFalse(stale_path.exists())
-
-            matching_query = make_query(
-                root,
-                root / "memory",
-                intake=intake,
-                selector="workflow_id=place-order",
-                name="mapper-query",
-            )
-            matching_results_path = root / "mapper-results.json"
-            retrieve(matching_query, root / "memory", matching_results_path)
+            run_dir = initialize_run_for_plan(workspace, plan)
             memory_path = root / "mapper-memory.json"
             code, _, error = run_cli(
                 "mapper-packet",
                 "--intake",
                 str(intake_path),
-                "--memory-results",
-                str(matching_results_path),
+                "--run-dir",
+                str(run_dir),
                 "--out",
                 str(memory_path),
             )
             self.assertEqual(qh.EXIT_OK, code, error)
             packet = json.loads(memory_path.read_text(encoding="utf-8"))
+            query = json.loads(
+                (run_dir / "learning" / "mapper-query.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            results = json.loads(
+                (run_dir / "learning" / "mapper-results.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual("mapper", query["phase"])
+            self.assertEqual("2026-09-05T12:00:00Z", query["as_of"])
+            self.assertEqual(query["content_digest"], results["query_digest"])
             self.assertEqual("advisory-only", packet["memory"]["authority"])
             self.assertFalse(packet["memory"]["satisfies_current_run_evidence"])
             self.assertTrue(packet["memory"]["matches"])
@@ -481,19 +487,16 @@ class MemoryBindingTests(unittest.TestCase):
                 )
             )
 
-    def test_finalize_reports_memory_without_changing_current_run_verdict_or_evidence(self) -> None:
+    def test_stable_run_reports_learning_without_changing_product_outcomes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            run = materialize_completed_run(root / "run")
-            plan = run["plan_value"]
-            memory_dir = root / "memory"
-            initialize_catalog(memory_dir, records=[memory_record("workflow", plan)])
-            query_path = make_query(root, memory_dir)
-            results_path = root / "results.json"
-            retrieve(query_path, memory_dir, results_path)
-            selection_path = root / "selection.json"
-            bind_selection(run["plan"], results_path, selection_path)
-            report_path = root / "report-with-memory.json"
+            plan = plan_fixture(mode="off")
+            run = materialize_canonical_learning_run(
+                root / "workspace",
+                plan=plan,
+                records=[memory_record("workflow", plan)],
+            )
+            report_path = run["run_dir"] / "report.json"
             code, _, error = run_cli(
                 "finalize",
                 "--plan",
@@ -506,25 +509,41 @@ class MemoryBindingTests(unittest.TestCase):
                 str(run["ledger"]),
                 "--manifest",
                 str(run["manifest"]),
-                "--memory-selection",
-                str(selection_path),
+                "--learning-evaluated-at",
+                AS_OF,
                 "--out",
                 str(report_path),
             )
             self.assertIn(code, {qh.FINAL_PASS, qh.FINAL_PASS_WITH_ISSUES, qh.FINAL_FAIL}, error)
-            baseline = run["report_value"]
+            baseline = run["baseline_report_value"]
             report = json.loads(report_path.read_text(encoding="utf-8"))
             for field in ("verdict", "completion_status", "coverage", "checkpoints", "findings"):
                 self.assertEqual(baseline[field], report[field])
-            self.assertEqual("advisory-only", report["memory"]["authority"])
-            self.assertFalse(report["memory"]["satisfies_current_run_evidence"])
-            self.assertGreater(report["memory"]["selected_records"], 0)
+            self.assertNotIn("memory", report)
+            self.assertEqual("partial", report["learning"]["status"])
+            self.assertEqual("memory-review", report["learning"]["next_action"])
+            self.assertEqual("read-write", report["learning"]["effective_mode"])
+            self.assertEqual(AS_OF, report["learning"]["as_of"])
+            self.assertEqual("advisory-only", report["learning"]["authority"])
+            self.assertFalse(report["learning"]["satisfies_current_run_evidence"])
+            self.assertGreater(report["learning"]["delivery"]["binding_count"], 0)
+            for name in (
+                "session.json",
+                "plan-query.json",
+                "plan-results.json",
+                "selection.json",
+                "plan-impact.json",
+                "feedback.json",
+            ):
+                self.assertTrue((run["run_dir"] / "learning" / name).is_file())
 
-    def test_finalize_without_memory_is_byte_identical_to_the_existing_report(self) -> None:
+    def test_unconfigured_stable_run_preserves_ordinary_product_outcomes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            run = materialize_completed_run(root / "run")
-            report_path = root / "report-without-memory.json"
+            plan = plan_fixture(mode="off")
+            run_dir = initialize_run_for_plan(root / "workspace", plan)
+            run = materialize_completed_run(run_dir)
+            report_path = run_dir / "report.json"
             code, _, error = run_cli(
                 "finalize",
                 "--plan",
@@ -537,6 +556,8 @@ class MemoryBindingTests(unittest.TestCase):
                 str(run["ledger"]),
                 "--manifest",
                 str(run["manifest"]),
+                "--learning-evaluated-at",
+                AS_OF,
                 "--out",
                 str(report_path),
             )
@@ -545,11 +566,31 @@ class MemoryBindingTests(unittest.TestCase):
                 {qh.FINAL_PASS, qh.FINAL_PASS_WITH_ISSUES, qh.FINAL_FAIL},
                 error,
             )
-            self.assertEqual(
-                cli_json_bytes(run["report_value"]),
-                report_path.read_bytes(),
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            for field in (
+                "verdict",
+                "completion_status",
+                "coverage",
+                "checkpoints",
+                "findings",
+            ):
+                self.assertEqual(run["report_value"][field], report[field])
+            self.assertNotIn("memory", report)
+            self.assertEqual("disabled", report["learning"]["status"])
+            self.assertEqual("off", report["learning"]["effective_mode"])
+            self.assertEqual(AS_OF, report["learning"]["as_of"])
+            self.assertFalse(
+                any(
+                    (run_dir / "learning" / name).exists()
+                    for name in (
+                        "plan-query.json",
+                        "plan-results.json",
+                        "selection.json",
+                        "plan-impact.json",
+                        "feedback.json",
+                    )
+                )
             )
-            self.assertNotIn("memory", run["report_value"])
 
 
 if __name__ == "__main__":

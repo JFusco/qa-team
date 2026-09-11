@@ -13,8 +13,7 @@ from ..core import (
 )
 
 
-def build_handoff_template(run_id: str) -> dict[str, Any]:
-    attempt_id = "functional-example:primary-path:01"
+def _capture_index_template(run_id: str) -> dict[str, Any]:
     capture_index = {
         "schema_version": CAPTURE_SCHEMA_VERSION,
         "kind": "capture-index",
@@ -63,6 +62,12 @@ def build_handoff_template(run_id: str) -> dict[str, Any]:
         "failure": None,
     }
     capture_index["content_digest"] = document_digest(capture_index)
+    return capture_index
+
+
+def build_handoff_template(run_id: str) -> dict[str, Any]:
+    attempt_id = "functional-example:primary-path:01"
+    capture_index = _capture_index_template(run_id)
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "handoff",
@@ -71,10 +76,10 @@ def build_handoff_template(run_id: str) -> dict[str, Any]:
         "packet_digest": f"sha256:{'0' * 64}",
         "capture_indexes": [capture_index],
         "source": {
-            "agent_id": "qa-example",
+            "agent_id": "functional-example",
             "model": "gpt-5.6-luna",
             "reasoning_effort": "low",
-            "roles": ["functional", "regression", "ux-accessibility"],
+            "roles": ["functional"],
         },
         "executions": [
             {
@@ -127,20 +132,75 @@ def build_handoff_template(run_id: str) -> dict[str, Any]:
                     {
                         "checkpoint_id": "open",
                         "status": "pass",
-                        "observed": "The first actionable state was visible.",
+                        "action_results": [
+                            {
+                                "sequence": 2,
+                                "case_id": "example-workflow.primary-path.desktop",
+                                "checkpoint_id": "open",
+                                "action_id": "replace-with-open-action-id",
+                                "action_digest": f"sha256:{'5' * 64}",
+                                "result_id": "replace-with-open-result-id",
+                                "result_digest": f"sha256:{'6' * 64}",
+                                "status": "completed",
+                                "expectation_outcome": "matched",
+                                "observed": {
+                                    "predicate": "url-equals",
+                                    "value": "/replace-with-path",
+                                },
+                                "evidence_ids": ["example-ui-start"],
+                            }
+                        ],
                         "evidence_ids": ["example-ui-start"],
                     },
                     {
                         "checkpoint_id": "input-complete",
                         "status": "pass",
-                        "observed": "Valid input permitted progression.",
-                        "evidence_ids": ["example-ui-bug", "example-network"],
+                        "action_results": [
+                            {
+                                "sequence": 3,
+                                "case_id": "example-workflow.primary-path.desktop",
+                                "checkpoint_id": "input-complete",
+                                "action_id": "replace-with-input-action-id",
+                                "action_digest": f"sha256:{'7' * 64}",
+                                "result_id": "replace-with-input-result-id",
+                                "result_digest": f"sha256:{'8' * 64}",
+                                "status": "completed",
+                                "expectation_outcome": "matched",
+                                "observed": {
+                                    "predicate": "value-equals",
+                                    "value": "replace-with-synthetic-value",
+                                },
+                                "evidence_ids": ["example-network", "example-ui-bug"],
+                            }
+                        ],
+                        "evidence_ids": ["example-network", "example-ui-bug"],
                     },
                     {
                         "checkpoint_id": "submitted",
                         "status": "fail",
-                        "observed": "The completed state disappeared after submission.",
-                        "evidence_ids": ["example-ui-bug", "example-console", "example-network"],
+                        "action_results": [
+                            {
+                                "sequence": 4,
+                                "case_id": "example-workflow.primary-path.desktop",
+                                "checkpoint_id": "submitted",
+                                "action_id": "replace-with-submit-action-id",
+                                "action_digest": f"sha256:{'9' * 64}",
+                                "result_id": "replace-with-submit-result-id",
+                                "result_digest": f"sha256:{'a' * 64}",
+                                "status": "completed",
+                                "expectation_outcome": "mismatched",
+                                "observed": {
+                                    "predicate": "mutation-applied",
+                                    "value": False,
+                                },
+                                "evidence_ids": [
+                                    "example-console",
+                                    "example-network",
+                                    "example-ui-bug",
+                                ],
+                            }
+                        ],
+                        "evidence_ids": ["example-console", "example-network", "example-ui-bug"],
                     },
                 ],
                 "notes": "Replace this example with the observed browser execution.",

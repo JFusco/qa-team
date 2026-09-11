@@ -392,7 +392,6 @@ def _validate_ticketing(
         "required": "required",
         "best-effort": "best-effort",
         "off": "off",
-        "not-required": "off",
     }[capture_mode]
     if ticketing.get("attachment_policy") != expected_attachment_policy:
         fail(

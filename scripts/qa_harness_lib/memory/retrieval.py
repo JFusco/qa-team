@@ -1,7 +1,6 @@
 """Deterministic query construction, bounded retrieval, and plan binding."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from typing import Any, Mapping
 
@@ -9,13 +8,22 @@ from ..core import canonical_json, document_digest, expect_list, expect_object, 
 from .artifacts import validate_memory_artifact
 from .constants import (
     CONFIDENCE_SCORE,
-    LEAD_MEMORY_SCORE_THRESHOLD,
+    CONTEXT_SELECTOR_FIELDS,
+    DEFAULT_MAPPER_FALLBACK_LIMIT,
+    EXACT_SELECTOR_FIELDS,
+    MAPPER_FALLBACK_FIELDS,
     MEMORY_SCHEMA_VERSION,
     SELECTOR_SCORE,
-    SPECIALIST_MEMORY_SCORE_THRESHOLD,
 )
-from .records import project_memory_selection
-from .security import empty_selectors, normalize_limits, normalize_selectors, timestamp_value, validate_memory_namespace
+from .record_binding import project_memory_selection
+from .security import (
+    empty_selectors,
+    normalize_limits,
+    normalize_selectors,
+    timestamp_value,
+    validate_memory_namespace,
+    validate_timestamp,
+)
 from .store import MemoryStore
 
 
@@ -45,6 +53,10 @@ def build_memory_query(
     namespace: Mapping[str, Any],
     selectors: Mapping[str, Any] | None,
     limits: Mapping[str, Any] | None,
+    *,
+    phase: str = "mapper",
+    as_of: str | None = None,
+    plan_digest: str | None = None,
 ) -> dict[str, Any]:
     """Bind a canonical query to one sealed intake and explicit namespace."""
     intake_value = dict(expect_object(intake, "intake:$"))
@@ -75,17 +87,82 @@ def build_memory_query(
             "memory namespace environment_class does not match sealed intake target",
             "namespace:$.environment_class",
         )
+    if phase not in {"mapper", "plan"}:
+        fail("memory query phase must be mapper or plan", "phase")
+    if as_of is None:
+        fail("memory query requires an explicit as_of timestamp", "as_of")
+    instant = as_of
+    validate_timestamp(instant, "as_of")
+    if phase == "plan" and plan_digest is None:
+        fail("plan-phase memory query requires a plan digest", "plan_digest")
+    if phase == "mapper" and plan_digest is not None:
+        fail("mapper-phase memory query cannot carry a plan digest", "plan_digest")
     artifact = seal_artifact({
         "schema_version": MEMORY_SCHEMA_VERSION,
         "kind": "memory-query",
         "run_id": run_id,
         "namespace": descriptor,
+        "phase": phase,
+        "as_of": instant,
+        "plan_digest": plan_digest,
         "intake_digest": document_digest(intake_value),
         "selectors": global_selectors,
         "case_selectors": case_rows,
         "limits": normalize_limits(limits),
     })
     return validate_memory_artifact(artifact, "memory-query")
+
+
+def build_plan_memory_query(
+    plan: Mapping[str, Any],
+    namespace: Mapping[str, Any],
+    limits: Mapping[str, Any] | None = None,
+    *,
+    as_of: str | None = None,
+) -> dict[str, Any]:
+    """Build the fresh, complete-catalog query used for specialist packets."""
+    plan_value = dict(expect_object(plan, "plan:$"))
+    if "content_digest" in plan_value:
+        verify_artifact_seal(plan_value, "plan:$")
+    intake = expect_object(plan_value.get("contract", {}).get("intake"), "plan:$.contract.intake")
+    case_rows: list[dict[str, Any]] = []
+    for index, raw_case in enumerate(expect_list(plan_value.get("coverage"), "plan:$.coverage")):
+        case = expect_object(raw_case, f"plan:$.coverage[{index}]")
+        selectors = empty_selectors()
+        selectors["case_ids"] = [expect_stable_id(case.get("case_id"), f"plan:$.coverage[{index}].case_id")]
+        for source, target in (
+            ("scope_id", "scope_ids"),
+            ("module_id", "module_ids"),
+            ("workflow_id", "workflow_ids"),
+        ):
+            if case.get(source):
+                selectors[target] = [case[source]]
+        variants = expect_object(case.get("variants", {}), f"plan:$.coverage[{index}].variants")
+        if variants.get("browser_profile"):
+            selectors["browser_profiles"] = [variants["browser_profile"]]
+        if variants.get("persona"):
+            selectors["personas"] = [variants["persona"]]
+        selectors["checkpoint_ids"] = sorted({
+            checkpoint["checkpoint_id"]
+            for checkpoint in expect_list(case.get("checkpoints", []), f"plan:$.coverage[{index}].checkpoints")
+        })
+        selectors["action_ids"] = sorted({
+            checkpoint["workflow_step_id"]
+            for checkpoint in case.get("checkpoints", [])
+        })
+        selectors["state_ids"] = sorted(set(case.get("state_ids", [])))
+        selectors["route_patterns"] = sorted(set(case.get("route_patterns", [])))
+        selectors["finding_keys"] = sorted(set(case.get("finding_keys", [])))
+        case_rows.append({"case_id": case["case_id"], "selectors": selectors})
+    return build_memory_query(
+        intake,
+        namespace,
+        {"case_selectors": case_rows},
+        limits,
+        phase="plan",
+        as_of=as_of,
+        plan_digest=document_digest(plan_value),
+    )
 
 
 def _overlap(record_values: list[str], query_values: list[str], field: str) -> list[str]:
@@ -127,6 +204,25 @@ def _score(
     return (min(10_000, score), sorted(matched)) if semantic else (0, [])
 
 
+def _qualification(
+    matched_fields: list[str], *, phase: str, memory_kind: str
+) -> str | None:
+    """Apply deterministic relevance rules; scores only order qualified rows."""
+    semantic = set(matched_fields) - {"memory_kinds"}
+    if semantic & EXACT_SELECTOR_FIELDS:
+        return "exact"
+    if len(semantic & CONTEXT_SELECTOR_FIELDS) >= 2:
+        return "corroborated"
+    if (
+        phase == "mapper"
+        and memory_kind == "workflow"
+        and semantic
+        and semantic <= MAPPER_FALLBACK_FIELDS
+    ):
+        return "mapper-fallback"
+    return None
+
+
 def _case_variant_compatible(
     record: dict[str, Any], case_id: str, selectors: dict[str, list[str]],
 ) -> bool:
@@ -156,17 +252,27 @@ def _case_variant_compatible(
 
 def _candidate_match(
     record: dict[str, Any], query: dict[str, Any], as_of_timestamp: float,
-) -> dict[str, Any] | None:
-    scores: list[tuple[int, list[str], str | None, bool]] = []
+) -> tuple[dict[str, Any] | None, str]:
+    scores: list[tuple[int, list[str], str | None, bool, str]] = []
     global_score, global_fields = _score(record, query["selectors"], as_of_timestamp)
-    if global_score:
-        scores.append((global_score, global_fields, None, False))
+    global_qualification = _qualification(
+        global_fields,
+        phase=query["phase"],
+        memory_kind=record["memory_kind"],
+    )
+    if global_score and global_qualification:
+        scores.append((global_score, global_fields, None, False, global_qualification))
     for row in query["case_selectors"]:
         combined = {field: sorted(set(query["selectors"][field]) | set(row["selectors"][field])) for field in query["selectors"]}
         if not _case_variant_compatible(record, row["case_id"], combined):
             continue
         score, fields = _score(record, combined, as_of_timestamp)
-        if score:
+        qualification = _qualification(
+            fields,
+            phase=query["phase"],
+            memory_kind=record["memory_kind"],
+        )
+        if score and qualification:
             console_fields = {
                 "case_ids", "route_patterns", "state_ids", "action_ids",
                 "checkpoint_ids", "browser_profiles", "personas",
@@ -176,23 +282,73 @@ def _candidate_match(
                 and _overlap(record["selectors"][field], combined[field], field)
                 for field in console_fields
             )
-            scores.append((score, fields, row["case_id"], exact_console))
+            scores.append((score, fields, row["case_id"], exact_console, qualification))
     if not scores:
-        return None
-    best = max(score for score, _, _, _ in scores)
-    if best < LEAD_MEMORY_SCORE_THRESHOLD:
-        return None
+        any_score, _ = _score(record, query["selectors"], as_of_timestamp)
+        for row in query["case_selectors"]:
+            combined = {
+                field: sorted(
+                    set(query["selectors"][field]) | set(row["selectors"][field])
+                )
+                for field in query["selectors"]
+            }
+            score, _ = _score(record, combined, as_of_timestamp)
+            any_score = max(any_score, score)
+        return None, "weak-relevance" if any_score else "incompatible"
+    best = max(score for score, _, _, _, _ in scores)
     targets = sorted({
-        case_id for score, _, case_id, console_exact in scores
+        case_id for score, _, case_id, console_exact, qualification in scores
         if case_id is not None
-        and score >= SPECIALIST_MEMORY_SCORE_THRESHOLD
+        and qualification in {"exact", "corroborated"}
         and (record["memory_kind"] != "known-console-noise" or console_exact)
     })
-    fields = sorted({field for score, names, _, _ in scores if score == best for field in names})
-    audience = "specialist" if best >= SPECIALIST_MEMORY_SCORE_THRESHOLD and targets else "lead-only"
-    if audience == "lead-only" and best >= SPECIALIST_MEMORY_SCORE_THRESHOLD:
-        best = SPECIALIST_MEMORY_SCORE_THRESHOLD - 1
-    return {"rank": 0, "score": best, "audience": audience, "matched_selectors": fields, "target_case_ids": targets, "record": record}
+    fields = sorted({
+        field for score, names, _, _, _ in scores if score == best for field in names
+    })
+    qualifications = {
+        qualification for score, _, _, _, qualification in scores if score == best
+    }
+    qualification = (
+        "exact"
+        if "exact" in qualifications
+        else "corroborated"
+        if "corroborated" in qualifications
+        else "mapper-fallback"
+    )
+    audience = "specialist" if targets else "lead-only"
+    return ({
+        "rank": 0,
+        "score": best,
+        "audience": audience,
+        "qualification": qualification,
+        "matched_selectors": fields,
+        "target_case_ids": targets,
+        "record": record,
+    }, "matched")
+
+
+def _results_status(matches: list[dict[str, Any]], diagnostics: dict[str, Any]) -> str:
+    omissions = (
+        diagnostics["omitted_by_count_cap"]
+        + diagnostics["omitted_by_byte_cap"]
+    )
+    if matches or (diagnostics["eligible_matches"] and omissions):
+        return (
+            "matched-with-omissions"
+            if omissions
+            else "matched"
+        )
+    if diagnostics["catalog_records_considered"] == 0:
+        return "empty-catalog"
+    active_considered = (
+        diagnostics["catalog_records_considered"]
+        - diagnostics["excluded_inactive"]
+    )
+    if active_considered > 0 and diagnostics["excluded_expired"] == active_considered:
+        return "expired"
+    if diagnostics["excluded_weak_relevance"]:
+        return "weak-relevance"
+    return "incompatible"
 
 
 def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]:
@@ -200,15 +356,28 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
     query_value = validate_memory_artifact(dict(query), "memory-query")
     store = MemoryStore(memory_dir, query_value["namespace"])
     catalog = store.load()
-    records, _backend = store.records_for_read(catalog)
-    now = datetime.now(timezone.utc).timestamp()
-    ranking_as_of = max(
-        (timestamp_value(record["last_observed_at"]) for record in records),
-        default=now,
-    )
+    records, backend = store.records_for_read(catalog)
+    evaluated_at = query_value["as_of"]
+    now = timestamp_value(evaluated_at)
+    ranking_as_of = now
+    diagnostics = {
+        "catalog_records_considered": len(records),
+        "excluded_inactive": 0,
+        "excluded_expired": 0,
+        "excluded_incompatible": 0,
+        "excluded_weak_relevance": 0,
+        "eligible_matches": 0,
+        "omitted_by_count_cap": 0,
+        "omitted_by_byte_cap": 0,
+        "backend": backend,
+    }
     matches = []
     for record in records:
-        if record["status"] != "active" or (record["expires_at"] and timestamp_value(record["expires_at"]) <= now):
+        if record["status"] != "active":
+            diagnostics["excluded_inactive"] += 1
+            continue
+        if record["expires_at"] and timestamp_value(record["expires_at"]) <= now:
+            diagnostics["excluded_expired"] += 1
             continue
         if record["memory_kind"] == "known-console-noise":
             payload = record.get("aggregate_payload")
@@ -221,11 +390,21 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
                     ),
                 )["payload"]
             approval = payload.get("approval")
-            if approval is None or timestamp_value(approval["valid_from"]) > now:
+            if (
+                approval is None
+                or timestamp_value(approval["valid_from"]) > now
+                or timestamp_value(approval["valid_until"]) <= now
+            ):
+                diagnostics["excluded_incompatible"] += 1
                 continue
-        match = _candidate_match(record, query_value, ranking_as_of)
+        match, reason = _candidate_match(record, query_value, ranking_as_of)
         if match is not None:
             matches.append(match)
+        elif reason == "weak-relevance":
+            diagnostics["excluded_weak_relevance"] += 1
+        else:
+            diagnostics["excluded_incompatible"] += 1
+    diagnostics["eligible_matches"] = len(matches)
     matches.sort(
         key=lambda item: (
             -item["score"],
@@ -238,26 +417,47 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
     for match in matches:
         kind = match["record"]["memory_kind"]
         if len(selected) >= query_value["limits"]["total"] or per_kind.get(kind, 0) >= query_value["limits"]["per_kind"]:
+            diagnostics["omitted_by_count_cap"] += 1
+            continue
+        if (
+            query_value["phase"] == "mapper"
+            and match["qualification"] == "mapper-fallback"
+            and sum(
+                row["qualification"] == "mapper-fallback" for row in selected
+            ) >= DEFAULT_MAPPER_FALLBACK_LIMIT
+        ):
+            diagnostics["omitted_by_count_cap"] += 1
             continue
         trial = {**match, "rank": len(selected) + 1}
-        trial_artifact = seal_artifact({
-            "schema_version": MEMORY_SCHEMA_VERSION, "kind": "memory-results", "run_id": query_value["run_id"],
-            "namespace": query_value["namespace"], "query_digest": query_value["content_digest"],
-            "catalog_digest": catalog["content_digest"],
-            "intake_digest": query_value["intake_digest"],
-            "status": "matched", "matches": selected + [trial],
-        })
-        if len(canonical_json(trial_artifact).encode("utf-8")) > query_value["limits"]["max_bytes"]:
-            continue
         selected.append(trial)
         per_kind[kind] = per_kind.get(kind, 0) + 1
-    result = seal_artifact({
-        "schema_version": MEMORY_SCHEMA_VERSION, "kind": "memory-results",
-        "run_id": query_value["run_id"], "namespace": query_value["namespace"],
-        "query_digest": query_value["content_digest"], "catalog_digest": catalog["content_digest"],
-        "intake_digest": query_value["intake_digest"],
-        "status": "matched" if selected else "no-memory", "matches": selected,
-    })
+    def build_result() -> dict[str, Any]:
+        return seal_artifact({
+            "schema_version": MEMORY_SCHEMA_VERSION,
+            "kind": "memory-results",
+            "run_id": query_value["run_id"],
+            "namespace": query_value["namespace"],
+            "phase": query_value["phase"],
+            "evaluated_at": evaluated_at,
+            "plan_digest": query_value["plan_digest"],
+            "query_digest": query_value["content_digest"],
+            "catalog_digest": catalog["content_digest"],
+            "catalog_generation": catalog["generation"],
+            "intake_digest": query_value["intake_digest"],
+            "status": _results_status(selected, diagnostics),
+            "diagnostics": diagnostics,
+            "matches": selected,
+        })
+
+    result = build_result()
+    while selected and len(canonical_json(result).encode("utf-8")) > query_value["limits"]["max_bytes"]:
+        selected.pop()
+        diagnostics["omitted_by_byte_cap"] += 1
+        for index, item in enumerate(selected):
+            item["rank"] = index + 1
+        result = build_result()
+    if len(canonical_json(result).encode("utf-8")) > query_value["limits"]["max_bytes"]:
+        fail("memory result metadata exceeds query byte cap", "$.limits.max_bytes")
     return validate_memory_artifact(result, "memory-results", query=query_value)
 
 
@@ -267,6 +467,8 @@ def bind_memory(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str
     if "content_digest" in plan_value:
         verify_artifact_seal(plan_value, "plan:$")
     results_value = validate_memory_artifact(dict(results), "memory-results")
+    if results_value["phase"] != "plan" or results_value["plan_digest"] != document_digest(plan_value):
+        fail("memory binding requires fresh results from this exact plan", "results:$")
     run_id = expect_stable_id(plan_value.get("run_id"), "plan:$.run_id")
     if results_value["run_id"] != run_id:
         fail("memory results run_id does not match plan", "results:$.run_id")
@@ -278,6 +480,7 @@ def bind_memory(plan: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str
         "plan_digest": document_digest(plan_value), "results_digest": results_value["content_digest"],
         "query_digest": results_value["query_digest"], "catalog_digest": results_value["catalog_digest"],
         "intake_digest": results_value["intake_digest"],
+        "evaluated_at": results_value["evaluated_at"],
         "status": "matched" if any(row["memories"] for row in selections) or lead else "no-memory",
         "authority": "advisory-only", "satisfies_current_run_evidence": False,
         "selections": selections, "lead_only_matches": lead,

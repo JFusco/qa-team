@@ -95,11 +95,11 @@ def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
                 if normalized in _FORBIDDEN_FIELDS or normalized in {"path", "artifact_path", "account", "account_id", "test_account", "customer", "customer_id"}:
                     fail("field is forbidden in durable QA memory", f"{item_path}.{key}")
                 if "screenshot" in normalized or "pixel_diff" in normalized or "visual_baseline" in normalized:
-                    fail("visual artifacts are forbidden in memory v1", f"{item_path}.{key}")
+                    fail("visual artifacts are forbidden in memory v2", f"{item_path}.{key}")
                 if any(word in normalized for word in ("video", "image", "har")) and any(
                     word in normalized for word in ("path", "digest", "sha", "bytes", "data")
                 ):
-                    fail("media and HAR artifacts are forbidden in memory v1", f"{item_path}.{key}")
+                    fail("media and HAR artifacts are forbidden in memory v2", f"{item_path}.{key}")
                 walk(child, f"{item_path}.{key}")
         elif isinstance(item, list):
             for index, child in enumerate(item):
@@ -127,9 +127,9 @@ def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
             if ABSOLUTE_PATH_RE.search(text):
                 fail("absolute filesystem paths are forbidden in durable QA memory", item_path)
             if lowered.startswith(("data:image/", "data:video/")):
-                fail("embedded media is forbidden in memory v1", item_path)
+                fail("embedded media is forbidden in memory v2", item_path)
             if PurePosixPath(lowered.split("?", 1)[0]).suffix in _MEDIA_SUFFIXES:
-                fail("media and HAR paths are forbidden in memory v1", item_path)
+                fail("media and HAR paths are forbidden in memory v2", item_path)
             if lowered.startswith(("http://", "https://")):
                 parsed = urlsplit(text)
                 if parsed.username or parsed.password or parsed.query or parsed.fragment:

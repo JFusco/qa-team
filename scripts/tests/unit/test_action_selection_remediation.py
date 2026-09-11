@@ -14,6 +14,7 @@ from qa_harness_lib.tickets.manifest_build import _sequence_entries
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, remediation_plan_fixture
 from scripts.tests.unit.harness_result_fixtures import (
+    action_selection_fixture,
     attachment_results,
     existing_screenshot_evidence,
     handoff_fixture,
@@ -40,11 +41,14 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             self.plan, self.ledger, self.manifest, self.scan
         )
 
-    def selection(self, action: str) -> dict:
-        reply = f"QA ACTION {self.review['review_id']}: {action}"
-        return qh.parse_action_selection(self.review, reply)
+    def selection(self, action: str | None = None) -> dict:
+        return action_selection_fixture(
+            self.review,
+            file=("Q1",) if action == "FILE" else (),
+            fix=("Q1",) if action == "FIX" else (),
+        )
 
-    def ticket_results(self, action: str = "FIX Q1") -> dict:
+    def ticket_results(self, action: str = "FIX") -> dict:
         selection = self.selection(action)
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, self.ledger, self.manifest, self.review, selection, self.scan
@@ -79,14 +83,14 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         )
 
     def test_only_fix_selection_enters_remediation(self) -> None:
-        for reply, selected_results in (
-            ("FILE Q1", self.ticket_results("FILE Q1")), ("NONE", None)
+        for action, selected_results in (
+            ("FILE", self.ticket_results("FILE")), (None, None)
         ):
-            with self.subTest(reply=reply), self.assertRaises(qh.HarnessError) as caught:
-                self.build(self.selection(reply), selected_results)
+            with self.subTest(action=action), self.assertRaises(qh.HarnessError) as caught:
+                self.build(self.selection(action), selected_results)
             self.assertIn("at least one selected FIX", caught.exception.message)
 
-        fix = self.selection("FIX Q1")
+        fix = self.selection("FIX")
         results = self.ticket_results()
         fix_plan = self.build(fix, results)
         self.assertEqual(1, len(fix_plan["clusters"]))
@@ -104,7 +108,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         )
 
     def test_fix_requires_a_verified_created_or_reused_ticket(self) -> None:
-        fix = self.selection("FIX Q1")
+        fix = self.selection("FIX")
         blocked = self.build(fix, None)
         self.assertEqual([], blocked["clusters"])
         self.assertIn(
@@ -131,7 +135,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         )
 
     def test_unselected_provider_results_and_writes_are_rejected(self) -> None:
-        deferred = self.selection("NONE")
+        deferred = self.selection()
         with self.assertRaises(qh.HarnessError) as caught:
             self.build(deferred, self.ticket_results())
         self.assertIn("current FILE or FIX selection", caught.exception.message)
@@ -148,7 +152,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         self.assertIn("not authorized", caught.exception.message)
 
     def test_action_bound_plan_requires_current_authority(self) -> None:
-        fix = self.selection("FIX Q1")
+        fix = self.selection("FIX")
         remediation = self.build(fix, self.ticket_results())
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_remediation_plan(
@@ -177,8 +181,28 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         )
         self.assertEqual(Path("review.json"), finalization.action_review)
 
+    def test_cli_action_selection_accepts_only_typed_input(self) -> None:
+        parser = qh.build_parser()
+        arguments = [
+            "action-selection",
+            "--plan", "plan.json",
+            "--ledger", "ledger.json",
+            "--handoffs-dir", "handoffs",
+            "--manifest", "manifest.json",
+            "--review", "review.json",
+            "--input", "selection-input.json",
+            "--out", "selection.json",
+        ]
+        parsed = parser.parse_args(arguments)
+        self.assertEqual(Path("selection-input.json"), parsed.input)
+        self.assertFalse(hasattr(parsed, "reply"))
+        self.assertFalse(hasattr(parsed, "reply_file"))
+        with self.assertRaises(qh.HarnessError) as caught:
+            parser.parse_args([*arguments, "--reply", "FILE Q1"])
+        self.assertIn("unrecognized arguments", caught.exception.message)
+
     def test_finalizer_records_selection_and_deferral_is_not_missing_ticket(self) -> None:
-        deferred = self.selection("NONE")
+        deferred = self.selection()
         report, _ = qh.finalize_run(
             self.plan,
             self.ledger,
@@ -207,9 +231,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         held_review = qh.build_developer_action_review(
             self.plan, self.ledger, held_manifest
         )
-        held_selection = qh.parse_action_selection(
-            held_review, f"QA ACTION {held_review['review_id']}: NONE"
-        )
+        held_selection = action_selection_fixture(held_review)
         self.assertEqual([], held_selection["deferred_by_user"])
         self.assertEqual("non-actionable", held_selection["bindings"][0]["action"])
         held_summary = qh.summarize_ticket_handoff(
@@ -238,9 +260,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         review = qh.build_developer_action_review(
             self.plan, ledger, manifest, self.scan
         )
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: NONE"
-        )
+        selection = action_selection_fixture(review)
         self.assertEqual([], selection["deferred_by_user"])
         self.assertEqual("non-actionable", selection["bindings"][0]["action"])
         summary = qh.summarize_ticket_handoff(manifest, {}, review, selection)
@@ -248,12 +268,12 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         self.assertEqual("no-tickets-needed", summary["status"])
 
     def test_file_only_selection_does_not_require_a_remediation_plan(self) -> None:
-        selection = self.selection("FILE Q1")
+        selection = self.selection("FILE")
         report, _ = qh.finalize_run(
             self.plan,
             self.ledger,
             self.manifest,
-            self.ticket_results("FILE Q1"),
+            self.ticket_results("FILE"),
             self.scan,
             action_review=self.review,
             action_selection=selection,
@@ -276,9 +296,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         entry = manifest["entries"][0]
         self.assertEqual("draft", entry["operation"])
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         actions = qh.selected_actions_by_tracking(selection)
         record = {
             "tracking_key": entry["tracking_key"],
@@ -368,9 +386,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
         )
         self.assertIn("FILE", review["items"][0]["available_actions"])
         self.assertEqual("FIX", review["items"][0]["recommended_action"])
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         actions = qh.selected_actions_by_tracking(selection)
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, self.ledger, manifest, review, selection, scan

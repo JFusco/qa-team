@@ -14,350 +14,20 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
+from qa_harness_lib.memory.operations import plan_memory_promotion
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
-from scripts.tests.unit.harness_result_fixtures import (
-    handoff_fixture,
-    materialize_handoff_authority_fixture,
-    merge_run_fixture,
-    supporting_handoffs,
-    triage_fixture,
+from scripts.tests.unit.memory_promotion_fixtures import (
+    CANDIDATE_EVALUATED_AT,
+    PROMOTION_OUTCOME_BUCKETS,
+    _passing_functional_handoff,
+    _rebind_handoff_run,
+    derive_candidates,
+    init_memory,
+    materialize_completed_run,
+    promotion_evaluated_at,
 )
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
-
-
-def _rebind_handoff_run(handoff: dict[str, Any], run_id: str) -> dict[str, Any]:
-    """Change the fixture run while preserving nested capture-index digest links."""
-
-    value = copy.deepcopy(handoff)
-    value["run_id"] = run_id
-    for index, capture in enumerate(value.get("capture_indexes", [])):
-        old_digest = capture["content_digest"]
-        capture["run_id"] = run_id
-        rebound = qh.seal_artifact(capture)
-        value["capture_indexes"][index] = rebound
-        replacement = rebound["content_digest"]
-        for execution in value.get("executions", []):
-            execution["capture_index_digests"] = [
-                replacement if item == old_digest else item
-                for item in execution.get("capture_index_digests", [])
-            ]
-            for evidence in execution.get("evidence", []):
-                if evidence.get("capture", {}).get("capture_index_digest") == old_digest:
-                    evidence["capture"]["capture_index_digest"] = replacement
-    return value
-
-
-def _passing_functional_handoff() -> dict[str, Any]:
-    """Turn the evidence-complete functional fixture into a clean pass."""
-
-    value = handoff_fixture()
-    value["executions"][0]["status"] = "pass"
-    for checkpoint in value["executions"][0]["checkpoint_results"]:
-        checkpoint["status"] = "pass"
-        if checkpoint["checkpoint_id"] == "order-submitted":
-            checkpoint["observed"] = "Exactly one synthetic order was created."
-    value["findings"] = []
-    return value
-
-
-def materialize_completed_run(
-    root: Path,
-    *,
-    run_id: str = "checkout-run-001",
-    functional_pass: bool = False,
-    regression_fail: bool = False,
-    regression_console_evidence: bool = False,
-    observation_date: str | None = None,
-) -> dict[str, Any]:
-    """Write one small, canonical, completed v9 run for memory derivation."""
-
-    plan = plan_fixture(mode="off")
-    if run_id != plan["run_id"]:
-        plan["run_id"] = run_id
-        intake = copy.deepcopy(plan["contract"]["intake"])
-        intake["run_id"] = run_id
-        plan["contract"]["intake"] = qh.seal_artifact(intake)
-    triage = (
-        {
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "triage",
-            "run_id": "checkout-run-001",
-            "decisions": [],
-        }
-        if functional_pass
-        else triage_fixture()
-    )
-    functional = (
-        _passing_functional_handoff()
-        if functional_pass
-        else handoff_fixture()
-    )
-    supporting = supporting_handoffs()
-    if regression_console_evidence:
-        regression = next(
-            handoff for filename, handoff in supporting if filename == "regression.json"
-        )
-        regression["executions"][0]["evidence"].append(
-            {
-                "evidence_id": "ev-regression-console",
-                "kind": "console",
-                "summary": "No UI or network failure correlated with the warning.",
-                "redaction_status": "reviewed-safe",
-            }
-        )
-    if regression_fail:
-        regression = next(
-            handoff for filename, handoff in supporting if filename == "regression.json"
-        )
-        regression["executions"][0]["status"] = "fail"
-        regression["executions"][0]["checkpoint_results"][-1].update(
-            {"status": "fail", "observed": "Regression checkpoint failed."}
-        )
-        finding = copy.deepcopy(handoff_fixture()["findings"][0])
-        finding.update(
-            {
-                "candidate_id": "finding-regression",
-                "case_ids": ["checkout.regression.desktop"],
-                "attempt_ids": ["regression-a:regression:01"],
-                "observed_attempt_ids": ["regression-a:regression:01"],
-                "evidence_ids": ["ev-regression-ui"],
-            }
-        )
-        finding["identity"]["failure_code"] = "checkout-baseline-regressed"
-        finding["identity"]["expected_invariant_id"] = "checkout-baseline-intact"
-        regression["findings"] = [finding]
-        decision = copy.deepcopy(triage_fixture()["decisions"][0])
-        decision.update(
-            {
-                "finding_key": qh.finding_key(finding["identity"]),
-                "canonical_title": "Adjacent checkout baseline regressed",
-            }
-        )
-        triage["decisions"].append(decision)
-    handoffs = [("functional.json", functional), *supporting]
-    if observation_date is not None:
-        for _, handoff in handoffs:
-            for execution in handoff["executions"]:
-                execution["observed_at"] = (
-                    observation_date + execution["observed_at"][10:]
-                )
-    if run_id != triage["run_id"]:
-        triage["run_id"] = run_id
-        handoffs = [
-            (filename, _rebind_handoff_run(handoff, run_id))
-            for filename, handoff in handoffs
-        ]
-    handoffs = materialize_handoff_authority_fixture(root, plan, handoffs)
-    ledger = merge_run_fixture(plan, handoffs, triage)
-    manifest = qh.build_manifest(plan, ledger, None)
-    report, _ = qh.finalize_run(plan, ledger, manifest, None)
-    if report["completion_status"] != "complete":
-        raise AssertionError(report["incomplete_reasons"])
-
-    handoffs_dir = root / "handoffs"
-    paths = {
-        "plan": write_json(root / "plan.json", plan),
-        "triage": write_json(root / "triage.json", triage),
-        "ledger": write_json(root / "ledger.json", ledger),
-        "manifest": write_json(root / "manifest.json", manifest),
-        "report": write_json(root / "report.json", report),
-        "handoffs_dir": handoffs_dir,
-    }
-    return {"plan_value": plan, "report_value": report, **paths}
-
-
-def init_memory(memory_dir: Path, namespace_id: str = "checkout-staging") -> dict[str, Any]:
-    code, stdout, stderr = run_cli(
-        "memory-init",
-        "--memory-dir",
-        str(memory_dir),
-        "--namespace-id",
-        namespace_id,
-        "--application",
-        "storefront",
-        "--environment-class",
-        "staging",
-    )
-    if code != qh.EXIT_OK:
-        raise AssertionError(stderr)
-    return stdout[-1]
-
-
-def derive_candidates(
-    run: dict[str, Any], memory_dir: Path, output: Path, namespace_id: str = "checkout-staging"
-) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]]]:
-    return run_cli(
-        "memory-candidates",
-        "--memory-dir",
-        str(memory_dir),
-        "--namespace-id",
-        namespace_id,
-        "--plan",
-        str(run["plan"]),
-        "--ledger",
-        str(run["ledger"]),
-        "--handoffs-dir",
-        str(run["handoffs_dir"]),
-        "--manifest",
-        str(run["manifest"]),
-        "--triage",
-        str(run["triage"]),
-        "--report",
-        str(run["report"]),
-        "--out",
-        str(output),
-    )
-
-
-class MemoryCandidateAuthorityTests(unittest.TestCase):
-    def test_candidates_are_sealed_to_canonical_v8_sources(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            run = materialize_completed_run(root / "run")
-            memory_dir = root / "memory"
-            init_memory(memory_dir)
-            candidates_path = root / "candidates.json"
-            code, stdout, stderr = derive_candidates(run, memory_dir, candidates_path)
-            self.assertEqual(qh.EXIT_OK, code, stderr)
-            self.assertEqual("memory-candidates", stdout[-1]["command"])
-            candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
-            self.assertEqual("browser-qa-memory/v1", candidates["schema_version"])
-            self.assertEqual("memory-candidates", candidates["kind"])
-            self.assertEqual(run["plan_value"]["run_id"], candidates["run_id"])
-            self.assertEqual(
-                {"handoffs", "ledger", "plan", "report", "triage"},
-                set(candidates["authority_digests"]),
-            )
-            self.assertEqual(
-                qh.document_digest(candidates["authority_digests"]),
-                candidates["source_digest"],
-            )
-            self.assertTrue(
-                all(
-                    value.startswith("sha256:")
-                    for value in candidates["authority_digests"].values()
-                )
-            )
-
-            unknown = qh.seal_artifact({**candidates, "unexpected": True})
-            unknown_path = write_json(root / "unknown.json", unknown)
-            code, _, error = run_cli(
-                "validate",
-                "--kind",
-                "memory-candidates",
-                "--input",
-                str(unknown_path),
-                "--plan",
-                str(run["plan"]),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("unknown field", error[-1]["error"]["message"])
-
-            wrong_source = copy.deepcopy(candidates)
-            wrong_source["authority_digests"]["plan"] = "sha256:" + "f" * 64
-            wrong_source = qh.seal_artifact(wrong_source)
-            wrong_path = write_json(root / "wrong-source.json", wrong_source)
-            code, _, error = run_cli(
-                "validate",
-                "--kind",
-                "memory-candidates",
-                "--input",
-                str(wrong_path),
-                "--plan",
-                str(run["plan"]),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("authority", error[-1]["error"]["message"].lower())
-
-    def test_candidates_reject_legacy_or_incomplete_run_authority(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            run = materialize_completed_run(root / "run")
-            memory_dir = root / "memory"
-            init_memory(memory_dir)
-
-            legacy = copy.deepcopy(run["plan_value"])
-            legacy["schema_version"] = "browser-qa/v7"
-            run["plan"] = write_json(root / "legacy-plan.json", legacy)
-            code, _, error = derive_candidates(run, memory_dir, root / "legacy.json")
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("fresh template", error[-1]["error"]["message"])
-
-            run["plan"] = write_json(root / "run" / "plan.json", run["plan_value"])
-            incomplete = copy.deepcopy(run["report_value"])
-            incomplete["completion_status"] = "incomplete"
-            run["report"] = write_json(root / "incomplete-report.json", incomplete)
-            code, _, error = derive_candidates(run, memory_dir, root / "incomplete.json")
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual(
-                "MEMORY_FINAL_REPORT_MISMATCH", error[-1]["error"]["code"]
-            )
-
-    def test_candidates_and_promotion_reject_a_noncanonical_final_report(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            run = materialize_completed_run(root / "run")
-            memory_dir = root / "memory"
-            initialized = init_memory(memory_dir)
-            canonical_candidates_path = root / "canonical-candidates.json"
-            code, _, error = derive_candidates(
-                run, memory_dir, canonical_candidates_path
-            )
-            self.assertEqual(qh.EXIT_OK, code, error)
-
-            forged = copy.deepcopy(run["report_value"])
-            forged["residual_risk"] = [
-                *forged["residual_risk"],
-                "A self-asserted report statement that was not finalized.",
-            ]
-            run["report"] = write_json(root / "forged-report.json", forged)
-            derived_path = root / "forged-report-candidates.json"
-            code, _, error = derive_candidates(
-                run, memory_dir, derived_path
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual(
-                "MEMORY_FINAL_REPORT_MISMATCH", error[-1]["error"]["code"]
-            )
-            self.assertFalse(derived_path.exists())
-
-            promotion_path = root / "forged-report-promotion.json"
-            code, _, error = run_cli(
-                "memory-promote",
-                "--candidates",
-                str(canonical_candidates_path),
-                "--memory-dir",
-                str(memory_dir),
-                "--plan",
-                str(run["plan"]),
-                "--ledger",
-                str(run["ledger"]),
-                "--handoffs-dir",
-                str(run["handoffs_dir"]),
-                "--manifest",
-                str(run["manifest"]),
-                "--triage",
-                str(run["triage"]),
-                "--report",
-                str(run["report"]),
-                "--expected-catalog-digest",
-                initialized["catalog_digest"],
-                "--out",
-                str(promotion_path),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual(
-                "MEMORY_FINAL_REPORT_MISMATCH", error[-1]["error"]["code"]
-            )
-            self.assertFalse(promotion_path.exists())
-            catalog = json.loads(
-                (memory_dir / "checkout-staging" / "catalog.json").read_text(
-                    encoding="utf-8"
-                )
-            )
-            self.assertEqual(0, catalog["generation"])
-            self.assertEqual([], catalog["records"])
 
 
 class MemoryPromotionLifecycleTests(unittest.TestCase):
@@ -371,6 +41,78 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
         candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
         return run, memory_dir, candidates_path, {"initialized": initialized, "value": candidates}
 
+    def test_workflow_auto_promotion_requires_exact_sealed_intake_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, source_reference in (
+                ("matching", None),
+                ("different", "different-requirement-source"),
+            ):
+                with self.subTest(source_reference=name):
+                    plan = plan_fixture(mode="off")
+                    if source_reference is not None:
+                        intake = copy.deepcopy(plan["contract"]["intake"])
+                        intake.pop("content_digest")
+                        intake["discovery_boundary"]["requirement_sources"] = [
+                            {
+                                "kind": "requirement",
+                                "reference": source_reference,
+                            }
+                        ]
+                        plan["contract"]["intake"] = qh.seal_artifact(intake)
+                    run = materialize_completed_run(
+                        root / f"run-{name}", plan_value=plan
+                    )
+                    memory_dir = root / f"memory-{name}"
+                    init_memory(memory_dir)
+                    candidates_path = root / f"candidates-{name}.json"
+                    code, _, error = derive_candidates(
+                        run, memory_dir, candidates_path
+                    )
+                    self.assertEqual(qh.EXIT_OK, code, error)
+                    candidates = json.loads(
+                        candidates_path.read_text(encoding="utf-8")
+                    )
+                    workflows = [
+                        item
+                        for item in candidates["candidates"]
+                        if item["memory_kind"] == "workflow"
+                    ]
+                    authored = next(
+                        item
+                        for item in workflows
+                        if "checkpoint_reachability"
+                        not in item["record"]["observations"][0]["payload"]
+                    )
+                    observed = next(
+                        item
+                        for item in workflows
+                        if item["record"]["observations"][0]["payload"].get(
+                            "checkpoint_reachability"
+                        )
+                    )
+                    if source_reference is None:
+                        self.assertEqual(
+                            "source-backed-workflow",
+                            authored["promotion_basis"],
+                        )
+                        self.assertFalse(authored["review_required"])
+                        self.assertEqual("active", authored["record"]["status"])
+                    else:
+                        self.assertEqual(
+                            "unverified-workflow", authored["promotion_basis"]
+                        )
+                        self.assertTrue(authored["review_required"])
+                        self.assertEqual(
+                            "candidate", authored["record"]["status"]
+                        )
+                    self.assertEqual(
+                        "browser-observed-workflow",
+                        observed["promotion_basis"],
+                    )
+                    self.assertTrue(observed["review_required"])
+                    self.assertEqual("candidate", observed["record"]["status"])
+
     def _promote(
         self,
         run: dict[str, Any],
@@ -381,6 +123,7 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
         expected_catalog_digest: str | None = None,
         approvals: list[str] | None = None,
         approval_file: Path | None = None,
+        evaluated_at: str | None = None,
     ) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]]]:
         arguments = [
             "memory-promote",
@@ -400,6 +143,8 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             str(run["triage"]),
             "--report",
             str(run["report"]),
+            "--evaluated-at",
+            evaluated_at or promotion_evaluated_at(candidates_path),
         ]
         for candidate_id in approvals or []:
             arguments.extend(["--approve", candidate_id])
@@ -423,25 +168,47 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
         self.assertEqual(qh.EXIT_OK, code, error)
         return json.loads(output.read_text(encoding="utf-8"))["catalog"]
 
-    def test_auto_promotion_thresholds_idempotence_and_catalog_cas(self) -> None:
+    def test_guarded_hybrid_promotion_outcomes_idempotence_and_catalog_cas(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             run, memory_dir, candidates_path, prepared = self._prepared(root)
             candidates = prepared["value"]
             self.assertTrue(candidates["candidates"])
             self.assertTrue(all(item["promotion_eligible"] for item in candidates["candidates"]))
-            auto_ids = {
+            self.assertTrue(
+                all(
+                    item["promotion_policy"] == "guarded-hybrid"
+                    for item in candidates["candidates"]
+                )
+            )
+            self.assertEqual(
+                {
+                    "browser-observed-workflow",
+                    "safe-aggregate",
+                    "source-backed-fact",
+                    "source-backed-workflow",
+                },
+                {item["promotion_basis"] for item in candidates["candidates"]},
+            )
+            direct_ids = {
                 item["candidate_id"]
                 for item in candidates["candidates"]
-                if item["promotion_policy"] == "auto"
+                if not item["review_required"]
             }
-            explicit_ids = {
+            review_required_ids = {
                 item["candidate_id"]
                 for item in candidates["candidates"]
-                if item["promotion_policy"] == "explicit"
+                if item["review_required"]
             }
-            self.assertTrue(auto_ids)
-            self.assertTrue(explicit_ids)
+            activation_ids = {
+                item["candidate_id"]
+                for item in candidates["candidates"]
+                if not item["review_required"] and item["record"]["status"] == "active"
+            }
+            pending_ids = direct_ids - activation_ids
+            self.assertTrue(activation_ids)
+            self.assertTrue(pending_ids)
+            self.assertTrue(review_required_ids)
 
             initial_digest = prepared["initialized"]["catalog_digest"]
             first_path = root / "promotion-1.json"
@@ -454,12 +221,32 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             )
             self.assertEqual(qh.EXIT_OK, code, error)
             first = json.loads(first_path.read_text(encoding="utf-8"))
-            self.assertEqual("promoted", first["status"])
-            self.assertEqual(auto_ids, {item["candidate_id"] for item in first["promoted"]})
-            self.assertEqual(explicit_ids, {item["candidate_id"] for item in first["held"]})
+            self.assertEqual("activated", first["status"])
+            self.assertEqual(
+                activation_ids,
+                {item["candidate_id"] for item in first["activated"]},
+            )
+            self.assertEqual(
+                pending_ids,
+                {item["candidate_id"] for item in first["aggregated-pending"]},
+            )
+            self.assertEqual(
+                review_required_ids,
+                {item["candidate_id"] for item in first["held"]},
+            )
+            self.assertEqual([], first["updated-active"])
+            self.assertEqual([], first["quarantined"])
+            self.assertEqual([], first["noop"])
+            for bucket in PROMOTION_OUTCOME_BUCKETS:
+                self.assertIsInstance(first[bucket], list)
             self.assertEqual(0, first["generation_before"])
             self.assertEqual(1, first["generation_after"])
-            self.assertEqual(len(first["promoted"]), stdout[-1]["promoted"])
+            self.assertEqual(len(first["activated"]), stdout[-1]["activated"])
+            self.assertEqual(
+                len(first["aggregated-pending"]),
+                stdout[-1]["aggregated_pending"],
+            )
+            self.assertEqual(len(first["held"]), stdout[-1]["held"])
 
             catalog = self._inspect(memory_dir, root / "inspect-1.json")
             namespace_dir = memory_dir / "checkout-staging"
@@ -516,7 +303,8 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
                 for item in catalog["records"]
                 if item["status"] == "active"
             }
-            self.assertTrue({"workflow", "finding-history"}.issubset(active_kinds))
+            self.assertIn("finding-history", active_kinds)
+            self.assertIn("workflow", active_kinds)
             flake_records = [
                 item for item in catalog["records"] if item["memory_kind"] == "flaky-path"
             ]
@@ -534,8 +322,21 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_OK, code, error)
             replay = json.loads(replay_path.read_text(encoding="utf-8"))
             self.assertEqual("held", replay["status"])
-            self.assertEqual(auto_ids, {item["candidate_id"] for item in replay["noop"]})
-            self.assertEqual(explicit_ids, {item["candidate_id"] for item in replay["held"]})
+            self.assertEqual(
+                direct_ids,
+                {item["candidate_id"] for item in replay["noop"]},
+            )
+            self.assertEqual(
+                review_required_ids,
+                {item["candidate_id"] for item in replay["held"]},
+            )
+            for bucket in (
+                "activated",
+                "updated-active",
+                "aggregated-pending",
+                "quarantined",
+            ):
+                self.assertEqual([], replay[bucket])
             self.assertEqual(catalog["content_digest"], replay["catalog_after_digest"])
             self.assertEqual(replay["generation_before"], replay["generation_after"])
             replay_receipt = (
@@ -566,36 +367,85 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
                 memory_dir,
                 approval_path,
                 expected_catalog_digest=catalog["content_digest"],
-                approvals=sorted(explicit_ids),
+                approvals=sorted(review_required_ids),
             )
             self.assertEqual(qh.EXIT_OK, code, error)
             approved = json.loads(approval_path.read_text(encoding="utf-8"))
             self.assertEqual(
-                explicit_ids,
-                {item["candidate_id"] for item in approved["promoted"]},
+                review_required_ids,
+                {item["candidate_id"] for item in approved["activated"]},
             )
+            self.assertEqual(
+                direct_ids,
+                {item["candidate_id"] for item in approved["noop"]},
+            )
+            for bucket in (
+                "updated-active",
+                "aggregated-pending",
+                "quarantined",
+                "held",
+            ):
+                self.assertEqual([], approved[bucket])
             approved_catalog = self._inspect(memory_dir, root / "approved-catalog.json")
-            explicit_memory_ids = {
+            reviewed_memory_ids = {
                 item["memory_id"]
                 for item in candidates["candidates"]
-                if item["candidate_id"] in explicit_ids
+                if item["candidate_id"] in review_required_ids
             }
             self.assertTrue(
                 all(
                     item["status"] == "active"
                     for item in approved_catalog["records"]
-                    if item["memory_id"] in explicit_memory_ids
+                    if item["memory_id"] in reviewed_memory_ids
                 )
+            )
+            self.assertIn(
+                "workflow",
+                {
+                    item["memory_kind"]
+                    for item in approved_catalog["records"]
+                    if item["status"] == "active"
+                },
             )
 
     def test_promotion_rederives_candidates_and_rejects_self_sealed_policy_forgery(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            run, memory_dir, candidates_path, prepared = self._prepared(root)
-            forged = copy.deepcopy(prepared["value"])
-            forged_candidate = forged["candidates"][0]
-            forged_candidate["promotion_eligible"] = not forged_candidate["promotion_eligible"]
-            forged["candidates"][0] = qh.seal_artifact(forged_candidate)
+            plan = plan_fixture(mode="off")
+            intake = copy.deepcopy(plan["contract"]["intake"])
+            intake.pop("content_digest")
+            intake["discovery_boundary"]["requirement_sources"] = [
+                {
+                    "kind": "requirement",
+                    "reference": "unrelated-authority",
+                }
+            ]
+            plan["contract"]["intake"] = qh.seal_artifact(intake)
+            run = materialize_completed_run(root / "run", plan_value=plan)
+            memory_dir = root / "memory"
+            initialized = init_memory(memory_dir)
+            candidates_path = root / "candidates.json"
+            code, _, error = derive_candidates(run, memory_dir, candidates_path)
+            self.assertEqual(qh.EXIT_OK, code, error)
+            forged = json.loads(candidates_path.read_text(encoding="utf-8"))
+            workflow_index = next(
+                index
+                for index, item in enumerate(forged["candidates"])
+                if item["promotion_basis"] == "unverified-workflow"
+            )
+            forged_candidate = copy.deepcopy(forged["candidates"][workflow_index])
+            forged_record = copy.deepcopy(forged_candidate["record"])
+            forged_record.pop("content_digest")
+            forged_record["status"] = "active"
+            forged_candidate["record"] = qh.seal_artifact(forged_record)
+            forged_candidate["promotion_basis"] = "source-backed-workflow"
+            forged_candidate["review_required"] = False
+            forged_candidate.pop("content_digest")
+            forged["candidates"][workflow_index] = qh.seal_artifact(
+                forged_candidate
+            )
+            forged.pop("content_digest")
+            forged = qh.seal_artifact(forged)
             forged_path = write_json(root / "forged-candidates.json", qh.seal_artifact(forged))
 
             output = root / "forged-promotion.json"
@@ -604,7 +454,7 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
                 forged_path,
                 memory_dir,
                 output,
-                expected_catalog_digest=prepared["initialized"]["catalog_digest"],
+                expected_catalog_digest=initialized["catalog_digest"],
             )
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertEqual(
@@ -615,6 +465,43 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             catalog = self._inspect(memory_dir, root / "unmodified-catalog.json")
             self.assertEqual(0, catalog["generation"])
             self.assertEqual([], catalog["records"])
+
+    def test_low_level_auto_workflow_promotion_requires_source_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            run, memory_dir, candidates_path, _ = self._prepared(root)
+            candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
+            catalog = self._inspect(memory_dir, root / "catalog.json")
+
+            with self.assertRaises(qh.HarnessError) as caught:
+                plan_memory_promotion(
+                    candidates,
+                    catalog,
+                    None,
+                    evaluated_at=promotion_evaluated_at(candidates_path),
+                )
+
+            self.assertEqual(
+                "MEMORY_PROMOTION_SOURCE_AUTHORITY_REQUIRED",
+                caught.exception.error_code,
+            )
+            promotion, after = plan_memory_promotion(
+                candidates,
+                catalog,
+                None,
+                evaluated_at=promotion_evaluated_at(candidates_path),
+                source_plan=run["plan_value"],
+            )
+            outcome_ids = {
+                item["candidate_id"]
+                for bucket in PROMOTION_OUTCOME_BUCKETS
+                for item in promotion[bucket]
+            }
+            self.assertEqual(
+                {item["candidate_id"] for item in candidates["candidates"]},
+                outcome_ids,
+            )
+            self.assertEqual(1, after["generation"])
 
     def test_forget_prune_and_tombstones_prevent_stale_resurrection(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -631,7 +518,9 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_OK, code, error)
             catalog = self._inspect(memory_dir, root / "catalog-before.json")
             record = next(
-                item for item in catalog["records"] if item["memory_kind"] == "workflow"
+                item
+                for item in catalog["records"]
+                if item["memory_kind"] == "finding-history"
             )
             record_directory = memory_dir / "checkout-staging" / "records" / record["memory_id"]
             self.assertTrue(record_directory.is_dir())
@@ -739,7 +628,12 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             memory_dir = root / "memory"
             initialized = init_memory(memory_dir)
             candidates_path = root / "candidates.json"
-            code, _, error = derive_candidates(run, memory_dir, candidates_path)
+            code, _, error = derive_candidates(
+                run,
+                memory_dir,
+                candidates_path,
+                evaluated_at="2026-01-02T15:12:00Z",
+            )
             self.assertEqual(qh.EXIT_OK, code, error)
             candidates = json.loads(candidates_path.read_text(encoding="utf-8"))
 
@@ -762,10 +656,20 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
                 memory_dir,
                 expired_path,
                 expected_catalog_digest=initialized["catalog_digest"],
+                evaluated_at="2026-01-02T15:12:00Z",
             )
             self.assertEqual(qh.EXIT_OK, code, error)
             receipt = json.loads(expired_path.read_text(encoding="utf-8"))
-            self.assertEqual([], receipt["promoted"])
+            self.assertEqual("2026-01-02T15:12:00Z", receipt["evaluated_at"])
+            self.assertEqual("held", receipt["status"])
+            for bucket in (
+                "activated",
+                "updated-active",
+                "aggregated-pending",
+                "quarantined",
+                "noop",
+            ):
+                self.assertEqual([], receipt[bucket])
             self.assertEqual(
                 {item["candidate_id"] for item in candidates["candidates"]},
                 {item["candidate_id"] for item in receipt["held"]},

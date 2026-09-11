@@ -68,7 +68,6 @@ def validate_accessibility_snapshot(
     """Validate read-only proof that the exact claimed tab is accessible."""
 
     snapshot = expect_object(value, path)
-    alias_aware = "browser_identity" in resource
     expect_keys(
         snapshot,
         path,
@@ -81,16 +80,14 @@ def validate_accessibility_snapshot(
             "attributable",
             "control_plane_only",
             "summary",
+            "session_browser_id",
         }
-        | ({"session_browser_id"} if alias_aware else set()),
-        optional=set() if alias_aware else {"session_browser_id"},
     )
-    if alias_aware:
-        if executor_agent_id is None:
-            fail("alias-aware accessibility proof requires an executor identity", path)
-        expected_alias = browser_session_alias(resource, executor_agent_id, path)
-        if expect_string(snapshot.get("session_browser_id"), f"{path}.session_browser_id") != expected_alias:
-            fail("accessibility snapshot uses the wrong executor-local browser alias", f"{path}.session_browser_id")
+    if executor_agent_id is None:
+        fail("accessibility proof requires an executor identity", path)
+    expected_alias = browser_session_alias(resource, executor_agent_id, path)
+    if expect_string(snapshot["session_browser_id"], f"{path}.session_browser_id") != expected_alias:
+        fail("accessibility snapshot uses the wrong executor-local browser alias", f"{path}.session_browser_id")
     if expect_string(snapshot["browser_id"], f"{path}.browser_id") != resource["browser_id"]:
         fail("accessibility snapshot browser_id does not match the claim", f"{path}.browser_id")
     if expect_string(snapshot["tab_id"], f"{path}.tab_id") != resource["tab_id"]:
@@ -130,6 +127,7 @@ def _validate_event_shape(raw: Any, path: str) -> dict[str, Any]:
             "resource_id",
             "browser_id",
             "tab_id",
+            "session_browser_id",
             "claim_id",
             "lease_generation",
             "content_digest",
@@ -139,7 +137,8 @@ def _validate_event_shape(raw: Any, path: str) -> dict[str, Any]:
             "accessibility",
             "readiness_call_id",
             "readiness_after_digest",
-            "session_browser_id",
+            "peer_insights_digest",
+            "peer_insights_accepted_state_digest",
         },
     )
     expect_stable_id(event["event_id"], f"{path}.event_id")
@@ -156,9 +155,20 @@ def _validate_event_shape(raw: Any, path: str) -> dict[str, Any]:
         expect_stable_id(event[field], f"{path}.{field}")
     expect_string(event["browser_id"], f"{path}.browser_id")
     expect_string(event["tab_id"], f"{path}.tab_id")
-    if "session_browser_id" in event:
-        expect_string(event["session_browser_id"], f"{path}.session_browser_id")
+    expect_string(event["session_browser_id"], f"{path}.session_browser_id")
     expect_int(event["lease_generation"], f"{path}.lease_generation", minimum=1)
+    peer_fields = {
+        "peer_insights_digest",
+        "peer_insights_accepted_state_digest",
+    }
+    present_peer_fields = peer_fields & set(event)
+    if present_peer_fields:
+        if event["event_type"] != "claim-requested":
+            fail("peer-insights authority is allowed only on claim-requested", path)
+        if present_peer_fields != peer_fields:
+            fail("claim-requested peer-insights authority requires both digests", path)
+        for field in sorted(peer_fields):
+            expect_digest(event[field], f"{path}.{field}")
     if event["event_type"] == "accessibility-verified":
         expect_stable_id(event.get("readiness_call_id"), f"{path}.readiness_call_id")
         expect_digest(event.get("readiness_after_digest"), f"{path}.readiness_after_digest")
@@ -216,6 +226,14 @@ def _transition_claim(
             "event_ids": [event["event_id"]],
             "accepted_event_id": None,
             "accessibility_event_id": None,
+            **{
+                field: event[field]
+                for field in (
+                    "peer_insights_digest",
+                    "peer_insights_accepted_state_digest",
+                )
+                if field in event
+            },
         }
     if current is None:
         fail("claim history must begin with claim-requested", path)
@@ -302,11 +320,8 @@ def validate_claim_history(
         if event["browser_id"] != resource["browser_id"] or event["tab_id"] != resource["tab_id"]:
             fail("claim browser/tab coordinates do not match the resource", item_path)
         expected_alias = browser_session_alias(resource, event["owner_agent_id"], item_path)
-        if expected_alias is not None:
-            if event.get("session_browser_id") != expected_alias:
-                fail("claim uses the wrong executor-local browser alias", f"{item_path}.session_browser_id")
-        elif "session_browser_id" in event:
-            fail("legacy browser resources cannot claim a session alias", f"{item_path}.session_browser_id")
+        if event["session_browser_id"] != expected_alias:
+            fail("claim uses the wrong executor-local browser alias", f"{item_path}.session_browser_id")
         current = current_by_resource.get(event["resource_id"])
         updated = _transition_claim(
             event,

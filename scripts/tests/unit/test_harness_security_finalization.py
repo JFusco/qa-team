@@ -21,12 +21,15 @@ from scripts.tests.unit.harness_plan_fixtures import (
     cms_publish_trace_fixture,
     plan_fixture,
     refresh_plan_intake,
+    refresh_plan_knowledge,
     remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    action_selection_fixture,
     attachment_results,
     capture_index_fixture,
+    checkpoint_result_fixture,
     existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
@@ -61,9 +64,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         self, plan: dict, ledger: dict, manifest: dict, scan: dict
     ) -> tuple[dict, dict, dict[str, str], dict[str, str]]:
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         return (
             review,
             selection,
@@ -322,7 +323,11 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         pending["executions"][0]["status"] = "pass"
         for result in pending["executions"][0]["checkpoint_results"]:
             result["status"] = "pass"
-            result["observed"] = "The expected checkpoint state was observed."
+            for action_result in result["action_results"]:
+                action_result["status"] = "completed"
+                action_result["expectation_outcome"] = "matched"
+                if action_result["observed"]["predicate"] == "mutation-applied":
+                    action_result["observed"]["value"] = True
         pending["findings"] = []
         pending["cleanup"] = {
             "status": "pending",
@@ -364,8 +369,9 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             case["critical"] = False
             case["risk"] = "low"
             case.pop("capture_spec_id")
-        plan["contract"]["capture"] = {"screenshots": "not-required"}
+        plan["contract"]["capture"] = {"screenshots": "off"}
         plan["contract"]["ticketing"]["attachment_policy"] = "off"
+        refresh_plan_knowledge(plan)
         qh.validate_plan(plan)
         source_handoffs = [("functional.json", self.handoff), *self.supporting]
         blocked_handoffs = []
@@ -386,17 +392,24 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             ]
             handoff["executions"][0]["checkpoint_results"] = [
                 {
-                    "checkpoint_id": checkpoint["checkpoint_id"],
-                    "status": "blocked",
-                    "observed": "The browser could not be launched for this checkpoint.",
-                    "evidence_ids": [f"blocked-{index}-text"],
+                    **checkpoint_result_fixture(
+                        case_id=handoff["executions"][0]["case_id"],
+                        checkpoint_id=checkpoint["checkpoint_id"],
+                        sequence=sequence,
+                        status="blocked",
+                        observed={"predicate": "accessible", "value": False},
+                        evidence_ids=[f"blocked-{index}-text"],
+                    ),
                     "reason": "Interactive browser capability is unavailable.",
                 }
-                for checkpoint in next(
-                    case
-                    for case in plan["coverage"]
-                    if case["case_id"] == handoff["executions"][0]["case_id"]
-                )["checkpoints"]
+                for sequence, checkpoint in enumerate(
+                    next(
+                        case
+                        for case in plan["coverage"]
+                        if case["case_id"] == handoff["executions"][0]["case_id"]
+                    )["checkpoints"],
+                    start=1,
+                )
             ]
             handoff["cleanup"] = {
                 "status": "not-required",
@@ -489,6 +502,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         plan["contract"]["scope"][0]["critical"] = False
         plan["coverage"][0]["critical"] = False
         plan["coverage"][0]["risk"] = "low"
+        refresh_plan_knowledge(plan)
         qh.validate_plan(plan)
         triage = copy.deepcopy(self.triage)
         triage["decisions"][0]["severity"] = "low"
@@ -529,11 +543,36 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
         self.assertEqual("pass-with-issues", report["verdict"])
         self.assertEqual(qh.FINAL_PASS_WITH_ISSUES, exit_code)
 
+    def test_noncritical_untriaged_failure_cannot_report_product_pass(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["scope"][0]["critical"] = False
+        plan["coverage"][0]["critical"] = False
+        plan["coverage"][0]["risk"] = "low"
+        refresh_plan_knowledge(plan)
+        qh.validate_plan(plan)
+        ledger = merge_run_fixture(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            None,
+        )
+        manifest = qh.build_manifest(plan, ledger, None)
+
+        report, exit_code = qh.finalize_run(plan, ledger, manifest, None)
+
+        self.assertEqual(1, report["coverage"]["by_disposition"]["fail"])
+        self.assertEqual("pass-with-issues", report["known_test_outcome"])
+        self.assertEqual("pass-with-issues", report["product_verdict"])
+        self.assertNotEqual("pass", report["product_verdict"])
+        self.assertEqual("incomplete", report["completion_status"])
+        self.assertEqual("blocked", report["verdict"])
+        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
+
     def test_sole_not_a_defect_finding_does_not_create_issue_verdict(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["contract"]["scope"][0]["critical"] = False
         plan["coverage"][0]["critical"] = False
         plan["coverage"][0]["risk"] = "low"
+        refresh_plan_knowledge(plan)
         qh.validate_plan(plan)
         triage = copy.deepcopy(self.triage)
         triage["decisions"][0].update(

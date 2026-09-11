@@ -25,6 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    action_selection_fixture,
     attachment_results,
     capture_index_fixture,
     existing_screenshot_evidence,
@@ -57,13 +58,54 @@ class HarnessContractTests(unittest.TestCase):
             self.triage,
         )
 
+    def test_assert_enabled_is_a_typed_boolean_plan_operation(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["workflows"][0]["steps"][1]["execution"].append(
+            {
+                "operation_id": "assert-place-order-enabled",
+                "action": "assert-enabled",
+                "target": {
+                    "kind": "role",
+                    "role": "button",
+                    "name": "Place order",
+                    "exact": True,
+                },
+                "parameters": {},
+                "expected": {"predicate": "enabled", "value": True},
+                "mutation": "none",
+                "timeout_ms": 10000,
+            }
+        )
+
+        validated = qh.validate_plan(plan)
+        packet = next(
+            item
+            for item in qh.build_agent_packets(validated)["packets"]
+            if item["assignment_id"] == "functional-a"
+        )
+        enabled = next(
+            item
+            for item in packet["execution_queue"]["actions"]
+            if item["operation_id"] == "assert-place-order-enabled"
+        )
+        self.assertEqual("assert-enabled", enabled["action"])
+        self.assertEqual({"predicate": "enabled", "value": True}, enabled["expected"])
+        self.assertFalse(enabled["mutation_intent"])
+
     def test_generated_plan_template_fails_until_target_is_resolved(self) -> None:
         template = qh.build_template("plan", "qa-run-001")
         with self.assertRaises(qh.HarnessError):
             qh.validate_plan(template)
         packets = qh.build_agent_packets(template)
         self.assertEqual("agent-packets", packets["kind"])
-        self.assertEqual(["qa-example"], [packet["agent_id"] for packet in packets["packets"]])
+        self.assertEqual(
+            [
+                "functional-example",
+                "regression-example",
+                "ux-accessibility-example",
+            ],
+            [packet["agent_id"] for packet in packets["packets"]],
+        )
 
     def test_unknown_plan_field_fails_closed(self) -> None:
         value = copy.deepcopy(self.plan)
@@ -138,7 +180,7 @@ class HarnessContractTests(unittest.TestCase):
 
     def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
         screenshot_free = plan_fixture(mode="off")
-        screenshot_free["contract"]["capture"] = {"screenshots": "not-required"}
+        screenshot_free["contract"]["capture"] = {"screenshots": "off"}
         screenshot_free["contract"]["ticketing"]["attachment_policy"] = "off"
         screenshot_free["contract"]["browser_profiles"] = [
             {
@@ -154,6 +196,11 @@ class HarnessContractTests(unittest.TestCase):
             case["variants"]["browser_profile"] = "firefox-desktop"
         refresh_plan_intake(screenshot_free)
         qh.validate_plan(screenshot_free)
+
+        unsupported = copy.deepcopy(screenshot_free)
+        unsupported["contract"]["capture"]["screenshots"] = "not-required"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(unsupported)
 
     def test_screenshot_evidence_requires_a_bound_playwright_capture(self) -> None:
         missing_binding = copy.deepcopy(self.handoff)
@@ -245,9 +292,7 @@ class HarnessContractTests(unittest.TestCase):
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
         review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )
@@ -412,18 +457,38 @@ class HarnessContractTests(unittest.TestCase):
         packets = qh.build_agent_packets(self.plan)["packets"]
         functional = next(packet for packet in packets if packet["agent_id"] == "functional-a")
         self.assertEqual(["place-order"], [workflow["workflow_id"] for workflow in functional["workflows"]])
+        tampered = copy.deepcopy(functional)
+        tampered["title"] = "Generic Tester"
+        with self.assertRaisesRegex(qh.HarnessError, "planned assignment"):
+            qh.validate_agent_packet(tampered, self.plan)
 
     def test_matching_roles_can_coalesce_into_one_physical_agent(self) -> None:
         plan = copy.deepcopy(self.plan)
+        second_case = copy.deepcopy(plan["coverage"][0])
+        second_case.update(
+            {
+                "case_id": "checkout.rapid-submit.retry.desktop",
+                "scenario_id": "rapid-submit-retry",
+                "title": "Rapid submit retry creates one order",
+            }
+        )
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0], second_case]
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
+                "name": "Theo",
+                "title": "Functional QA Specialist",
+                "roster_slot": 1,
+                "task_label": "theo_functional_qa_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
-                "roles": ["functional", "regression", "ux-accessibility"],
+                "roles": ["functional"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
+                "knowledge_depends_on_assignment_ids": [],
             }
         ]
+        refresh_plan_intake(plan)
         qh.validate_plan(plan)
         packets = qh.build_agent_packets(plan)
         self.assertEqual(1, packets["cost_proxy"]["agent_invocations"])
@@ -431,21 +496,83 @@ class HarnessContractTests(unittest.TestCase):
 
     def test_independent_cases_cannot_coalesce(self) -> None:
         plan = copy.deepcopy(self.plan)
+        second_case = copy.deepcopy(plan["coverage"][0])
+        second_case.update(
+            {
+                "case_id": "checkout.rapid-submit.retry.desktop",
+                "scenario_id": "rapid-submit-retry",
+                "title": "Rapid submit retry creates one order",
+            }
+        )
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0], second_case]
         plan["coverage"][0]["independent_from_case_ids"] = [
-            "checkout.regression.desktop"
+            second_case["case_id"]
         ]
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
+                "name": "Theo",
+                "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
-                "roles": ["functional", "regression", "ux-accessibility"],
+                "roles": ["functional"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
+                "knowledge_depends_on_assignment_ids": [],
             }
         ]
+        refresh_plan_intake(plan)
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(plan)
         self.assertIn("cannot share an agent", caught.exception.message)
+
+    def test_independent_same_role_cases_use_distinct_roster_slots(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["completion_tier"] = "focused"
+        first, second = plan["coverage"][:2]
+        second["owner"] = "functional"
+        first["independent_from_case_ids"] = [second["case_id"]]
+        second["independent_from_case_ids"] = [first["case_id"]]
+        plan["agent_assignments"][1]["roles"] = ["functional"]
+        refresh_plan_intake(plan)
+
+        validated = qh.validate_plan(plan)
+        functional = sorted(
+            (
+                item["agent_id"],
+                item["roster_slot"],
+                item["task_label"],
+            )
+            for item in validated["agent_assignments"]
+            if item["roles"] == ["functional"]
+        )
+        self.assertEqual(
+            [
+                ("functional-a", 1, "theo_functional_qa_specialist"),
+                ("regression-a", 2, "theo_functional_qa_specialist_2"),
+            ],
+            functional,
+        )
+        self.assertEqual(2, len({row[2] for row in functional}))
+
+    def test_assignment_roster_slot_and_task_label_fail_closed(self) -> None:
+        for field, value in (
+            ("roster_slot", 2),
+            ("task_label", "theo_functional_qa_specialist_2"),
+        ):
+            with self.subTest(field=field):
+                plan = copy.deepcopy(self.plan)
+                plan["agent_assignments"][0][field] = value
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_plan(plan)
+                self.assertIn("roster", caught.exception.message)
+        noncontiguous = copy.deepcopy(self.plan)
+        slot_two = qh.build_assignment_identity("functional-a", "functional", 2)
+        noncontiguous["agent_assignments"][0].update(
+            {field: slot_two[field] for field in ("name", "title", "roster_slot", "task_label")}
+        )
+        with self.assertRaisesRegex(qh.HarnessError, "contiguous"):
+            qh.validate_plan(noncontiguous)
 
     def test_model_metadata_is_exact_and_never_silently_substituted(self) -> None:
         wrong_source = copy.deepcopy(self.handoff)
@@ -537,28 +664,25 @@ class HarnessContractTests(unittest.TestCase):
         self.assertGreater(packet["context_bytes"], 0)
         self.assertFalse(result["cost_proxy"]["exact_token_count_available"])
 
-    def test_multi_role_handoff_derives_logical_role_per_case(self) -> None:
+    def test_multi_role_assignment_fails_closed_as_ambiguous_identity(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
+                "name": "Theo",
+                "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
+                "roster_slot": 1,
+                "task_label": "theo_functional_qa_specialist",
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
+                "knowledge_depends_on_assignment_ids": [],
             }
         ]
-        qh.validate_plan(plan)
-        handoff = copy.deepcopy(self.handoff)
-        handoff["source"].update(
-            {
-                "agent_id": "qa-coalesced-a",
-                "roles": ["functional", "regression", "ux-accessibility"],
-            }
-        )
-        qh.validate_handoff(handoff, plan)
-        ledger = merge_run_fixture(plan, [("coalesced.json", handoff)], self.triage)
-        self.assertEqual("functional", ledger["coverage"][0]["executions"][0]["source_role"])
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(plan)
+        self.assertIn("exactly one roster role", caught.exception.message)
 
     def test_regression_tier_and_accessibility_criteria_activate_their_roles(self) -> None:
         no_regression = copy.deepcopy(self.plan)
@@ -592,6 +716,9 @@ class HarnessContractTests(unittest.TestCase):
         blocked["executions"][0]["checkpoint_results"][2].update(
             {"status": "blocked", "reason": "Publication was not authorized."}
         )
+        blocked["executions"][0]["checkpoint_results"][2]["action_results"][0][
+            "status"
+        ] = "error"
         blocked["findings"] = []
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(blocked, draft_plan)

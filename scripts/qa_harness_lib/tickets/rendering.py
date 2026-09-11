@@ -347,9 +347,7 @@ def _ticket_context_lines(context: dict[str, Any]) -> list[str]:
     return lines
 
 
-def render_developer_action_board(
-    review: dict[str, Any], *, include_reply: bool = True
-) -> str:
+def render_developer_action_board(review: dict[str, Any]) -> str:
     """Render the deterministic action board and its exact ticket drafts."""
 
     lines = [
@@ -442,8 +440,6 @@ def render_developer_action_board(
                 "```",
             ]
         )
-    if include_reply:
-        lines.extend(["", f"Reply with: `{review['reply_syntax']}`"])
     return "\n".join(lines)
 
 
