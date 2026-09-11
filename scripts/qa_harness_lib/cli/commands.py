@@ -100,6 +100,7 @@ from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_ou
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .memory_commands import MEMORY_COMMANDS
+from .performance_commands import PERFORMANCE_COMMANDS
 from .mapper_commands import validate_mapper_result_command
 from .learning_commands import LEARNING_COMMANDS, validate_handoff_peer_delivery
 from .finalization_learning import finalize_command
@@ -768,6 +769,7 @@ COMMANDS = {
     "record-pr": _record_pr,
     "decision-queue": _decision_queue,
     "finalize": finalize_command,
+    **PERFORMANCE_COMMANDS,
     **LEARNING_COMMANDS,
     **MEMORY_COMMANDS,
 }

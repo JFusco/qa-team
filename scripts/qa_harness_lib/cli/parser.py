@@ -265,6 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_finalization_authority_arguments(finalize_parser)
     finalize_parser.add_argument("--learning-evaluated-at")
     finalize_parser.add_argument("--out", type=Path, required=True)
+    _add_performance_parsers(sub)
     _add_memory_parsers(sub)
     return parser
 
@@ -457,6 +458,37 @@ def _add_action_parsers(sub: Any) -> None:
     ticket_action_parser.add_argument("--action-selection", type=Path, required=True)
     ticket_action_parser.add_argument("--tracking-key", required=True)
     ticket_action_parser.add_argument("--out", type=Path, required=True)
+
+
+def _add_performance_parsers(sub: Any) -> None:
+    record_parser = sub.add_parser(
+        "telemetry-span-record",
+        help="persist one immutable, non-authoritative monotonic performance span",
+    )
+    record_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(record_parser)
+    summary_parser = sub.add_parser(
+        "telemetry-summary",
+        help="summarize one or more performance-span sets without changing run authority",
+    )
+    summary_parser.add_argument(
+        "--run-dir",
+        type=Path,
+        action="append",
+        required=True,
+        help="repeat for matched benchmark runs",
+    )
+    benchmark_parser = sub.add_parser(
+        "telemetry-benchmark",
+        help="evaluate a matched before/after performance benchmark plan",
+    )
+    add_common_input(benchmark_parser)
+    benchmark_parser.add_argument(
+        "--before-run-dir", type=Path, action="append", required=True
+    )
+    benchmark_parser.add_argument(
+        "--after-run-dir", type=Path, action="append", required=True
+    )
 
 
 def _add_memory_parsers(sub: Any) -> None:
