@@ -533,7 +533,6 @@ def validate_learning_report(
                 "target_case_id",
                 "target_assignment_id",
                 "target_agent_id",
-                "target_agent_name",
                 "target_agent_title",
                 "target_agent_role",
                 "use",
@@ -569,7 +568,6 @@ def validate_learning_report(
         identity = validate_agent_identity(
             {
                 "agent_id": target_agent_id,
-                "name": item["target_agent_name"],
                 "title": item["target_agent_title"],
                 "role": item["target_agent_role"],
             },

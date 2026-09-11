@@ -1,7 +1,7 @@
 """Deterministic Mapper-memory delivery, probe, and receipt projections.
 
 Mapper recall is advisory.  A workflow record is physically delivered when it
-appears in the exact sealed Mapper packet.  It is causally used only when Maya
+appears in the exact sealed Mapper packet. It is causally used only when the Mapper
 returns a packet-compiled, read-only probe result bound to fresh discovery
 evidence.  Similarity between remembered and newly mapped workflow prose is
 deliberately irrelevant.

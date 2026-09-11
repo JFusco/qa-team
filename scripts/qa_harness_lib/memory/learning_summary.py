@@ -65,7 +65,7 @@ def validate_mapper_learning_authority(
         return None
     if not required:
         fail(
-            "Mapper learning authority is invalid when Maya was not assigned",
+            "Mapper learning authority is invalid when the Mapper was not assigned",
             "learning.mapper",
         )
     authority = expect_object(value, "learning.mapper")

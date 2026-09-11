@@ -20,7 +20,7 @@ from ..core import (
 from ..planning.plan import knowledge_assignment_waves, validate_plan
 
 
-PEER_INSIGHTS_SCHEMA_VERSION = "browser-qa-memory/v2"
+PEER_INSIGHTS_SCHEMA_VERSION = "browser-qa-memory/v3"
 
 
 def validate_plan_knowledge_bindings(
@@ -264,7 +264,7 @@ def validate_peer_claim_authority(
         artifact["schema_version"] != PEER_INSIGHTS_SCHEMA_VERSION
         or artifact["kind"] != "peer-insights"
     ):
-        fail("claim requires a browser-qa-memory/v2 peer-insights artifact", path)
+        fail("claim requires a browser-qa-memory/v3 peer-insights artifact", path)
     verify_artifact_seal(artifact, path)
     accepted_digest = expect_digest(
         accepted_peer_insights_digest, "accepted_peer_insights_digest"

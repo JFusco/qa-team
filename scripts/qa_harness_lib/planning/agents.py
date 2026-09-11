@@ -258,7 +258,6 @@ def validate_agent_assignments(
             assignment_path,
             required={
                 "agent_id",
-                "name",
                 "title",
                 "roster_slot",
                 "task_label",
@@ -303,7 +302,6 @@ def validate_agent_assignments(
         validate_assignment_identity(
             {
                 "agent_id": agent_id,
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "role": role,
                 "roster_slot": roster_slot,

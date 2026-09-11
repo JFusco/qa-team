@@ -406,7 +406,6 @@ def build_agent_identity(agent_id: Any, role: Any) -> dict[str, str]:
     roster_role = expect_enum(role, "agent_identity.role", set(QA_AGENT_ROSTER))
     return {
         "agent_id": stable_agent_id,
-        "name": QA_AGENT_ROSTER[roster_role]["name"],
         "title": QA_AGENT_ROSTER[roster_role]["title"],
         "role": roster_role,
     }
@@ -421,7 +420,7 @@ def validate_agent_identity(
 ) -> dict[str, str]:
     """Require an exact, unambiguous logical identity from the fixed roster."""
     identity = expect_object(value, path)
-    expect_keys(identity, path, required={"agent_id", "name", "title", "role"})
+    expect_keys(identity, path, required={"agent_id", "title", "role"})
     agent_id = expect_stable_id(identity["agent_id"], f"{path}.agent_id")
     role = expect_enum(identity["role"], f"{path}.role", set(QA_AGENT_ROSTER))
     if expected_agent_id is not None and agent_id != expected_agent_id:
@@ -431,7 +430,7 @@ def validate_agent_identity(
     expected = build_agent_identity(agent_id, role)
     if identity != expected:
         fail(
-            "agent name and title must match the fixed QA roster",
+            "agent title must match the fixed QA roster",
             path,
             details={"expected": expected, "received": identity},
         )
@@ -464,14 +463,14 @@ def validate_assignment_identity(
     identity = expect_object(value, path)
     expect_keys(
         identity, path,
-        required={"agent_id", "name", "title", "role", "roster_slot", "task_label"},
+        required={"agent_id", "title", "role", "roster_slot", "task_label"},
     )
     roster_slot = expect_int(identity["roster_slot"], f"{path}.roster_slot", minimum=1)
     if expected_roster_slot is not None and roster_slot != expected_roster_slot:
         fail("assignment identity does not match its roster slot", f"{path}.roster_slot")
     expected = build_assignment_identity(identity["agent_id"], identity["role"], roster_slot)
     validate_agent_identity(
-        {key: identity[key] for key in ("agent_id", "name", "title", "role")},
+        {key: identity[key] for key in ("agent_id", "title", "role")},
         path,
         expected_agent_id=expected_agent_id,
         expected_role=expected_role,

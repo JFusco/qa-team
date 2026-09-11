@@ -1,4 +1,4 @@
-"""Receipt-bound specialist memory delivery feedback for learning-loop v2."""
+"""Receipt-bound specialist memory delivery feedback for learning-loop v3."""
 from __future__ import annotations
 
 from typing import Any, Mapping
@@ -200,7 +200,7 @@ def validate_memory_feedback(
         feedback["schema_version"] != MEMORY_SCHEMA_VERSION
         or feedback["kind"] != "memory-feedback"
     ):
-        fail("expected a learning-loop v2 memory-feedback artifact", path)
+        fail("expected a learning-loop v3 memory-feedback artifact", path)
     validate_memory_namespace(feedback["namespace"], f"{path}.namespace")
     for field in (
         "plan_digest", "selection_digest", "packet_index_digest",

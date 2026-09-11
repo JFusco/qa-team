@@ -28,7 +28,6 @@ def _target_agent(entry: Mapping[str, Any]) -> dict[str, str]:
     identity = validate_agent_identity(
         {
             "agent_id": entry.get("agent_id"),
-            "name": entry.get("name"),
             "title": entry.get("title"),
             "role": entry.get("role"),
         },
@@ -107,7 +106,6 @@ def _trace_row(
         "target_case_id": case_id,
         "target_assignment_id": target["assignment_id"],
         "target_agent_id": target["agent_id"],
-        "target_agent_name": target["name"],
         "target_agent_title": target["title"],
         "target_agent_role": target["role"],
         "use": use,
@@ -206,7 +204,7 @@ def build_learning_trace(
 def load_persisted_mapper_validation(
     run_dir: Any, plan: Mapping[str, Any]
 ) -> dict[str, Any] | None:
-    """Load and fully revalidate Maya's physical packet/result/receipt chain."""
+    """Load and fully revalidate the Mapper packet/result/receipt chain."""
 
     from ..orchestration.mapper_execution import (
         require_plan_mapper_execution_authority,

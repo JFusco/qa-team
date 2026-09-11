@@ -310,7 +310,7 @@ def _derive_console_annotations(
             "run_id": validated_plan["run_id"],
             # An unconfigured session intentionally has no cross-run namespace
             # authority.  Same-run console classification still preserves the
-            # source artifact namespace so the v2 annotation remains typed.
+            # source artifact namespace so the v3 annotation remains typed.
             "namespace": (
                 source["namespace"]
                 if session_namespace is None

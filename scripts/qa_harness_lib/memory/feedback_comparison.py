@@ -656,7 +656,7 @@ def validate_feedback_comparison(
         comparison["schema_version"] != MEMORY_SCHEMA_VERSION
         or comparison["kind"] != "memory-feedback-comparison"
     ):
-        fail("expected a v2 memory feedback comparison", path)
+        fail("expected a v3 memory feedback comparison", path)
     for field in ("assignment_id", "case_id", "memory_id", "memory_kind", "reason_code"):
         expect_stable_id(comparison[field], f"{path}.{field}")
     for field in ("record_digest", "assertion_digest", "result_digest", "content_digest"):

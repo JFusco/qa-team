@@ -201,7 +201,7 @@ def validate_memory_plan_impact(
         raise HarnessError(
             EXIT_VALIDATION,
             "MEMORY_PLAN_IMPACT_KIND_INVALID",
-            "plan impact must use the v2 memory-plan-impact contract",
+            "plan impact must use the v3 memory-plan-impact contract",
             path=path,
         )
     expect_stable_id(impact["run_id"], f"{path}.run_id")

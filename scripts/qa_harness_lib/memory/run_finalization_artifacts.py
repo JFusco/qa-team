@@ -540,7 +540,7 @@ def validate_final_feedback(
         raise HarnessError(
             EXIT_VALIDATION,
             "LEARNING_FINALIZATION_FEEDBACK_INVALID",
-            "post-finalization requires memory-feedback v2",
+            "post-finalization requires memory-feedback v3",
             path="memory-feedback:$",
         )
     expected_top = {

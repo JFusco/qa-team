@@ -72,7 +72,7 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v10"
+SCHEMA_VERSION = "browser-qa/v11"
 
 
 SKILL_VERSION = "1.4.0"
@@ -153,34 +153,28 @@ ROLES = {
 
 QA_AGENT_ROSTER = {
     "lead": {
-        "name": "Quinn",
         "title": "QA Lead",
-        "task_label": "quinn_qa_lead",
+        "task_label": "qa_lead",
     },
     "mapper": {
-        "name": "Maya",
         "title": "Workflow Mapper",
-        "task_label": "maya_workflow_mapper",
+        "task_label": "workflow_mapper",
     },
     "functional": {
-        "name": "Theo",
         "title": "Functional QA Specialist",
-        "task_label": "theo_functional_qa_specialist",
+        "task_label": "functional_qa_specialist",
     },
     "regression": {
-        "name": "Lena",
         "title": "Regression QA Specialist",
-        "task_label": "lena_regression_qa_specialist",
+        "task_label": "regression_qa_specialist",
     },
     "ux-accessibility": {
-        "name": "Iris",
         "title": "UX & Accessibility Specialist",
-        "task_label": "iris_ux_accessibility_specialist",
+        "task_label": "ux_accessibility_specialist",
     },
     "cms-authoring": {
-        "name": "Nico",
         "title": "CMS Authoring Specialist",
-        "task_label": "nico_cms_authoring_specialist",
+        "task_label": "cms_authoring_specialist",
     },
 }
 

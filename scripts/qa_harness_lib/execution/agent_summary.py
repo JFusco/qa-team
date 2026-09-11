@@ -50,7 +50,7 @@ def _invoked_actors(
                 {
                     **{
                         field: executor[field]
-                        for field in ("agent_id", "name", "title", "role")
+                        for field in ("agent_id", "title", "role")
                     },
                     "invocation": "browser-execution",
                     "assignment_ids": [],

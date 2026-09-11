@@ -29,7 +29,7 @@ def _validated_run_dir(value: Path) -> Path:
 
 
 def validate_mapper_result_command(args: Any, emit: Emit) -> int:
-    """Validate Maya's result and persist its one canonical receipt."""
+    """Validate the Mapper result and persist its one canonical receipt."""
 
     require_arguments(args, ("run_dir", "receipt_out", "evaluated_at"), args.kind)
     run_dir = _validated_run_dir(args.run_dir)
