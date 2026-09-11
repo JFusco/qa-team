@@ -15,14 +15,20 @@ import qa_harness as qh
 
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
+    attest_fixture_browser_binding,
     attachment_lease_observation,
     bootstrap_observation,
     renew_attachment_lease,
 )
+from scripts.tests.unit.harness_execution_fixtures import reserve_ready_assignment
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 from scripts.tests.unit.test_orchestration_knowledge_gate import setup_for
 from scripts.tests.unit.test_run_next import materialize_unstarted_run
+from scripts.tests.unit.run_next_test_fixtures import (
+    materialize_browser_binding_input,
+    single_run_next_action,
+)
 
 ASSIGNMENT_ID = "functional-a"
 CLAIM_ID = "claim-functional-a"
@@ -58,6 +64,8 @@ def claimed_context(
         {item["assignment_id"]: item for item in packet_set["packets"]},
         bootstrap,
     )
+    state = reserve_ready_assignment(state, ASSIGNMENT_ID)
+    state = attest_fixture_browser_binding(state, ASSIGNMENT_ID)
     for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
         state = qh.advance_browser_claim(
             state, event_type=event_type, assignment_id=ASSIGNMENT_ID,
@@ -299,7 +307,7 @@ class BrowserAttachmentLeaseTests(unittest.TestCase):
     def test_task_packet_and_sealed_lease_tampering_fails(self) -> None:
         _, _, state = claimed_context()
         for field, value in (
-            ("task_label", "lena_regression_qa_specialist"),
+            ("task_label", "regression_qa_specialist"),
             ("packet_digest", "sha256:" + "f" * 64),
         ):
             with self.subTest(field=field):
@@ -317,7 +325,7 @@ class BrowserAttachmentLeaseTests(unittest.TestCase):
             )
         state = renew_attachment_lease(state, ASSIGNMENT_ID)
         for field, value in (
-            ("task_label", "lena_regression_qa_specialist"),
+            ("task_label", "regression_qa_specialist"),
             ("packet_digest", "sha256:" + "e" * 64),
             ("attachment_digest", "sha256:" + "d" * 64),
         ):
@@ -335,6 +343,30 @@ class BrowserAttachmentLeaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
             run_dir, _ = materialize_unstarted_run(workspace)
+            code, output, errors = run_cli(
+                "run-next", "--run-dir", str(run_dir),
+                "--evaluated-at", LEASE_EVALUATED_AT,
+            )
+            self.assertEqual(qh.EXIT_OK, code, errors)
+            schedule = single_run_next_action(output)
+            self.assertEqual(
+                "orchestration-schedule-required", schedule["reason_code"]
+            )
+            code, _, errors = run_cli(*schedule["argv"][1:])
+            self.assertEqual(qh.EXIT_OK, code, errors)
+            code, output, errors = run_cli(
+                "run-next", "--run-dir", str(run_dir),
+                "--evaluated-at", LEASE_EVALUATED_AT,
+                "--assignment-id", ASSIGNMENT_ID,
+            )
+            self.assertEqual(qh.EXIT_OK, code, errors)
+            binding = single_run_next_action(output)
+            self.assertEqual(
+                "browser-binding-open-required", binding["reason_code"]
+            )
+            materialize_browser_binding_input(run_dir, binding)
+            code, _, errors = run_cli(*binding["argv"][1:])
+            self.assertEqual(qh.EXIT_OK, code, errors)
             for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
                 code, _, errors = run_cli(
                     "browser-claim-event", "--run-dir", str(run_dir),
@@ -365,10 +397,12 @@ class BrowserAttachmentLeaseTests(unittest.TestCase):
                 code, actions, errors = run_cli(
                     "run-next", "--run-dir", str(run_dir),
                     "--evaluated-at", at,
+                    "--assignment-id", ASSIGNMENT_ID,
                 )
                 self.assertEqual(qh.EXIT_OK, code, errors)
-                self.assertEqual(reason, actions[0]["reason_code"])
-                input_path = Path(actions[0]["required_input"]["path"])
+                action = single_run_next_action(actions)
+                self.assertEqual(reason, action["reason_code"])
+                input_path = Path(action["required_input"]["path"])
                 source = input_path
                 qh.atomic_write_json(
                     source,

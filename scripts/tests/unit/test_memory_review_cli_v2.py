@@ -42,6 +42,7 @@ from qa_harness_lib.memory.review_transaction import (
 
 from scripts.tests.unit.test_memory_cli import run_cli
 from scripts.tests.unit.test_memory_run_finalization_v2 import _prepared, _reduce
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 
 REVIEWED_AT = "2026-09-02T15:20:00Z"
 
@@ -320,7 +321,7 @@ class MemoryReviewCliV2Tests(unittest.TestCase):
             )
 
             self.assertEqual(qh.EXIT_OK, accepted[0], accepted[2])
-            action = accepted[1][-1]
+            action = single_run_next_action(accepted[1])
             self.assertEqual("command", action["action_kind"])
             self.assertEqual("memory-review-required", action["reason_code"])
             approval_authority = next(
@@ -372,10 +373,11 @@ class MemoryReviewCliV2Tests(unittest.TestCase):
             )
 
             self.assertEqual(qh.EXIT_OK, reduced[0], reduced[2])
-            self.assertEqual("complete", reduced[1][-1]["action_kind"])
+            action = single_run_next_action(reduced[1])
+            self.assertEqual("complete", action["action_kind"])
             self.assertEqual(
                 "run-complete-learning-partial",
-                reduced[1][-1]["reason_code"],
+                action["reason_code"],
             )
             diagnosis = diagnose_memory(
                 run_dir.parents[2], run_id=queue["run_id"]

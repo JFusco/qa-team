@@ -49,7 +49,7 @@ def refresh_plan_knowledge(plan: dict) -> dict:
             assignment.update(
                 {
                     field: identity[field]
-                    for field in ("name", "title", "roster_slot", "task_label")
+                    for field in ("title", "roster_slot", "task_label")
                 }
             )
     projected = qh.project_knowledge_dependencies(plan)

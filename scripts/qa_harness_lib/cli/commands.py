@@ -18,6 +18,7 @@ from .validation import require_arguments, validate_artifact
 from .orchestration_commands import (
     agent_packets,
     advance_claim,
+    attest_browser_binding,
     bind_browser_alias,
     browser_bootstrap_preflight,
     complete_call,
@@ -28,7 +29,9 @@ from .orchestration_commands import (
     model_capability_escalate,
     persist_browser_call,
     renew_attachment_lease,
+    revoke_browser_binding,
     run_next,
+    schedule_ready,
     screenshot_outcomes,
     start_call,
     validated_run_dir,
@@ -97,6 +100,7 @@ from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_ou
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .memory_commands import MEMORY_COMMANDS
+from .performance_commands import PERFORMANCE_COMMANDS
 from .mapper_commands import validate_mapper_result_command
 from .learning_commands import LEARNING_COMMANDS, validate_handoff_peer_delivery
 from .finalization_learning import finalize_command
@@ -729,8 +733,11 @@ COMMANDS = {
     "init-reference-set": init_reference_set,
     "init-run": init_run,
     "orchestration-init": init_orchestration,
+    "orchestration-schedule-ready": schedule_ready,
     "browser-bootstrap-preflight": browser_bootstrap_preflight,
     "browser-claim-event": advance_claim,
+    "browser-binding-attest": attest_browser_binding,
+    "browser-binding-revoke": revoke_browser_binding,
     "browser-alias-bind": bind_browser_alias,
     "browser-attachment-lease": renew_attachment_lease,
     "browser-call-start": start_call,
@@ -762,6 +769,7 @@ COMMANDS = {
     "record-pr": _record_pr,
     "decision-queue": _decision_queue,
     "finalize": finalize_command,
+    **PERFORMANCE_COMMANDS,
     **LEARNING_COMMANDS,
     **MEMORY_COMMANDS,
 }

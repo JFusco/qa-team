@@ -510,7 +510,6 @@ def _orchestration_authority_fixture(
         } for assignment_id in sorted(packets)],
         "assignments": [{
             "assignment_id": assignment_id,
-            "name": packets[assignment_id]["name"],
             "title": packets[assignment_id]["title"],
             "roster_slot": packets[assignment_id]["roster_slot"],
             "task_label": packets[assignment_id]["task_label"],

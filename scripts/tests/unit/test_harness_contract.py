@@ -121,6 +121,7 @@ class HarnessContractTests(unittest.TestCase):
             "browser-qa/v4",
             "browser-qa/v6",
             "browser-qa/v7",
+            "browser-qa/v10",
         ):
             with self.subTest(legacy_version=legacy_version):
                 value = copy.deepcopy(self.plan)
@@ -477,10 +478,9 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "name": "Theo",
                 "title": "Functional QA Specialist",
                 "roster_slot": 1,
-                "task_label": "theo_functional_qa_specialist",
+                "task_label": "functional_qa_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional"],
@@ -512,7 +512,6 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "name": "Theo",
                 "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
@@ -548,8 +547,8 @@ class HarnessContractTests(unittest.TestCase):
         )
         self.assertEqual(
             [
-                ("functional-a", 1, "theo_functional_qa_specialist"),
-                ("regression-a", 2, "theo_functional_qa_specialist_2"),
+                ("functional-a", 1, "functional_qa_specialist"),
+                ("regression-a", 2, "functional_qa_specialist_2"),
             ],
             functional,
         )
@@ -558,7 +557,7 @@ class HarnessContractTests(unittest.TestCase):
     def test_assignment_roster_slot_and_task_label_fail_closed(self) -> None:
         for field, value in (
             ("roster_slot", 2),
-            ("task_label", "theo_functional_qa_specialist_2"),
+            ("task_label", "functional_qa_specialist_2"),
         ):
             with self.subTest(field=field):
                 plan = copy.deepcopy(self.plan)
@@ -569,7 +568,7 @@ class HarnessContractTests(unittest.TestCase):
         noncontiguous = copy.deepcopy(self.plan)
         slot_two = qh.build_assignment_identity("functional-a", "functional", 2)
         noncontiguous["agent_assignments"][0].update(
-            {field: slot_two[field] for field in ("name", "title", "roster_slot", "task_label")}
+            {field: slot_two[field] for field in ("title", "roster_slot", "task_label")}
         )
         with self.assertRaisesRegex(qh.HarnessError, "contiguous"):
             qh.validate_plan(noncontiguous)
@@ -669,13 +668,12 @@ class HarnessContractTests(unittest.TestCase):
         plan["agent_assignments"] = [
             {
                 "agent_id": "qa-coalesced-a",
-                "name": "Theo",
                 "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "roster_slot": 1,
-                "task_label": "theo_functional_qa_specialist",
+                "task_label": "functional_qa_specialist",
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
                 "knowledge_depends_on_assignment_ids": [],
             }

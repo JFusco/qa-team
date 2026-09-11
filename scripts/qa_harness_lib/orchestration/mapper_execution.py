@@ -82,7 +82,7 @@ def read_mapper_authority(path: Path) -> Any:
 def _packet_identity(packet: Mapping[str, Any]) -> dict[str, Any]:
     identity = {
         key: packet.get(key)
-        for key in ("agent_id", "name", "title", "role")
+        for key in ("agent_id", "title", "role")
     }
     # Mapper packets express the role as a singleton roles array.
     identity["role"] = "mapper"
@@ -218,7 +218,7 @@ def build_mapper_result(
     *,
     memory_probe_results: list[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Project one sealed Maya result from structured browser discovery."""
+    """Project one sealed Mapper result from structured browser discovery."""
 
     identity = _packet_identity(packet)
     discovery_value = dict(discovery)
@@ -266,7 +266,7 @@ def validate_mapper_result(
         },
     )
     if result["schema_version"] != SCHEMA_VERSION or result["kind"] != "mapper-result":
-        fail("Mapper result must use the current v10 contract", path)
+        fail("Mapper result must use the current v11 contract", path)
     if result["run_id"] != packet["run_id"]:
         fail("Mapper result run_id must match the packet", f"{path}.run_id")
     expected_links = {
@@ -383,7 +383,7 @@ def validate_mapper_validation_receipt(
         },
     )
     if receipt["schema_version"] != SCHEMA_VERSION or receipt["kind"] != "mapper-validation":
-        fail("Mapper validation must use the current v10 contract", path)
+        fail("Mapper validation must use the current v11 contract", path)
     if receipt["status"] != "accepted":
         fail("Mapper validation status must be accepted", f"{path}.status")
     if receipt["validation_scope"] != "logical-artifact-consistency":
@@ -433,7 +433,7 @@ def validate_mapper_plan_result(
 def require_plan_mapper_execution_authority(
     run_dir: Path, plan: Mapping[str, Any]
 ) -> dict[str, Any] | None:
-    """Require Mapper execution exactly when the plan's intake routes Maya."""
+    """Require Mapper execution exactly when the plan routes that role."""
 
     intake = expect_object(plan.get("contract"), "plan:$.contract").get("intake")
     intake_value = expect_object(intake, "plan:$.contract.intake")

@@ -429,7 +429,7 @@ class MemoryPacketDeliveryV2Tests(unittest.TestCase):
         stale_identity["entries"][0]["name"] = "Arbitrary Specialist"
         stale_identity = qh.seal_artifact(stale_identity)
         with self.assertRaisesRegex(
-            qh.HarnessError, "packet index entry does not match persisted packet bytes"
+            qh.HarnessError, "unknown field"
         ):
             qh.finalize_run(
                 authority["plan"],
@@ -570,7 +570,6 @@ class MemoryPacketDeliveryV2Tests(unittest.TestCase):
                 {
                     "assignment_id": "functional-a",
                     "agent_id": "functional-a",
-                    "name": "Theo",
                     "title": "Functional QA Specialist",
                     "role": "functional",
                 }

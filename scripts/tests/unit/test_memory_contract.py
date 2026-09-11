@@ -117,9 +117,10 @@ class MemoryArtifactContractTests(unittest.TestCase):
             tampered["limits"]["total"] -= 1
             variants.append(("tampered", tampered, "content digest"))
 
-            legacy = copy.deepcopy(original)
-            legacy["schema_version"] = "browser-qa-memory/v1"
-            variants.append(("legacy", qh.seal_artifact(legacy), "version"))
+            for version in ("browser-qa-memory/v1", "browser-qa-memory/v2"):
+                legacy = copy.deepcopy(original)
+                legacy["schema_version"] = version
+                variants.append((f"legacy-{version[-2:]}", qh.seal_artifact(legacy), "version"))
 
             for name, artifact, message in variants:
                 with self.subTest(name=name):

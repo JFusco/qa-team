@@ -81,7 +81,6 @@ def _expected_executor(
         return dict(lead)
     return {
         "agent_id": assignment["assignment_id"],
-        "name": assignment["name"],
         "title": assignment["title"],
         "role": assignment["role"],
     }
@@ -508,8 +507,6 @@ def append_browser_attachment_lease(
 ) -> dict[str, Any]:
     """Seal a state update after a fresh exact live-tab attachment probe."""
 
-    if any("after" not in pair for pair in state["browser_calls"]):
-        fail("attachment lease cannot be renewed while a browser call is open", "browser_calls")
     source = expect_object(observation, "attachment-lease:$")
     expect_keys(
         source,
@@ -525,6 +522,18 @@ def append_browser_attachment_lease(
             "attachment_verification",
         },
     )
+    assignment_id = expect_stable_id(
+        source["assignment_id"], "attachment-lease:$.assignment_id"
+    )
+    if any(
+        "after" not in pair
+        and pair["before"]["assignment_id"] == assignment_id
+        for pair in state["browser_calls"]
+    ):
+        fail(
+            "attachment lease cannot be renewed while its assignment call is open",
+            "browser_calls",
+        )
     lease = _build_lease(state, source, evaluated_at)
     status, prior = attachment_lease_status(state, lease["assignment_id"], evaluated_at=evaluated_at)
     if status == "current" and prior is not None:

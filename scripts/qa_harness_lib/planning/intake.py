@@ -283,7 +283,6 @@ def _build_mapper_packet(
         "intake_digest": intake["content_digest"],
         "intake_revision": intake["revision"],
         "agent_id": mapper_identity["agent_id"],
-        "name": mapper_identity["name"],
         "title": mapper_identity["title"],
         "roster_slot": mapper_identity["roster_slot"],
         "task_label": mapper_identity["task_label"],

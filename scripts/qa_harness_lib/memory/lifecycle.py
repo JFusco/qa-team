@@ -246,7 +246,7 @@ def _validate_prune_receipt(
         raise HarnessError(
             EXIT_VALIDATION,
             "LEARNING_MAINTENANCE_KIND_INVALID",
-            "maintenance must be a memory-prune v2 receipt",
+            "maintenance must be a memory-prune v3 receipt",
             path=path,
         )
     namespace = validate_memory_namespace(receipt["namespace"], f"{path}.namespace")

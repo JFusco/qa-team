@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import qa_harness as qh
 from qa_harness_lib.constants import SCHEMA_VERSION, SKILL_VERSION
 from qa_harness_lib.core import (
     HarnessError,
@@ -20,6 +21,7 @@ from qa_harness_lib.core import (
 )
 from qa_harness_lib.orchestration import (
     attachment_lease_input_path,
+    build_assignment_lanes,
     initialize_reference_set_layout,
     initialize_run_layout,
     persist_browser_call_after,
@@ -28,15 +30,22 @@ from qa_harness_lib.orchestration import (
     validate_orchestration_state,
 )
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
-from scripts.tests.unit.harness_execution_fixtures import bind_handoff_action_results
+from scripts.tests.unit.harness_execution_fixtures import (
+    bind_handoff_action_results,
+    reserve_ready_assignment,
+)
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
     attachment_lease_observation,
     bootstrap_observation,
+    browser_binding_attestation,
+    browser_binding_revocation,
+    attest_fixture_browser_binding,
 )
 from scripts.tests.unit.harness_result_fixtures import handoff_fixture
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 from scripts.tests.unit.test_orchestration_contract import (
+    ASSIGNMENT_ID,
     LEAD_ID,
     PLAN_DIGEST,
     RUN_ID,
@@ -45,14 +54,64 @@ from scripts.tests.unit.test_orchestration_contract import (
     RecoveryAndReducerTests,
 )
 from scripts.tests.unit.test_run_next import materialize_unstarted_run
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 
 
 class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures):
+    def _schedule_and_bind(self, run_dir: Path, assignment_id: str) -> None:
+        state_path = run_dir / "orchestration" / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        code, _, errors = run_cli(
+            "orchestration-schedule-ready",
+            "--run-dir", str(run_dir),
+            "--expected-state-digest", state["content_digest"],
+        )
+        self.assertEqual(0, code, errors)
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        input_path = (
+            run_dir / "orchestration" / "inputs"
+            / f"{assignment_id}.browser-binding-attestation.json"
+        )
+        atomic_write_json(
+            input_path,
+            browser_binding_attestation(state, assignment_id),
+        )
+        code, _, errors = run_cli(
+            "browser-binding-attest",
+            "--run-dir", str(run_dir),
+            "--input", str(input_path),
+        )
+        self.assertEqual(0, code, errors)
+
+    def _revoke_completed_binding(
+        self, run_dir: Path, assignment_id: str
+    ) -> None:
+        state = json.loads(
+            (run_dir / "orchestration" / "state.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        input_path = (
+            run_dir / "orchestration" / "inputs"
+            / f"{assignment_id}.browser-binding-revocation.json"
+        )
+        atomic_write_json(
+            input_path,
+            browser_binding_revocation(state, assignment_id),
+        )
+        code, _, errors = run_cli(
+            "browser-binding-revoke",
+            "--run-dir", str(run_dir),
+            "--input", str(input_path),
+        )
+        self.assertEqual(0, code, errors)
+
     def test_cli_records_an_empty_value_equals_observation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             run_dir, _ = materialize_unstarted_run(Path(temporary))
             assignment_id = "functional-a"
             claim_id = "claim-functional-a"
+            self._schedule_and_bind(run_dir, assignment_id)
             for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
                 code, _, errors = run_cli(
                     "browser-claim-event",
@@ -222,10 +281,9 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                     "assignments": [
                         {
                             "assignment_id": "functional-a",
-                            "name": "Theo",
                             "title": "Functional QA Specialist",
                             "roster_slot": 1,
-                            "task_label": "theo_functional_qa_specialist",
+                            "task_label": "functional_qa_specialist",
                             "role": "functional",
                             "browser_resource_id": "browser-a",
                             "authentication_state_id": "auth-a",
@@ -296,6 +354,7 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                 },
                 output[0],
             )
+            self._schedule_and_bind(run_dir, "functional-a")
             for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
                 code, _, errors = run_cli(
                     "browser-claim-event",
@@ -379,7 +438,6 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                     "executor_role": "specialist",
                     "executor": {
                         "agent_id": "functional-a",
-                        "name": "Theo",
                         "title": "Functional QA Specialist",
                         "role": "functional",
                     },
@@ -407,19 +465,23 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                     str(result_path),
                 )
                 self.assertEqual(0, code, errors)
-            for event_type in ("release-requested", "release-confirmed"):
-                code, _, errors = run_cli(
-                    "browser-claim-event",
-                    "--run-dir",
-                    str(run_dir),
-                    "--event-type",
-                    event_type,
-                    "--assignment-id",
-                    "functional-a",
-                    "--claim-id",
-                    "claim-functional-a",
-                )
-                self.assertEqual(0, code, errors)
+            code, _, errors = run_cli(
+                "browser-claim-event",
+                "--run-dir", str(run_dir),
+                "--event-type", "release-requested",
+                "--assignment-id", "functional-a",
+                "--claim-id", "claim-functional-a",
+            )
+            self.assertEqual(0, code, errors)
+            self._revoke_completed_binding(run_dir, "functional-a")
+            code, _, errors = run_cli(
+                "browser-claim-event",
+                "--run-dir", str(run_dir),
+                "--event-type", "release-confirmed",
+                "--assignment-id", "functional-a",
+                "--claim-id", "claim-functional-a",
+            )
+            self.assertEqual(0, code, errors)
 
             state = validate_orchestration_state(
                 json.loads((run_dir / "orchestration" / "state.json").read_text())
@@ -596,11 +658,12 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                 "2026-09-10T14:00:00Z",
             )
             self.assertEqual(0, code, errors)
-            self.assertEqual("input-required", output[0]["action_kind"])
-            self.assertEqual("intake-required", output[0]["reason_code"])
+            action = single_run_next_action(output)
+            self.assertEqual("input-required", action["action_kind"])
+            self.assertEqual("intake-required", action["reason_code"])
             self.assertEqual(
                 str(workspace.resolve() / ".qa" / "runs" / RUN_ID / "intake.json"),
-                output[0]["required_input"]["path"],
+                action["required_input"]["path"],
             )
 
     def test_browser_call_sidecars_are_written_in_order_and_remain_immutable(self) -> None:
@@ -614,26 +677,50 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
             )
 
             def state(after: dict | None, current_before: dict = before) -> dict:
-                return seal_artifact({
+                value = seal_artifact({
                     "schema_version": SCHEMA_VERSION,
                     "kind": "orchestration-state",
                     "run_id": RUN_ID,
+                    "generation": 0,
+                    "parallel_browser_execution": "auto",
                     "plan_digest": PLAN_DIGEST,
                     "lead_agent_id": LEAD_ID,
                     "lead": build_agent_identity(LEAD_ID, "lead"),
                     "browser_resources": [self.resource()],
                     "browser_bootstrap": self.bootstrap(),
                     "assignment_locks": [self.assignment()],
+                    "assignment_lanes": build_assignment_lanes([self.assignment()]),
                     "authorizations": [],
-                    "claim_history": self.claim_history()[:3],
-                    "attempt_lineages": [self.lineage()],
+                    "claim_history": [],
+                    "attempt_lineages": [],
                     "attachment_leases": [],
-                    "browser_calls": [{
-                        "before": current_before,
-                        **({"after": after} if after is not None else {}),
-                    }],
+                    "browser_calls": [],
+                    "browser_bindings": [],
                     "blockers": [],
                 })
+                value = reserve_ready_assignment(value, ASSIGNMENT_ID)
+                value = attest_fixture_browser_binding(value, ASSIGNMENT_ID)
+                lane = next(
+                    item
+                    for item in value["assignment_lanes"]
+                    if item["assignment_id"] == ASSIGNMENT_ID
+                )
+                lane.pop("content_digest")
+                lane["open_call_id"] = (
+                    None if after is not None else current_before["call_id"]
+                )
+                value["assignment_lanes"] = qh.replace_assignment_lane(
+                    value["assignment_lanes"], seal_artifact(lane)
+                )
+                value["claim_history"] = self.claim_history()[:3]
+                value["attempt_lineages"] = [
+                    self.lineage(specialist_status="active")
+                ]
+                value["browser_calls"] = [{
+                    "before": current_before,
+                    **({"after": after} if after is not None else {}),
+                }]
+                return seal_artifact(value)
 
             before_path = persist_browser_call_before(
                 paths["run_dir"], state(None), before["call_id"]

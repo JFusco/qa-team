@@ -192,6 +192,7 @@ def _validate_coordination(value: Any, path: str) -> dict[str, Any]:
             "mid_turn_coordinate_handoff",
             "same_turn_resume",
             "collaboration_channel",
+            "max_concurrent_bindings",
             "evidence_ids",
         },
     )
@@ -200,6 +201,11 @@ def _validate_coordination(value: Any, path: str) -> dict[str, Any]:
     expect_bool(coordination["mid_turn_coordinate_handoff"], f"{path}.mid_turn_coordinate_handoff")
     expect_bool(coordination["same_turn_resume"], f"{path}.same_turn_resume")
     expect_bool(coordination["collaboration_channel"], f"{path}.collaboration_channel")
+    expect_int(
+        coordination["max_concurrent_bindings"],
+        f"{path}.max_concurrent_bindings",
+        minimum=0,
+    )
     expect_id_list(coordination["evidence_ids"], f"{path}.evidence_ids")
     return coordination
 
@@ -284,7 +290,6 @@ def validate_browser_bootstrap_bindings(
         identity = validate_agent_identity(
             {
                 "agent_id": assignment_id,
-                "name": assignment.get("name"),
                 "title": assignment.get("title"),
                 "role": role,
             },
@@ -345,17 +350,19 @@ def validate_browser_bootstrap_bindings(
     return dict(decision)
 
 
-def _derive_mode(coordination: dict[str, Any], allocations: list[dict[str, Any]]) -> tuple[str, list[str]]:
+def _derive_capability(
+    coordination: dict[str, Any], allocations: list[dict[str, Any]]
+) -> tuple[str, list[str]]:
     capable = all(
         coordination[field]
         for field in ("mid_turn_coordinate_handoff", "same_turn_resume", "collaboration_channel")
-    )
+    ) and coordination["max_concurrent_bindings"] > 0
     if not capable:
         if allocations:
             fail("specialist allocation is forbidden when live handoff capability is unavailable", "browser-bootstrap:$.allocations")
-        return "lead-owned-degraded", ["live-specialist-handoff-unavailable"]
+        return "unavailable", ["live-specialist-handoff-unavailable"]
     if not allocations:
-        return "lead-owned-degraded", ["specialist-allocation-not-attempted"]
+        return "supported", ["specialist-allocation-not-attempted"]
     unusable = [
         allocation
         for allocation in allocations
@@ -372,8 +379,8 @@ def _derive_mode(coordination: dict[str, Any], allocations: list[dict[str, Any]]
                 for item in unusable
             }
         )
-        return "lead-owned-degraded", reasons
-    return "specialist-owned", []
+        return "supported", reasons
+    return "supported", []
 
 
 def build_browser_bootstrap_decision(
@@ -394,7 +401,7 @@ def build_browser_bootstrap_decision(
     resources = [item["browser_resource_id"] for item in allocations]
     if len(resources) != len(set(resources)):
         fail("each allocated browser resource must be unique", "browser-bootstrap:$.allocations")
-    mode, degraded_reasons = _derive_mode(coordination, allocations)
+    capability, degraded_reasons = _derive_capability(coordination, allocations)
     return seal_artifact(
         {
             "schema_version": SCHEMA_VERSION,
@@ -403,7 +410,7 @@ def build_browser_bootstrap_decision(
             "plan_digest": expect_digest(plan_digest, "plan_digest"),
             "coordination": coordination,
             "allocations": allocations,
-            "browser_execution_mode": mode,
+            "specialist_handoff_capability": capability,
             "degraded_reasons": degraded_reasons,
         }
     )
@@ -426,7 +433,7 @@ def validate_browser_bootstrap_decision(
             "plan_digest",
             "coordination",
             "allocations",
-            "browser_execution_mode",
+            "specialist_handoff_capability",
             "degraded_reasons",
             "content_digest",
         },
@@ -440,8 +447,14 @@ def validate_browser_bootstrap_decision(
         plan_digest=decision["plan_digest"],
         observation={"coordination": decision["coordination"], "allocations": decision["allocations"]},
     )
-    if decision["browser_execution_mode"] != expected["browser_execution_mode"]:
-        fail("bootstrap execution mode is not canonically derived", f"{path}.browser_execution_mode")
+    if (
+        decision["specialist_handoff_capability"]
+        != expected["specialist_handoff_capability"]
+    ):
+        fail(
+            "bootstrap specialist capability is not canonically derived",
+            f"{path}.specialist_handoff_capability",
+        )
     if decision["degraded_reasons"] != expected["degraded_reasons"]:
         fail("bootstrap degraded reasons are not canonically derived", f"{path}.degraded_reasons")
     verify_artifact_seal(decision, path)

@@ -114,7 +114,6 @@ def build_agent_packets(
             blocked_assignments.append(
                 {
                     "agent_id": assignment["agent_id"],
-                    "name": assignment["name"],
                     "title": assignment["title"],
                     "roster_slot": assignment["roster_slot"],
                     "task_label": assignment["task_label"],
@@ -230,7 +229,6 @@ def build_agent_packets(
                 plan["run_id"], assignment["agent_id"]
             ),
             "agent_id": assignment["agent_id"],
-            "name": assignment["name"],
             "title": assignment["title"],
             "roster_slot": assignment["roster_slot"],
             "task_label": assignment["task_label"],
@@ -303,7 +301,6 @@ def build_agent_packet_index(
         entry = {
             "assignment_id": packet["assignment_id"],
             "agent_id": packet["agent_id"],
-            "name": packet["name"],
             "title": packet["title"],
             "roster_slot": packet["roster_slot"],
             "task_label": packet["task_label"],
@@ -362,7 +359,6 @@ def validate_agent_packet(
             "assignment_id",
             "attempt_lineage_id",
             "agent_id",
-            "name",
             "title",
             "roster_slot",
             "task_label",
@@ -410,7 +406,6 @@ def validate_agent_packet(
         fail("agent packet references an unknown assignment", f"{path}.assignment_id")
     projection = assignment_intake_projection(plan, assignment)
     expected_fields = {
-        "name": assignment["name"],
         "title": assignment["title"],
         "roster_slot": assignment["roster_slot"],
         "task_label": assignment["task_label"],
@@ -542,7 +537,7 @@ def validate_persisted_agent_packets(
             entry,
             entry_path,
             required={
-                "assignment_id", "agent_id", "name", "title", "roster_slot",
+                "assignment_id", "agent_id", "title", "roster_slot",
                 "task_label", "role",
                 "attempt_lineage_id", "packet_path", "packet_digest", "context_bytes",
             },
@@ -560,7 +555,6 @@ def validate_persisted_agent_packets(
         expected_entry = {
             "assignment_id": assignment_id,
             "agent_id": packet["agent_id"],
-            "name": packet["name"],
             "title": packet["title"],
             "roster_slot": packet["roster_slot"],
             "task_label": packet["task_label"],

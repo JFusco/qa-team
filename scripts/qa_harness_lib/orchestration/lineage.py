@@ -607,8 +607,32 @@ def validate_recovery_policy(
     browser_calls: list[dict[str, Any]],
     lineages: dict[str, dict[str, Any]] | list[dict[str, Any]],
     path: str = "browser_calls",
+    *,
+    deferred_terminal_assignment_ids: set[str] | frozenset[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Enforce one same-worker access probe, then freshly claimed Lead takeover."""
+    """Enforce one same-worker access probe, then freshly claimed Lead takeover.
+
+    The optional assignment set is reserved for aggregate state validation.  It
+    permits the terminal specialist failure to exist only while another state
+    machine proves that the affected assignment is still transitioning.  Direct
+    callers remain fail-closed by default.
+    """
+
+    if deferred_terminal_assignment_ids is None:
+        deferred_assignments: frozenset[str] = frozenset()
+    elif not isinstance(deferred_terminal_assignment_ids, (set, frozenset)):
+        fail(
+            "deferred terminal recovery assignments must be a set",
+            f"{path}.deferred_terminal_assignment_ids",
+        )
+    else:
+        deferred_assignments = frozenset(
+            expect_stable_id(
+                assignment_id,
+                f"{path}.deferred_terminal_assignment_ids",
+            )
+            for assignment_id in deferred_terminal_assignment_ids
+        )
 
     lineage_map = (
         lineages
@@ -729,10 +753,15 @@ def validate_recovery_policy(
             lineage_map[lineage_id],
             f"{path}.{lineage_id}[{len(ordered) - 1}]",
         )
-        if _requires_lead_fallback(
+        terminal_requires_fallback = _requires_lead_fallback(
             terminal_pair,
             terminal_segment,
             specialist_recovery_used=recovery_count == 1,
+        )
+        assignment_id = lineage_map[lineage_id]["assignment_id"]
+        if (
+            terminal_requires_fallback
+            and assignment_id not in deferred_assignments
         ):
             fail(
                 "failed, ineligible, or repeated specialist interruption requires Lead fallback",

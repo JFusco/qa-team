@@ -2,12 +2,12 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 52,
-    "edges": 147,
+    "nodes": 54,
+    "edges": 153,
     "byType": {
       "index": 3,
-      "journal": 23,
-      "plan": 24,
+      "journal": 24,
+      "plan": 25,
       "topic": 2
     }
   },
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.970942,
-      "y": 0.239316,
+      "x": 0.973045,
+      "y": 0.230616,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.935016,
-      "y": 0.354605,
+      "x": 0.939693,
+      "y": 0.34202,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.885456,
-      "y": 0.464723,
+      "x": 0.893633,
+      "y": 0.448799,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.822984,
-      "y": 0.568065,
+      "x": 0.835488,
+      "y": 0.549509,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.748511,
-      "y": 0.663123,
+      "x": 0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.663123,
-      "y": 0.748511,
+      "x": 0.686242,
+      "y": 0.727374,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.568065,
-      "y": 0.822984,
+      "x": 0.597159,
+      "y": 0.802123,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.464723,
-      "y": 0.885456,
+      "x": 0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.354605,
-      "y": 0.935016,
+      "x": 0.39608,
+      "y": 0.918216,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.239316,
-      "y": 0.970942,
+      "x": 0.286803,
+      "y": 0.95799,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": 0.120537,
-      "y": 0.992709,
+      "x": 0.173648,
+      "y": 0.984808,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": 0,
-      "y": 1,
+      "x": 0.058145,
+      "y": 0.998308,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.120537,
-      "y": 0.992709,
+      "x": -0.058145,
+      "y": 0.998308,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.239316,
-      "y": 0.970942,
+      "x": -0.173648,
+      "y": 0.984808,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.354605,
-      "y": 0.935016,
+      "x": -0.286803,
+      "y": 0.95799,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.464723,
-      "y": 0.885456,
+      "x": -0.39608,
+      "y": 0.918216,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.568065,
-      "y": 0.822984,
+      "x": -0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.663123,
-      "y": 0.748511,
+      "x": -0.597159,
+      "y": 0.802123,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.748511,
-      "y": 0.663123,
+      "x": -0.686242,
+      "y": 0.727374,
       "size": 8
     },
     {
@@ -336,8 +336,8 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.822984,
-      "y": 0.568065,
+      "x": -0.766044,
+      "y": 0.642788,
       "size": 8
     },
     {
@@ -355,8 +355,8 @@
       ],
       "bytes": 2099,
       "degree": 4,
-      "x": -0.885456,
-      "y": 0.464723,
+      "x": -0.835488,
+      "y": 0.549509,
       "size": 8
     },
     {
@@ -374,8 +374,8 @@
       ],
       "bytes": 1846,
       "degree": 4,
-      "x": -0.935016,
-      "y": 0.354605,
+      "x": -0.893633,
+      "y": 0.448799,
       "size": 8
     },
     {
@@ -393,8 +393,27 @@
       ],
       "bytes": 2748,
       "degree": 5,
-      "x": -0.970942,
-      "y": 0.239316,
+      "x": -0.939693,
+      "y": 0.34202,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-11-role-only-resumable-browser-ownership.md",
+      "label": "Role-only identities and resumable parallel browser ownership",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 39,
+          "url": "https://github.com/jfusco/qa-team/issues/39"
+        }
+      ],
+      "bytes": 6548,
+      "degree": 4,
+      "x": -0.973045,
+      "y": 0.230616,
       "size": 8
     },
     {
@@ -405,8 +424,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.992709,
-      "y": 0.120537,
+      "x": 0.993238,
+      "y": 0.116093,
       "size": 12
     },
     {
@@ -417,8 +436,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.992709,
-      "y": 0.120537,
+      "x": -0.993238,
+      "y": 0.116093,
       "size": 8
     },
     {
@@ -461,8 +480,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.992709,
-      "y": -0.120537,
+      "x": -0.993238,
+      "y": -0.116093,
       "size": 8
     },
     {
@@ -473,8 +492,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.970942,
-      "y": -0.239316,
+      "x": -0.973045,
+      "y": -0.230616,
       "size": 8
     },
     {
@@ -485,8 +504,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.935016,
-      "y": -0.354605,
+      "x": -0.939693,
+      "y": -0.34202,
       "size": 8
     },
     {
@@ -497,8 +516,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.885456,
-      "y": -0.464723,
+      "x": -0.893633,
+      "y": -0.448799,
       "size": 8
     },
     {
@@ -516,8 +535,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.822984,
-      "y": -0.568065,
+      "x": -0.835488,
+      "y": -0.549509,
       "size": 8
     },
     {
@@ -535,8 +554,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.748511,
-      "y": -0.663123,
+      "x": -0.766044,
+      "y": -0.642788,
       "size": 8
     },
     {
@@ -547,8 +566,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.663123,
-      "y": -0.748511,
+      "x": -0.686242,
+      "y": -0.727374,
       "size": 8
     },
     {
@@ -559,8 +578,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.568065,
-      "y": -0.822984,
+      "x": -0.597159,
+      "y": -0.802123,
       "size": 8
     },
     {
@@ -571,8 +590,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.464723,
-      "y": -0.885456,
+      "x": -0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -583,8 +602,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.354605,
-      "y": -0.935016,
+      "x": -0.39608,
+      "y": -0.918216,
       "size": 8
     },
     {
@@ -595,8 +614,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.239316,
-      "y": -0.970942,
+      "x": -0.286803,
+      "y": -0.95799,
       "size": 8
     },
     {
@@ -607,8 +626,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": -0.120537,
-      "y": -0.992709,
+      "x": -0.173648,
+      "y": -0.984808,
       "size": 8
     },
     {
@@ -619,8 +638,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": 0,
-      "y": -1,
+      "x": -0.058145,
+      "y": -0.998308,
       "size": 8
     },
     {
@@ -631,8 +650,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.120537,
-      "y": -0.992709,
+      "x": 0.058145,
+      "y": -0.998308,
       "size": 8
     },
     {
@@ -643,8 +662,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.239316,
-      "y": -0.970942,
+      "x": 0.173648,
+      "y": -0.984808,
       "size": 8
     },
     {
@@ -655,8 +674,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.354605,
-      "y": -0.935016,
+      "x": 0.286803,
+      "y": -0.95799,
       "size": 8
     },
     {
@@ -667,8 +686,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.464723,
-      "y": -0.885456,
+      "x": 0.39608,
+      "y": -0.918216,
       "size": 8
     },
     {
@@ -686,8 +705,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.568065,
-      "y": -0.822984,
+      "x": 0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -698,8 +717,8 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": 0.663123,
-      "y": -0.748511,
+      "x": 0.597159,
+      "y": -0.802123,
       "size": 8
     },
     {
@@ -710,8 +729,8 @@
       "githubRefs": [],
       "bytes": 1156,
       "degree": 4,
-      "x": 0.748511,
-      "y": -0.663123,
+      "x": 0.686242,
+      "y": -0.727374,
       "size": 8
     },
     {
@@ -722,8 +741,8 @@
       "githubRefs": [],
       "bytes": 1190,
       "degree": 4,
-      "x": 0.822984,
-      "y": -0.568065,
+      "x": 0.766044,
+      "y": -0.642788,
       "size": 8
     },
     {
@@ -734,8 +753,20 @@
       "githubRefs": [],
       "bytes": 6799,
       "degree": 4,
-      "x": 0.885456,
-      "y": -0.464723,
+      "x": 0.835488,
+      "y": -0.549509,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-11-role-only-identities-and-resumable-parallel-browser-ownership-db8c1dcae9.md",
+      "label": "Role-Only Identities and Resumable Parallel Browser Ownership",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 10332,
+      "degree": 4,
+      "x": 0.893633,
+      "y": -0.448799,
       "size": 8
     },
     {
@@ -775,10 +806,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 9896,
-      "degree": 26,
-      "x": 0.935016,
-      "y": -0.354605,
+      "bytes": 10928,
+      "degree": 27,
+      "x": 0.939693,
+      "y": -0.34202,
       "size": 12
     },
     {
@@ -803,8 +834,8 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.970942,
-      "y": -0.239316,
+      "x": 0.973045,
+      "y": -0.230616,
       "size": 8
     },
     {
@@ -813,10 +844,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 40671,
-      "degree": 69,
-      "x": 0.992709,
-      "y": -0.120537,
+      "bytes": 42384,
+      "degree": 72,
+      "x": 0.993238,
+      "y": -0.116093,
       "size": 8
     }
   ],
@@ -974,6 +1005,13 @@
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "30f17f26c1d661e3",
+      "source": "wiki/topics/qa-team-architecture.md",
+      "target": "wiki/journal/2026-09-11-role-only-resumable-browser-ownership.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "32dc4b292cbf4f1c",
@@ -1242,6 +1280,13 @@
       "relation": "link"
     },
     {
+      "id": "7236c5df9557a52d",
+      "source": "wiki/plans/2026-09-11-role-only-identities-and-resumable-parallel-browser-ownership-db8c1dcae9.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "73dd9b001fd80983",
       "source": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1333,6 +1378,13 @@
       "relation": "topic"
     },
     {
+      "id": "841b84f6e1623ba7",
+      "source": "wiki/journal/2026-09-11-role-only-resumable-browser-ownership.md",
+      "target": "wiki/plans/2026-09-11-role-only-identities-and-resumable-parallel-browser-ownership-db8c1dcae9.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "84253e21db58c907",
       "source": "wiki/journal/2026-09-05-evidence-backed-cross-run-qa-memory.md",
       "target": "wiki/plans/2026-09-05-evidence-backed-cross-run-qa-memory-89c9dca872.md",
@@ -1417,11 +1469,25 @@
       "relation": "topic"
     },
     {
+      "id": "9128a54fb4c15ab2",
+      "source": "wiki/journal/2026-09-11-role-only-resumable-browser-ownership.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "9229f4028d1daa85",
       "source": "wiki/journal/2026-09-11-observable-qa-learning-loop.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "93891bf39c4183fc",
+      "source": "wiki/journal/2026-09-11-role-only-resumable-browser-ownership.md",
+      "target": "wiki/plans/2026-09-11-role-only-identities-and-resumable-parallel-browser-ownership-db8c1dcae9.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "94b74f479cf42e52",
@@ -1581,6 +1647,13 @@
       "id": "c2b9f80aaf418ead",
       "source": "wiki/journal/2026-09-04-seamless-qa-to-fix-workflow.md",
       "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "c2c159641c4c2461",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-11-role-only-identities-and-resumable-parallel-browser-ownership-db8c1dcae9.md",
       "type": "link",
       "relation": "link"
     },

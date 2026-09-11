@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 
+from qa_harness_lib.orchestration.run_next_batch import validate_run_next_batch
 from qa_harness_lib.orchestration.run_next_contract import (
     HARNESS_PATH,
     validate_run_next_action,
@@ -30,6 +31,8 @@ from scripts.tests.unit.harness_result_fixtures import (
 from scripts.tests.unit.harness_browser_fixtures import (
     attachment_lease_observation,
     bootstrap_observation,
+    browser_binding_attestation,
+    browser_binding_revocation,
 )
 from scripts.tests.unit.memory_promotion_fixtures import (
     _passing_functional_handoff,
@@ -48,6 +51,9 @@ _ACTION_SUBCOMMANDS = {
     "browser-bootstrap-observation-required": "browser-bootstrap-preflight",
     "browser-bootstrap-preflight-required": "browser-bootstrap-preflight",
     "orchestration-init-required": "orchestration-init",
+    "orchestration-schedule-required": "orchestration-schedule-ready",
+    "browser-binding-open-required": "browser-binding-attest",
+    "browser-binding-revocation-required": "browser-binding-revoke",
     "claim-request-required": "browser-claim-event",
     "claim-grant-required": "browser-claim-event",
     "claim-accept-required": "browser-claim-event",
@@ -107,7 +113,6 @@ def _orchestration_setup(plan: dict) -> dict:
         "assignments": [
             {
                 "assignment_id": assignment["agent_id"],
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "roster_slot": assignment["roster_slot"],
                 "task_label": assignment["task_label"],
@@ -259,7 +264,6 @@ def _finish_assignment(
             "executor_role": "specialist",
             "executor": {
                 "agent_id": assignment_id,
-                "name": packet["name"],
                 "title": packet["title"],
                 "role": packet["roles"][0],
             },
@@ -550,6 +554,18 @@ def _input_for_action(
         return bootstrap_observation(
             plan, _read(run_dir / "orchestration" / "setup.json")
         )
+    if reason == "browser-binding-open-required":
+        return browser_binding_attestation(
+            _read(run_dir / "orchestration" / "state.json"),
+            action["assignment"]["assignment_id"],
+            observed_at=evaluated_at,
+        )
+    if reason == "browser-binding-revocation-required":
+        return browser_binding_revocation(
+            _read(run_dir / "orchestration" / "state.json"),
+            action["assignment"]["assignment_id"],
+            observed_at=evaluated_at,
+        )
     if reason in {
         "browser-attachment-lease-required",
         "browser-attachment-lease-renewal-required",
@@ -618,6 +634,19 @@ def _validate_emitted_action(
     return action
 
 
+def _validate_emitted_batch(
+    value: dict[str, Any], *, run_dir: Path, evaluated_at: str
+) -> dict[str, Any]:
+    batch = validate_run_next_batch(value)
+    if batch != value:
+        raise AssertionError("run-next batch validation changed the emitted envelope")
+    if batch["run_id"] != run_dir.name:
+        raise AssertionError("run-next batch targets a different run")
+    if batch["evaluated_at"] != evaluated_at:
+        raise AssertionError("run-next batch changed evaluated_at")
+    return batch
+
+
 def _execute_emitted_action(action: dict[str, Any]) -> list[dict[str, Any]]:
     code, output, errors = run_cli(*action["argv"][1:])
     expected_codes = (
@@ -664,6 +693,7 @@ def drive_run_next_learning_run(
     )
     fixture_handoffs = _run_handoffs(functional_pass=functional_pass)
     actions: list[dict[str, Any]] = []
+    batches: list[dict[str, Any]] = []
     action_states: dict[str, dict[str, Any]] = {}
     for _ in range(160):
         output = _run_ok(
@@ -674,15 +704,44 @@ def drive_run_next_learning_run(
             evaluated_at,
         )
         if len(output) != 1:
-            raise AssertionError("run-next must emit exactly one action")
-        action = _validate_emitted_action(
+            raise AssertionError("run-next must emit exactly one batch envelope")
+        batch = _validate_emitted_batch(
             output[0], run_dir=run_dir, evaluated_at=evaluated_at
         )
-        actions.append(action)
-        state_path = run_dir / "orchestration" / "state.json"
-        if state_path.is_file():
-            action_states[action["action_id"]] = _read(state_path)
-        if action["action_kind"] == "complete":
+        batches.append(batch)
+        if not batch["actions"]:
+            raise AssertionError(
+                f"run-next stopped with empty {batch['disposition']} disposition"
+            )
+        for emitted in batch["actions"]:
+            action = _validate_emitted_action(
+                emitted, run_dir=run_dir, evaluated_at=evaluated_at
+            )
+            actions.append(action)
+            state_path = run_dir / "orchestration" / "state.json"
+            if state_path.is_file():
+                action_states[action["action_id"]] = _read(state_path)
+            if action["action_kind"] == "complete":
+                continue
+            if action["action_kind"] == "input-required":
+                value = _input_for_action(
+                    run_dir=run_dir,
+                    plan=plan,
+                    action=action,
+                    evaluated_at=evaluated_at,
+                    fixture_handoffs=fixture_handoffs,
+                )
+                missing = set(action["required_input"]["required_fields"]) - set(value)
+                if missing:
+                    raise AssertionError(
+                        {
+                            "reason": action["reason_code"],
+                            "missing_required_fields": sorted(missing),
+                        }
+                    )
+                qh.atomic_write_json(Path(action["required_input"]["path"]), value)
+            _execute_emitted_action(action)
+        if batch["disposition"] == "complete":
             return {
                 "run_dir": run_dir,
                 "plan": run_dir / "plan.json",
@@ -693,24 +752,7 @@ def drive_run_next_learning_run(
                 "report": run_dir / "report.json",
                 "report_value": _read(run_dir / "report.json"),
                 "actions": actions,
+                "batches": batches,
                 "action_states": action_states,
             }
-        if action["action_kind"] == "input-required":
-            value = _input_for_action(
-                run_dir=run_dir,
-                plan=plan,
-                action=action,
-                evaluated_at=evaluated_at,
-                fixture_handoffs=fixture_handoffs,
-            )
-            missing = set(action["required_input"]["required_fields"]) - set(value)
-            if missing:
-                raise AssertionError(
-                    {
-                        "reason": action["reason_code"],
-                        "missing_required_fields": sorted(missing),
-                    }
-                )
-            qh.atomic_write_json(Path(action["required_input"]["path"]), value)
-        _execute_emitted_action(action)
     raise AssertionError("run-next did not settle within 160 reducer decisions")

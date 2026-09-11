@@ -13,10 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
 from qa_harness_lib.constants import SKILL_VERSION
-from qa_harness_lib.orchestration.run_next_contract import (
-    HARNESS_PATH,
-    validate_run_next_action,
-)
+from qa_harness_lib.orchestration.run_next_contract import HARNESS_PATH
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 from scripts.tests.unit.test_memory_binding import (
     materialize_canonical_learning_run,
 )
@@ -56,8 +54,7 @@ class RunNextTailContractTests(unittest.TestCase):
             EVALUATED_AT,
         )
         self.assertEqual(qh.EXIT_OK, code, errors)
-        self.assertEqual(1, len(output))
-        action = validate_run_next_action(output[0])
+        action = single_run_next_action(output)
         unsealed = {
             key: value
             for key, value in action.items()

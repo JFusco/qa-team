@@ -24,6 +24,7 @@ from scripts.tests.unit.harness_result_fixtures import (
     triage_fixture,
 )
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 
 
 class HandoffValidationProofTests(unittest.TestCase):
@@ -221,7 +222,9 @@ class HandoffValidationProofTests(unittest.TestCase):
             )
 
             self.assertEqual(qh.EXIT_OK, code, stderr)
-            self.assertEqual("handoff-required", stdout[0]["reason_code"])
+            self.assertEqual(
+                "handoff-required", single_run_next_action(stdout)["reason_code"]
+            )
             self.assertEqual(canonical_bytes, receipt_path.read_bytes())
 
             receipt = json.loads(canonical_bytes)

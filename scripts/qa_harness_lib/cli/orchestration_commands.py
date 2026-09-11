@@ -25,33 +25,25 @@ from ..memory import (
     load_plan_mapper_memory_recall,
     load_run_learning_session,
     recall_plan_memory,
-    validate_peer_insights,
 )
-from ..memory.run_finalization_artifacts import load_finalization_recall
 from ..orchestration import (
-    attachment_lease_input_path,
     build_browser_bootstrap_decision,
     initialize_reference_set_layout,
     initialize_run_layout,
-    advance_browser_claim,
-    bind_browser_session_alias,
+    OrchestrationMutation,
+    OrchestrationStore,
     build_initial_orchestration_state,
-    complete_browser_call,
     persist_browser_call_after,
     persist_browser_call_before,
-    renew_browser_attachment_lease,
     validate_run_layout,
-    start_browser_call,
-    transition_to_lead_fallback,
-    validate_browser_bootstrap_authority,
     validate_browser_bootstrap_bindings,
 )
+from ..orchestration.scheduler import schedule_ready_assignments
 from ..orchestration.run_next_authority import (
-    attachment_lease_receipt_path,
-    bind_persisted_attachment_lease_authority,
-    read_regular,
+    load_orchestration_state as _load_state,
 )
 from ..orchestration.run_next import reduce_run_next
+from ..orchestration.run_next_batch import build_run_next_batch
 from ..orchestration.mapper_execution import (
     load_mapper_packet_authority,
     require_mapper_execution_authority,
@@ -65,13 +57,17 @@ from ..planning.routing import (
     validate_agent_packet,
 )
 from ..execution.observations import build_observation_log, validate_observation_log
-from ..execution.handoff_receipts import (
-    handoff_assignment_id,
-    load_handoff_validation_receipts,
-)
-from ..execution.ledger import load_handoffs
 from ..tickets.screenshots import build_screenshot_outcomes
-from .peer_authority import load_peer_classification_authority
+from .browser_state_commands import (
+    advance_claim,
+    attest_browser_binding,
+    bind_browser_alias,
+    complete_call,
+    lead_fallback,
+    renew_attachment_lease,
+    revoke_browser_binding,
+    start_call,
+)
 from .authority import canonical_run_finalization_args
 from .finalization_learning import rederive_persisted_final_report
 
@@ -81,14 +77,17 @@ __all__ = [
     "agent_packets",
     "advance_claim",
     "bind_browser_alias",
+    "attest_browser_binding",
     "browser_bootstrap_preflight",
     "renew_attachment_lease",
+    "revoke_browser_binding",
     "complete_call",
     "init_reference_set",
     "init_run",
     "init_orchestration",
     "lead_fallback",
     "model_capability_escalate",
+    "schedule_ready",
     "persist_browser_call",
     "run_next",
     "screenshot_outcomes",
@@ -236,7 +235,7 @@ def browser_bootstrap_preflight(args: Any, emit: Emit) -> int:
         setup,
         "orchestration-setup:$",
         required={"lead_agent_id", "lead", "browser_resources", "assignments"},
-        optional={"authorizations"},
+        optional={"authorizations", "parallel_browser_execution"},
     )
     plan = validate_plan(read_json(args.plan), "plan:$")
     _require_plan_run(plan, run_id)
@@ -276,7 +275,9 @@ def browser_bootstrap_preflight(args: Any, emit: Emit) -> int:
         {
             "ok": True,
             "command": "browser-bootstrap-preflight",
-            "browser_execution_mode": decision["browser_execution_mode"],
+            "specialist_handoff_capability": decision[
+                "specialist_handoff_capability"
+            ],
             "degraded_reasons": decision["degraded_reasons"],
             "output": str(output),
         }
@@ -316,15 +317,13 @@ def init_orchestration(args: Any, emit: Emit) -> int:
     plan = validate_plan(read_json(args.plan), "plan:$")
     _require_plan_run(plan, run_id)
     state_path = _canonical_state_path(run_dir)
-    if state_path.exists():
-        fail("orchestration state is already initialized", str(state_path))
     state = build_initial_orchestration_state(
         plan,
         read_json(args.input),
         _load_packets(run_dir, plan),
         read_json(_bootstrap_path(run_dir)) if _bootstrap_path(run_dir).is_file() else None,
     )
-    atomic_write_json(state_path, state)
+    state = OrchestrationStore(run_dir).initialize(state)
     emit(
         {
             "ok": True,
@@ -337,328 +336,77 @@ def init_orchestration(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
-def _load_state(run_dir: Any, *, allow_open_final: bool = False) -> dict[str, Any]:
-    from ..orchestration import validate_orchestration_state
+def schedule_ready(args: Any, emit: Emit) -> int:
+    """Reserve the maximal conflict-free ready set under one global CAS."""
 
-    plan_path = run_dir / "plan.json"
-    if plan_path.is_symlink():
-        fail("canonical run plan must not be a symlink", str(plan_path))
-    plan = validate_plan(read_json(plan_path), "plan:$")
-    state = validate_orchestration_state(
-        read_json(_canonical_state_path(run_dir)),
-        allow_open_final=allow_open_final,
-        expected_plan=plan,
-    )
-    setup_path = run_dir / "orchestration" / "setup.json"
-    observation_path = run_dir / "orchestration" / "bootstrap-observation.json"
-    decision_path = _bootstrap_path(run_dir)
-    for authority_path in (setup_path, observation_path, decision_path):
-        if not authority_path.is_file() or authority_path.is_symlink():
-            fail(
-                "browser orchestration requires persisted bootstrap authority",
-                str(authority_path),
-            )
-    setup = expect_object(read_json(setup_path), "orchestration-setup:$")
-    authoritative = validate_browser_bootstrap_authority(
-        read_json(decision_path),
-        read_json(observation_path),
-        expect_list(
-            setup.get("browser_resources"),
-            "orchestration-setup:$.browser_resources",
-            nonempty=True,
-        ),
-        expect_list(
-            setup.get("assignments"),
-            "orchestration-setup:$.assignments",
-            nonempty=True,
-        ),
-        expected_run_id=state["run_id"],
-        expected_plan_digest=document_digest(plan),
-        path="browser-bootstrap:$",
-    )
-    if canonical_json(state["browser_bootstrap"]) != canonical_json(authoritative):
-        fail(
-            "orchestration state bootstrap differs from persisted bootstrap authority",
-            "orchestration-state:$.browser_bootstrap",
-        )
-    return state
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    selected: list[str] = []
+    schedule_receipt: dict[str, Any] | None = None
 
-
-def _claim_peer_authority(
-    run_dir: Any,
-    state: dict[str, Any],
-    assignment_id: str,
-) -> tuple[dict[str, Any] | None, str | None, str | None]:
-    assignment = next(
-        (
-            item
-            for item in state["assignment_locks"]
-            if item["assignment_id"] == assignment_id
-        ),
-        None,
-    )
-    if assignment is None:
-        fail("unknown orchestration assignment", "assignment_id", details=assignment_id)
-    path = run_dir / "learning" / "peer-insights" / f"{assignment_id}.json"
-    dependencies = set(assignment["knowledge_depends_on_assignment_ids"])
-    if not dependencies:
-        if path.exists() or path.is_symlink():
-            fail("independent assignment cannot have peer insights", str(path))
-        return None, None, None
-    if not path.is_file() or path.is_symlink():
-        fail("knowledge-dependent claim requires a canonical peer artifact", str(path))
-    plan = validate_plan(read_json(run_dir / "plan.json"), "plan:$")
-    if document_digest(plan) != state["plan_digest"]:
-        fail("orchestration state is bound to a different plan", "plan:$")
-    session = load_run_learning_session(run_dir)
-    selection = (
-        None
-        if session["effective_mode"] == "off"
-        else load_finalization_recall(run_dir, session, plan)["selection"]
-    )
-    classifiers = load_peer_classification_authority(
-        run_dir, plan, session, selection
-    )
-    handoffs = load_handoffs(run_dir / "handoffs", plan)
-    receipts = load_handoff_validation_receipts(run_dir, plan, handoffs, state)
-    predecessor_handoffs = [
-        row for row in handoffs if handoff_assignment_id(row[1]) in dependencies
-    ]
-    predecessor_lineages = {
-        handoff["attempt_lineage_id"] for _, handoff in predecessor_handoffs
-    }
-    predecessor_receipts = {
-        lineage_id: receipt
-        for lineage_id, receipt in receipts.items()
-        if lineage_id in predecessor_lineages
-    }
-    peer = validate_peer_insights(
-        read_json(path),
-        plan,
-        session,
-        assignment_id,
-        predecessor_handoffs,
-        predecessor_receipts,
-        orchestration_state=state,
-        memory_selection=selection,
-        **classifiers,
-        path=f"{path}:$",
-    )
-    return peer, peer["content_digest"], state["content_digest"]
-
-
-def advance_claim(args: Any, emit: Emit) -> int:
-    run_dir, _ = validated_run_dir(args.run_dir)
-    current = _load_state(run_dir)
-    plan = validate_plan(read_json(run_dir / "plan.json"), "plan:$")
-    peer, peer_digest, state_digest = (
-        _claim_peer_authority(run_dir, current, args.assignment_id)
-        if args.event_type == "claim-requested"
-        else (None, None, None)
-    )
-    state = advance_browser_claim(
-        current,
-        plan=plan,
-        event_type=args.event_type,
-        assignment_id=args.assignment_id,
-        claim_id=args.claim_id,
-        peer_insights=peer,
-        accepted_peer_insights_digest=peer_digest,
-        accepted_peer_insights_state_digest=state_digest,
-    )
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
-    emit(
-        {
-            "ok": True,
-            "command": "browser-claim-event",
-            "event_type": args.event_type,
-            "claim_id": args.claim_id,
-            "state_digest": state["content_digest"],
-            "output": str(state_path),
+    def transform(current: dict[str, Any]) -> OrchestrationMutation:
+        nonlocal schedule_receipt
+        updated, chosen = schedule_ready_assignments(current)
+        selected[:] = chosen
+        if not chosen:
+            return OrchestrationMutation(state=current)
+        lanes = {
+            lane["assignment_id"]: lane
+            for lane in updated["assignment_lanes"]
+            if lane["assignment_id"] in set(chosen)
         }
+        schedule_id = f"schedule-{updated['generation']}"
+        schedule_receipt = seal_artifact(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "kind": "orchestration-schedule-receipt",
+                "run_id": run_id,
+                "schedule_id": schedule_id,
+                "snapshot_digest": current["content_digest"],
+                "parallel_browser_execution": current[
+                    "parallel_browser_execution"
+                ],
+                "reservations": [
+                    {
+                        "assignment_id": assignment_id,
+                        "dispatch_id": lanes[assignment_id]["dispatch_id"],
+                        "execution_mode": lanes[assignment_id]["execution_mode"],
+                        "lane_revision": lanes[assignment_id]["revision"],
+                    }
+                    for assignment_id in chosen
+                ],
+            }
+        )
+        return OrchestrationMutation(
+            state=updated,
+            sidecars=(
+                (
+                    run_dir
+                    / "orchestration"
+                    / "schedules"
+                    / f"{schedule_id}.json",
+                    schedule_receipt,
+                ),
+            ),
+        )
+
+    state, changed = OrchestrationStore(run_dir).compare_and_swap(
+        transform,
+        expected_state_digest=args.expected_state_digest,
     )
-    return EXIT_OK
-
-
-def bind_browser_alias(args: Any, emit: Emit) -> int:
-    run_dir, _ = validated_run_dir(args.run_dir)
-    state = bind_browser_session_alias(_load_state(run_dir), read_json(args.input))
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
-    emit(
-        {
-            "ok": True,
-            "command": "browser-alias-bind",
-            "state_digest": state["content_digest"],
-            "output": str(state_path),
-        }
-    )
-    return EXIT_OK
-
-
-def _persist_attachment_lease(run_dir: Any, lease: dict[str, Any]) -> Any:
-    path = attachment_lease_receipt_path(
-        run_dir, lease["assignment_id"], lease["content_digest"]
-    )
-    if path.exists():
-        if path.is_symlink() or read_regular(path) != lease:
-            fail("browser attachment lease receipt is immutable", str(path))
-    else:
-        atomic_write_json(path, lease)
-    return path
-
-
-def renew_attachment_lease(args: Any, emit: Emit) -> int:
-    run_dir, _ = validated_run_dir(args.run_dir)
-    plan = validate_plan(read_json(run_dir / "plan.json"), "plan:$")
-    source = expect_object(read_regular(args.input), "attachment-lease:$")
-    assignment_id = expect_stable_id(
-        source.get("assignment_id"), "attachment-lease:$.assignment_id"
-    )
-    packet = _load_packets(run_dir, plan).get(assignment_id)
-    if packet is None:
-        fail("attachment lease assignment has no canonical packet", "attachment-lease:$.assignment_id")
-    current = _load_state(run_dir)
-    expected_input = attachment_lease_input_path(
-        run_dir, current, assignment_id
-    )
-    if args.input.resolve() != expected_input:
+    if not changed or schedule_receipt is None:
         fail(
-            "attachment lease observation must occupy the exact append-only run-next input path",
-            str(args.input),
+            "no assignment is ready for reservation at this snapshot",
+            "orchestration-state:$.assignment_lanes",
         )
-    lock = next(
-        item
-        for item in current["assignment_locks"]
-        if item["assignment_id"] == assignment_id
-    )
-    if packet["content_digest"] != lock["packet_digest"]:
-        fail("attachment lease packet authority differs from state", "attachment-lease:$.packet_digest")
-    state = renew_browser_attachment_lease(
-        current, source, evaluated_at=args.evaluated_at
-    )
-    lease = state["attachment_leases"][-1]
-    receipt_path = _persist_attachment_lease(run_dir, lease)
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
-    emit({
-        "ok": True,
-        "command": "browser-attachment-lease",
-        "assignment_id": assignment_id,
-        "lease_digest": lease["content_digest"],
-        "expires_at": lease["expires_at"],
-        "receipt": str(receipt_path),
-        "state_digest": state["content_digest"],
-        "output": str(state_path),
-    })
-    return EXIT_OK
-
-
-def start_call(args: Any, emit: Emit) -> int:
-    run_dir, _ = validated_run_dir(args.run_dir)
-    plan = validate_plan(read_json(run_dir / "plan.json"), "plan:$")
-    packets = _load_packets(run_dir, plan)
-    matches = [
-        packet
-        for packet in packets.values()
-        if any(
-            action["action_id"] == args.action_id
-            for action in packet["execution_queue"]["actions"]
-        )
-    ]
-    if len(matches) != 1:
-        fail(
-            "action ID must resolve to one canonical packet execution queue",
-            "action_id",
-            details=args.action_id,
-        )
-    current = _load_state(run_dir)
-    lease_status, _ = bind_persisted_attachment_lease_authority(
-        run_dir, current, matches[0]["assignment_id"], args.evaluated_at, {}
-    )
-    if lease_status != "current":
-        fail(
-            "browser call requires a current persisted attachment lease",
-            "attachment_leases",
-            details={"status": lease_status},
-        )
-    state = start_browser_call(
-        current,
-        plan,
-        matches[0],
-        args.action_id,
-        evaluated_at=args.evaluated_at,
-    )
-    call_id = state["browser_calls"][-1]["before"]["call_id"]
-    before_path = persist_browser_call_before(run_dir, state, call_id)
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
     emit(
         {
             "ok": True,
-            "command": "browser-call-start",
-            "call_id": call_id,
+            "command": "orchestration-schedule-ready",
+            "run_id": run_id,
+            "schedule_id": schedule_receipt["schedule_id"],
+            "reserved_assignment_ids": selected,
             "state_digest": state["content_digest"],
-            "before_sidecar": str(before_path),
-            "output": str(state_path),
-        }
-    )
-    return EXIT_OK
-
-
-def complete_call(args: Any, emit: Emit) -> int:
-    run_dir, _ = validated_run_dir(args.run_dir)
-    state = complete_browser_call(
-        _load_state(run_dir, allow_open_final=True), read_json(args.input)
-    )
-    call_id = state["browser_calls"][-1]["before"]["call_id"]
-    after_path = persist_browser_call_after(run_dir, state, call_id)
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
-    emit(
-        {
-            "ok": True,
-            "command": "browser-call-complete",
-            "call_id": call_id,
-            "state_digest": state["content_digest"],
-            "after_sidecar": str(after_path),
-            "output": str(state_path),
-        }
-    )
-    return EXIT_OK
-
-
-def lead_fallback(args: Any, emit: Emit) -> int:
-    """Atomically seal a failed specialist readiness call and open Lead readiness."""
-
-    run_dir, _ = validated_run_dir(args.run_dir)
-    source = read_json(args.input)
-    state = transition_to_lead_fallback(
-        _load_state(run_dir, allow_open_final=True), source
-    )
-    lease_path = _persist_attachment_lease(
-        run_dir, state["attachment_leases"][-1]
-    )
-    failed_call_id = source["failed_call_id"]
-    lead_call_id = source["lead_readiness_call_id"]
-    after_path = persist_browser_call_after(
-        run_dir, state, failed_call_id, allow_open_final=True
-    )
-    before_path = persist_browser_call_before(run_dir, state, lead_call_id)
-    state_path = _canonical_state_path(run_dir)
-    atomic_write_json(state_path, state)
-    emit(
-        {
-            "ok": True,
-            "command": "browser-lead-fallback",
-            "failed_call_id": failed_call_id,
-            "lead_readiness_call_id": lead_call_id,
-            "state_digest": state["content_digest"],
-            "specialist_after_sidecar": str(after_path),
-            "lead_before_sidecar": str(before_path),
-            "attachment_lease_receipt": str(lease_path),
-            "output": str(state_path),
+            "output": str(_canonical_state_path(run_dir)),
         }
     )
     return EXIT_OK
@@ -722,12 +470,99 @@ def run_next(args: Any, emit: Emit) -> int:
                 run_dir, evaluated_at=args.evaluated_at
             )
             expected_report = rederive_persisted_final_report(finalization_args)
-    action = reduce_run_next(
-        run_dir,
-        evaluated_at=args.evaluated_at,
-        expected_final_report=expected_report,
+    state_path = _canonical_state_path(run_dir)
+    state = (
+        _load_state(run_dir, allow_open_final=True)
+        if state_path.is_file() and not state_path.is_symlink()
+        else None
     )
-    emit(action)
+    if state is not None and args.assignment_id is not None:
+        assignment_id = expect_stable_id(args.assignment_id, "assignment_id")
+        matches = [
+            lane
+            for lane in state["assignment_lanes"]
+            if lane["assignment_id"] == assignment_id
+        ]
+        if len(matches) != 1:
+            fail(
+                "assignment-scoped run-next references an unknown assignment",
+                "assignment_id",
+                details=assignment_id,
+            )
+        status = matches[0]["status"]
+        if status in {"pending", "blocked", "completed"}:
+            disposition = (
+                "wait"
+                if status == "pending"
+                else "blocked"
+                if status == "blocked"
+                else "complete"
+            )
+            emit(
+                build_run_next_batch(
+                    [],
+                    disposition=disposition,
+                    run_id=state["run_id"],
+                    evaluated_at=args.evaluated_at,
+                    snapshot_digest=state["content_digest"],
+                )
+            )
+            return EXIT_OK
+
+    actions: list[dict[str, Any]] = []
+    if state is not None and args.assignment_id is None:
+        _, replenishable = schedule_ready_assignments(state)
+        if replenishable:
+            actions.append(
+                reduce_run_next(
+                    run_dir,
+                    evaluated_at=args.evaluated_at,
+                    expected_final_report=expected_report,
+                )
+            )
+        else:
+            locks = {
+                lock["assignment_id"]: lock for lock in state["assignment_locks"]
+            }
+            dispatchable = sorted(
+                (
+                    lane["assignment_id"]
+                    for lane in state["assignment_lanes"]
+                    if lane["status"]
+                    in {"reserved", "active", "fallback-pending"}
+                ),
+                key=lambda assignment_id: (
+                    locks[assignment_id]["knowledge_wave"],
+                    locks[assignment_id]["execution_wave"],
+                    assignment_id,
+                ),
+            )
+            actions.extend(
+                reduce_run_next(
+                    run_dir,
+                    evaluated_at=args.evaluated_at,
+                    expected_final_report=expected_report,
+                    assignment_id=assignment_id,
+                )
+                for assignment_id in dispatchable
+            )
+    if not actions:
+        actions.append(
+            reduce_run_next(
+                run_dir,
+                evaluated_at=args.evaluated_at,
+                expected_final_report=expected_report,
+                assignment_id=args.assignment_id,
+            )
+        )
+    emit(
+        build_run_next_batch(
+            actions,
+            snapshot_digest=(
+                None if state is None else state["content_digest"]
+            ),
+        )
+    )
     return EXIT_OK
 
 

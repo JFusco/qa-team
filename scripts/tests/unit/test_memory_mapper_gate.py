@@ -24,6 +24,7 @@ from scripts.tests.unit.test_memory_binding import (
     materialize_canonical_learning_run,
 )
 from scripts.tests.unit.test_memory_e2e import finalize_canonical_run
+from scripts.tests.unit.run_next_test_fixtures import single_run_next_action
 
 
 AS_OF = "2026-09-10T14:00:00Z"
@@ -103,7 +104,8 @@ def _validated_mapper_run(workspace: Path) -> tuple[Path, dict, dict]:
     )
     if code != qh.EXIT_OK:
         raise AssertionError(errors)
-    code, _, errors = run_cli(*output[-1]["argv"][1:])
+    action = single_run_next_action(output)
+    code, _, errors = run_cli(*action["argv"][1:])
     if code != qh.EXIT_OK:
         raise AssertionError(errors)
     final_intake = copy.deepcopy(initial)
@@ -120,9 +122,12 @@ def _validated_mapper_run(workspace: Path) -> tuple[Path, dict, dict]:
     code, output, errors = run_cli(
         "run-next", "--run-dir", str(run_dir), "--evaluated-at", EVALUATED_AT
     )
-    if code != qh.EXIT_OK or output[-1]["reason_code"] != "mapper-result-validation-required":
+    if code != qh.EXIT_OK:
+        raise AssertionError(errors)
+    action = single_run_next_action(output)
+    if action["reason_code"] != "mapper-result-validation-required":
         raise AssertionError(errors or output)
-    code, _, errors = run_cli(*output[-1]["argv"][1:])
+    code, _, errors = run_cli(*action["argv"][1:])
     if code != qh.EXIT_OK:
         raise AssertionError(errors)
     return run_dir, plan, final_intake
@@ -235,9 +240,10 @@ class MemoryMapperGateTests(unittest.TestCase):
                     )
 
                     self.assertEqual(qh.EXIT_OK, code, errors)
-                    self.assertEqual("plan-required", output[-1]["reason_code"])
+                    action = single_run_next_action(output)
+                    self.assertEqual("plan-required", action["reason_code"])
                     authority_names = {
-                        row["name"] for row in output[-1]["authority_digests"]
+                        row["name"] for row in action["authority_digests"]
                     }
                     self.assertIn("mapper-query", authority_names)
                     self.assertIn("mapper-results", authority_names)
@@ -258,10 +264,11 @@ class MemoryMapperGateTests(unittest.TestCase):
                         EVALUATED_AT,
                     )
                     self.assertEqual(qh.EXIT_OK, code, errors)
+                    action = single_run_next_action(output)
                     self.assertEqual(
-                        "packet-generation-required", output[-1]["reason_code"]
+                        "packet-generation-required", action["reason_code"]
                     )
-                    code, _, errors = run_cli(*output[-1]["argv"][1:])
+                    code, _, errors = run_cli(*action["argv"][1:])
                     self.assertEqual(qh.EXIT_OK, code, errors)
                     self.assertTrue(
                         (run_dir / "learning" / "plan-query.json").is_file()
@@ -287,18 +294,19 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
+            action = single_run_next_action(output)
             self.assertEqual(
-                "mapper-packet-generation-required", output[-1]["reason_code"]
+                "mapper-packet-generation-required", action["reason_code"]
             )
             self.assertTrue(
                 (run_dir / "learning" / "mapper-query.json").is_file()
             )
-            code, _, errors = run_cli(*output[-1]["argv"][1:])
+            code, _, errors = run_cli(*action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
             mapper_packet = json.loads(
                 (run_dir / "mapper-packet.json").read_text(encoding="utf-8")
             )
-            self.assertEqual("Maya", mapper_packet["name"])
+            self.assertNotIn("name", mapper_packet)
             self.assertEqual("Workflow Mapper", mapper_packet["title"])
             code, output, errors = run_cli(
                 "run-next",
@@ -308,8 +316,9 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
-            self.assertEqual("mapper-result-required", output[-1]["reason_code"])
-            self.assertEqual("Maya", output[-1]["required_actor"]["name"])
+            action = single_run_next_action(output)
+            self.assertEqual("mapper-result-required", action["reason_code"])
+            self.assertNotIn("name", action["required_actor"])
 
             final_intake = copy.deepcopy(initial)
             final_intake.pop("content_digest")
@@ -331,10 +340,11 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
+            action = single_run_next_action(output)
             self.assertEqual(
-                "mapper-result-validation-required", output[-1]["reason_code"]
+                "mapper-result-validation-required", action["reason_code"]
             )
-            code, _, errors = run_cli(*output[-1]["argv"][1:])
+            code, _, errors = run_cli(*action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
             code, output, errors = run_cli(
                 "run-next",
@@ -344,7 +354,8 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
-            self.assertEqual("plan-required", output[-1]["reason_code"])
+            action = single_run_next_action(output)
+            self.assertEqual("plan-required", action["reason_code"])
             self.assertTrue(
                 (run_dir / "orchestration" / "mapper-validation.json").is_file()
             )
@@ -357,10 +368,11 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
+            action = single_run_next_action(output)
             self.assertEqual(
-                "packet-generation-required", output[-1]["reason_code"]
+                "packet-generation-required", action["reason_code"]
             )
-            code, _, errors = run_cli(*output[-1]["argv"][1:])
+            code, _, errors = run_cli(*action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
             mapper_query = json.loads(
                 (run_dir / "learning" / "mapper-query.json").read_text(
@@ -391,7 +403,8 @@ class MemoryMapperGateTests(unittest.TestCase):
                 EVALUATED_AT,
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
-            code, _, errors = run_cli(*output[-1]["argv"][1:])
+            action = single_run_next_action(output)
+            code, _, errors = run_cli(*action["argv"][1:])
             self.assertEqual(qh.EXIT_OK, code, errors)
             packet_path = run_dir / "mapper-packet.json"
             packet = json.loads(packet_path.read_text(encoding="utf-8"))

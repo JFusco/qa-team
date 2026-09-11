@@ -1,6 +1,6 @@
-"""Public constants for the browser-QA learning-loop v2 contract."""
+"""Public constants for the browser-QA learning-loop v3 contract."""
 
-MEMORY_SCHEMA_VERSION = "browser-qa-memory/v2"
+MEMORY_SCHEMA_VERSION = "browser-qa-memory/v3"
 # Console observations now participate in the same clean-break learning contract.
 OBSERVATION_SCHEMA_VERSION = MEMORY_SCHEMA_VERSION
 

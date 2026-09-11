@@ -1,4 +1,4 @@
-"""Shared exact browser-bootstrap observations for v10 CLI tests."""
+"""Shared exact browser-bootstrap observations for v11 CLI tests."""
 from __future__ import annotations
 
 import copy
@@ -18,6 +18,227 @@ def readable_probe() -> dict:
     }
 
 
+def browser_binding_attestation(
+    state: dict,
+    assignment_id: str,
+    *,
+    observed_at: str = LEASE_EVALUATED_AT,
+) -> dict:
+    """Build the exact sealed provider-open receipt for one reserved lane."""
+
+    assignment = next(
+        item
+        for item in state["assignment_locks"]
+        if item["assignment_id"] == assignment_id
+    )
+    lane = next(
+        item
+        for item in state["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    resource = next(
+        item
+        for item in state["browser_resources"]
+        if item["resource_id"] == assignment["browser_resource_id"]
+    )
+    generations = [
+        record["attestations"][0]["binding_generation"]
+        for record in state["browser_bindings"]
+        if record["attestations"][0]["assignment_id"] == assignment_id
+    ]
+    generation = max(generations, default=0) + 1
+    executor_role = (
+        "lead"
+        if lane["execution_mode"] == "lead-owned-degraded"
+        else "specialist"
+    )
+    expires_at = (
+        datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+        + timedelta(seconds=qh.BINDING_LEASE_SECONDS)
+    ).isoformat().replace("+00:00", "Z")
+    provider_observation = {
+        "assignment_id": assignment_id,
+        "browser_identity": resource["browser_identity"],
+        "provider_tab_id": resource["tab_id"],
+        "status": "attached",
+    }
+    return qh.seal_browser_binding_attestation(
+        {
+            "run_id": state["run_id"],
+            "assignment_id": assignment_id,
+            "assignment_role": assignment["role"],
+            "assignment_title": assignment["title"],
+            "roster_slot": assignment["roster_slot"],
+            "executor_role": executor_role,
+            "executor_title": (
+                state["lead"]["title"]
+                if executor_role == "lead"
+                else assignment["title"]
+            ),
+            "worker_ref_digest": qh.document_digest(
+                {"assignment_id": assignment_id, "worker": "test-fixture"}
+            ),
+            "binding_id": f"binding-{assignment_id}-{generation}",
+            "binding_generation": generation,
+            "attestation_sequence": 1,
+            "attestation_method": "open",
+            "status": "attached",
+            "browser_resource_id": resource["resource_id"],
+            "browser_identity": dict(resource["browser_identity"]),
+            "provider_tab_id": resource["tab_id"],
+            "tab_id_source": resource["tab_id_source"],
+            "readable_probe": readable_probe(),
+            "provider_attestation_digest": qh.document_digest(
+                provider_observation
+            ),
+            "evidence_ids": [f"binding-open-{assignment_id}-{generation}"],
+            "observed_at": observed_at,
+            "lease_expires_at": expires_at,
+        }
+    )
+
+
+def browser_binding_revocation(
+    state: dict,
+    assignment_id: str,
+    *,
+    observed_at: str = LEASE_EVALUATED_AT,
+    reason: str = "assignment-complete",
+) -> dict:
+    """Build the exact sealed provider revocation for an active binding."""
+
+    record = next(
+        item
+        for item in state["browser_bindings"]
+        if "revocation" not in item
+        and item["attestations"][0]["assignment_id"] == assignment_id
+    )
+    attestation = record["attestations"][-1]
+    return qh.seal_browser_binding_revocation(
+        {
+            "run_id": state["run_id"],
+            "assignment_id": assignment_id,
+            "binding_id": attestation["binding_id"],
+            "binding_generation": attestation["binding_generation"],
+            "status": "revoked",
+            "reason": reason,
+            "provider_attestation_digest": qh.document_digest(
+                {
+                    "assignment_id": assignment_id,
+                    "binding_id": attestation["binding_id"],
+                    "status": "revoked",
+                }
+            ),
+            "evidence_ids": [
+                f"binding-revoked-{reason}-{assignment_id}-"
+                f"{attestation['binding_generation']}"
+            ],
+            "observed_at": observed_at,
+        }
+    )
+
+
+def attest_fixture_browser_binding(
+    state: dict,
+    assignment_id: str,
+    *,
+    observed_at: str = LEASE_EVALUATED_AT,
+) -> dict:
+    """Apply the canonical attestation state transition in direct fixtures."""
+
+    attestation = browser_binding_attestation(
+        state, assignment_id, observed_at=observed_at
+    )
+    lane = next(
+        item
+        for item in state["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    updated_lane = dict(lane)
+    updated_lane.pop("content_digest", None)
+    updated_lane.update(
+        {
+            "revision": lane["revision"] + 1,
+            "status": "active",
+            "worker_ref_digest": attestation["worker_ref_digest"],
+            "binding_id": attestation["binding_id"],
+            "binding_generation": attestation["binding_generation"],
+            "last_transition_id": (
+                f"binding-attest-{assignment_id}-"
+                f"{attestation['binding_generation']}-1"
+            ),
+        }
+    )
+    updated = copy.deepcopy(state)
+    updated["assignment_lanes"] = qh.replace_assignment_lane(
+        updated["assignment_lanes"],
+        qh.validate_assignment_lane(qh.seal_artifact(updated_lane)),
+    )
+    updated["browser_bindings"] = qh.append_browser_binding_attestation(
+        updated["browser_bindings"], attestation
+    )
+    updated["generation"] += 1
+    return qh.validate_orchestration_state(qh.seal_artifact(updated))
+
+
+def revoke_fixture_browser_binding(
+    state: dict,
+    assignment_id: str,
+    *,
+    observed_at: str = LEASE_EVALUATED_AT,
+    reason: str = "assignment-complete",
+) -> dict:
+    """Apply the canonical binding-revocation transition in direct fixtures."""
+
+    revocation = browser_binding_revocation(
+        state, assignment_id, observed_at=observed_at, reason=reason
+    )
+    lane = next(
+        item
+        for item in state["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    if reason == "fallback":
+        updated_lane = qh.transition_assignment_to_lead_fallback(
+            lane,
+            revocation,
+            transition_id=(
+                f"binding-revoke-fallback-{assignment_id}-"
+                f"{lane['revision'] + 1}"
+            ),
+        )
+    else:
+        updated_lane = dict(lane)
+        updated_lane.pop("content_digest", None)
+        updated_lane.update(
+            {
+                "revision": lane["revision"] + 1,
+                "status": "reserved",
+                "worker_ref_digest": None,
+                "binding_id": None,
+                "binding_generation": None,
+                "recovery_attempts": 0,
+                "last_transition_id": (
+                    f"binding-revoke-complete-{assignment_id}-"
+                    f"{lane['revision'] + 1}"
+                ),
+            }
+        )
+        updated_lane = qh.validate_assignment_lane(
+            qh.seal_artifact(updated_lane)
+        )
+    updated = copy.deepcopy(state)
+    updated["assignment_lanes"] = qh.replace_assignment_lane(
+        updated["assignment_lanes"],
+        updated_lane,
+    )
+    updated["browser_bindings"] = qh.append_browser_binding_revocation(
+        updated["browser_bindings"], revocation
+    )
+    updated["generation"] += 1
+    return qh.validate_orchestration_state(qh.seal_artifact(updated))
+
+
 def bootstrap_observation(
     plan: dict,
     setup: dict | None = None,
@@ -30,7 +251,6 @@ def bootstrap_observation(
         else [
             {
                 "assignment_id": item["agent_id"],
-                "name": item["name"],
                 "title": item["title"],
                 "role": item["roles"][0],
                 "browser_resource_id": f"browser-{item['agent_id']}",
@@ -99,7 +319,6 @@ def bootstrap_observation(
                 "status": "attached",
                 "specialist": {
                     "agent_id": assignment_id,
-                    "name": assignment["name"],
                     "title": assignment["title"],
                     "role": assignment["role"],
                 },
@@ -131,6 +350,7 @@ def bootstrap_observation(
             "mid_turn_coordinate_handoff": True,
             "same_turn_resume": True,
             "collaboration_channel": True,
+            "max_concurrent_bindings": len(assignments),
             "evidence_ids": ["delegation-capability-probe"],
         },
         "allocations": [
@@ -190,7 +410,6 @@ def attachment_lease_observation(
         if segment["role"] == "lead"
         else {
             "agent_id": assignment_id,
-            "name": assignment["name"],
             "title": assignment["title"],
             "role": assignment["role"],
         }

@@ -345,10 +345,9 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
         "agent_assignments": [
             {
                 "agent_id": "functional-example",
-                "name": "Theo",
                 "title": "Functional QA Specialist",
                 "roster_slot": 1,
-                "task_label": "theo_functional_qa_specialist",
+                "task_label": "functional_qa_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["functional"],
@@ -356,10 +355,9 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
             },
             {
                 "agent_id": "regression-example",
-                "name": "Lena",
                 "title": "Regression QA Specialist",
                 "roster_slot": 1,
-                "task_label": "lena_regression_qa_specialist",
+                "task_label": "regression_qa_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["regression"],
@@ -367,10 +365,9 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
             },
             {
                 "agent_id": "ux-accessibility-example",
-                "name": "Iris",
                 "title": "UX & Accessibility Specialist",
                 "roster_slot": 1,
-                "task_label": "iris_ux_accessibility_specialist",
+                "task_label": "ux_accessibility_specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
                 "roles": ["ux-accessibility"],

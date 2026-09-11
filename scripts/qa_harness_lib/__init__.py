@@ -1,10 +1,13 @@
 """Public API for the browser-QA harness."""
 
 from . import cli as _cli
+from . import benchmark as _benchmark
 from . import cms as _cms
 from . import core as _core
 from . import memory as _memory
 from . import orchestration as _orchestration
+from . import performance as _performance
+from . import performance_summary as _performance_summary
 from . import remediation as _remediation
 from .execution import capture as _capture
 from .execution import finalization as _finalization
@@ -28,10 +31,13 @@ from .tickets import targets as _targets
 from .tickets import ticket_action as _ticket_action
 from .tickets import tracking as _tracking
 from .cli import *
+from .benchmark import *
 from .cms import *
 from .core import *
 from .memory import *
 from .orchestration import *
+from .performance import *
+from .performance_summary import *
 from .execution.capture import *
 from .execution.finalization import *
 from .execution.handoff import *
@@ -59,8 +65,11 @@ __all__ = list(
     dict.fromkeys(
         [
             *_core.__all__,
+            *_benchmark.__all__,
             *_memory.__all__,
             *_orchestration.__all__,
+            *_performance.__all__,
+            *_performance_summary.__all__,
             *_targets.__all__,
             *_capture.__all__,
             *_cms.__all__,

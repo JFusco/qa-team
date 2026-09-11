@@ -72,7 +72,6 @@ def validate_browser_identity_observation(
         path,
         required={
             "assignment_id",
-            "name",
             "title",
             "role",
             "agent_id",
@@ -87,7 +86,6 @@ def validate_browser_identity_observation(
     validate_agent_identity(
         {
             "agent_id": agent_id,
-            "name": observation["name"],
             "title": observation["title"],
             "role": observation["role"],
         },
@@ -250,7 +248,6 @@ def _validate_assignment(
         path,
         required={
             "assignment_id",
-            "name",
             "title",
             "roster_slot",
             "task_label",
@@ -275,7 +272,6 @@ def _validate_assignment(
     validate_assignment_identity(
         {
             "agent_id": assignment_id,
-            "name": assignment["name"],
             "title": assignment["title"],
             "role": assignment["role"],
             "roster_slot": assignment["roster_slot"],
