@@ -1,3 +1,16 @@
+## [1.7.0](https://github.com/JFusco/qa-team/compare/v1.6.0...v1.7.0) (2026-09-11)
+
+### Features
+
+* **browser:** add resumable assignment worker bindings ([316e016](https://github.com/JFusco/qa-team/commit/316e016ed01f14a9fda135927d48b0bf439c01ae))
+* **identity:** adopt role-only v11 contracts ([fb7928e](https://github.com/JFusco/qa-team/commit/fb7928e4f49e27f08d4fa48918f16a280e1aede8))
+* **orchestration:** add assignment lane CAS scheduling ([e1e8470](https://github.com/JFusco/qa-team/commit/e1e8470a8fc23b6977dee6437904a89cc274595e))
+* **performance:** add monotonic QA benchmarks ([1cc4dfb](https://github.com/JFusco/qa-team/commit/1cc4dfb60e2804bfc139f9e813161b7488abaf6f))
+
+### Bug Fixes
+
+* **orchestration:** accept parallel setup mode at bootstrap ([4791003](https://github.com/JFusco/qa-team/commit/4791003cb8f1d104e68a758fe24dfa23b16297e6))
+
 ## [1.6.0](https://github.com/JFusco/qa-team/compare/v1.5.2...v1.6.0) (2026-09-11)
 
 ### Features
