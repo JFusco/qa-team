@@ -200,6 +200,11 @@ def build_initial_orchestration_state(
                 "knowledge_wave": knowledge_waves[assignment_id],
             }
         )
+    if validated_plan.get("knowledge_policy") == "explicit":
+        rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+        case_risks = {case["case_id"]: rank[case["risk"]] for case in validated_plan["coverage"]}
+        for lock in assignment_locks:
+            lock["priority"] = max(case_risks[case_id] for case_id in lock["case_ids"])
     expected_ids = set(packets)
     if received_ids != expected_ids:
         missing = sorted(expected_ids - received_ids)

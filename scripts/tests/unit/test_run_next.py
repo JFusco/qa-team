@@ -467,7 +467,7 @@ class CanonicalRunNextTests(RunNextCliTestCase):
             plan_action = self._run_next(run_dir)
             self.assertEqual("plan-required", plan_action["reason_code"])
             self.assertEqual(
-                str(run_dir / "plan.json"),
+                str(run_dir / "plan-input.json"),
                 plan_action["required_input"]["path"],
             )
 

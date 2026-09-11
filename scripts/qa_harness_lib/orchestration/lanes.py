@@ -345,6 +345,7 @@ def select_conflict_free_ready_assignments(
             and set(assignment["knowledge_depends_on_assignment_ids"]).issubset(completed)
         ),
         key=lambda item: (
+            -item.get("priority", 0),
             item["knowledge_wave"],
             item["execution_wave"],
             item["assignment_id"],

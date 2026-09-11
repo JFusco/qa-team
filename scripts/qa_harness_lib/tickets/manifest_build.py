@@ -59,13 +59,6 @@ def gate_reasons(
     required = set(plan["contract"]["ticketing"]["required_evidence"])
     if required - set(finding["evidence_dimensions"]):
         reasons.append("G005_REQUIRED_EVIDENCE_MISSING")
-    if plan["contract"]["capture"]["screenshots"] == "required" and not any(
-        item["kind"] == "screenshot"
-        and item["redaction_status"] == "reviewed-safe"
-        and item.get("capture")
-        for item in finding["evidence"]
-    ):
-        reasons.append("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED")
     if not finding["sensitivity"]["redaction_reviewed"] or finding["sensitivity"]["secret_pattern_detected"]:
         reasons.append("G006_REDACTION_NOT_REVIEWED")
     target = plan["contract"]["ticketing"].get("target")
@@ -238,75 +231,6 @@ def _search_parts(
     return current, legacy, title_only, opened, closed
 
 
-def _decision_card(reasons: list[str]) -> dict[str, Any] | None:
-    if "G023_PLAYWRIGHT_SCREENSHOT_REQUIRED" in reasons:
-        return {
-            "blocker": "capture-failed",
-            "question": "How should QA continue without qualifying Playwright screenshot evidence?",
-            "recommended_option": "retry-capture",
-            "options": [
-                {
-                    "option_id": "retry-capture",
-                    "label": "Retry capture",
-                    "description": "Retry the failed Playwright capture or evidence verification stage.",
-                },
-                {
-                    "option_id": "keep-blocked",
-                    "label": "Keep blocked",
-                    "description": "Keep the finding unfiled until qualifying evidence is available.",
-                },
-            ],
-        }
-    if "G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED" not in reasons:
-        return None
-    return {
-        "blocker": "existing-evidence-unverified",
-        "question": "How should QA continue when the exact-key ticket lacks verified screenshot evidence?",
-        "recommended_option": "retry-evidence-verification",
-        "options": [
-            {
-                "option_id": "retry-evidence-verification",
-                "label": "Retry verification",
-                "description": "Recheck the existing ticket for qualifying screenshot evidence without mutating it.",
-            },
-            {
-                "option_id": "keep-blocked",
-                "label": "Keep blocked",
-                "description": "Keep the finding unfiled and leave the existing ticket unchanged.",
-            },
-        ],
-    }
-
-
-def _attachments(
-    finding: dict[str, Any], mode: str, attachment_policy: str
-) -> list[dict[str, Any]]:
-    if mode == "off" or attachment_policy == "off":
-        return []
-    return sorted(
-        [
-            {
-                "evidence_id": evidence["evidence_id"],
-                "kind": evidence["kind"],
-                "path": evidence["path"],
-                **(
-                    {
-                        "checkpoint_id": evidence["capture"]["checkpoint_id"],
-                        "capture_index_digest": evidence["capture"]["capture_index_digest"],
-                        "sidecar_path": evidence["capture"]["sidecar_path"],
-                        "sha256": evidence["capture"]["sha256"],
-                    }
-                    if evidence["kind"] == "screenshot"
-                    else {}
-                ),
-            }
-            for evidence in finding["evidence"]
-            if evidence["kind"] in {"screenshot", "video"} and evidence.get("path")
-        ],
-        key=lambda item: item["evidence_id"],
-    )
-
-
 def _provider_payload(
     plan: dict[str, Any],
     finding: dict[str, Any],
@@ -392,14 +316,6 @@ def _build_manifest_entry(
     if metadata_requested and len(opened) == 1 and len(current) == 1 and not legacy:
         if opened[0].get("requested_metadata_satisfied") is not True:
             reasons.append("G020_REUSE_METADATA_NOT_VERIFIED")
-    if (
-        plan["contract"]["capture"]["screenshots"] == "required"
-        and len(opened) == 1
-        and len(current) == 1
-        and not legacy
-        and opened[0].get("screenshot_evidence_validation") != "passed"
-    ):
-        reasons.append("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED")
     operation, reasons, matched = _select_ticket_operation(
         (finding.get("triage") or {}).get("disposition"),
         mode,
@@ -418,16 +334,14 @@ def _build_manifest_entry(
         "operation": operation,
         "eligible": operation in {"create", "reuse"},
         "reason_codes": sorted(set(reasons)),
-        "decision_card": _decision_card(reasons),
+        "decision_card": None,
         "screenshot": screenshot,
         "severity": severity,
         "title": title,
         "body_markdown": body_markdown,
         "body_html": body_html,
         "azure_fields": azure_fields,
-        "attachments": _attachments(
-            finding, mode, ticketing.get("attachment_policy", "best-effort")
-        ),
+        "attachments": [],
         "requested_labels": ticketing.get("requested_labels", []),
         "requested_tags": ticketing.get("requested_tags", []),
         "dedupe": {

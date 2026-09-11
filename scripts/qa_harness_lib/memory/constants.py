@@ -58,7 +58,8 @@ PROMOTION_POLICIES = {"guarded-hybrid"}
 ENVIRONMENT_CLASSES = {"local", "development", "test", "staging", "production"}
 LEARNING_MODES = {"off", "read-only", "read-write"}
 LEARNING_STATUSES = {"disabled", "complete", "partial", "blocked"}
-MEMORY_USE_OUTCOMES = {"applied", "consulted-no-change", "not-exercised"}
+# Retain legacy receipt values while distinguishing delivery from exercise.
+MEMORY_USE_OUTCOMES = {"applied", "consulted-no-change", "not-exercised", "delivered", "exercised"}
 MEMORY_VALIDATION_OUTCOMES = {"confirmed", "contradicted", "not-evaluated"}
 MEMORY_IMPACT_OUTCOMES = {
     "added-case",

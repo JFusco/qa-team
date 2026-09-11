@@ -23,7 +23,7 @@ MEMORY_ARTIFACT_KINDS = (
     "memory-promotion", "memory-catalog", "console-observations",
 )
 TEMPLATE_KINDS = (
-    "intake", "plan", "handoff", "triage", "tracker-scan", "ticket-results",
+    "intake", "plan-input", "plan", "handoff", "triage", "tracker-scan", "ticket-results",
     "fix-handoff", "commit-results", "pr-results", "retest-handoff",
     "decision-results", "resolution-results",
 )
@@ -48,6 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(
         dest="command", required=True, parser_class=JsonArgumentParser
     )
+
+    host_parser = sub.add_parser("execute-browser-queue", help="execute ready browser work through the exact-tab Playwright host")
+    host_parser.add_argument("--run-dir", type=Path, required=True)
+    host_parser.add_argument("--assignment-id", required=True)
+    host_parser.add_argument("--cdp-endpoint", required=True)
+    host_parser.add_argument("--max-actions", type=int, default=64)
 
     template_parser = sub.add_parser(
         "template", help="emit a starting contract template that must be resolved and validated"
@@ -198,11 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="record one Azure field read-back digest",
     )
     record_parser.add_argument("--field-verification-evidence")
-    record_parser.add_argument(
-        "--attachments-file",
-        type=Path,
-        help="JSON array recording each manifest screenshot/video as attached, unavailable, or failed",
-    )
+
     record_parser.add_argument("--verified", action="store_true")
     _add_action_authority_arguments(record_parser)
 
@@ -696,7 +698,7 @@ def _add_remediation_arguments(
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--tracker-scan", type=Path)
     _add_action_authority_arguments(parser)
-    parser.add_argument("--ticket-results", type=Path, required=True)
+    parser.add_argument("--ticket-results", type=Path)
     parser.add_argument("--remediation-plan", type=Path, required=True)
     parser.add_argument("--fix-handoffs-dir", type=Path, required=fixes_required)
     parser.add_argument("--commit-results", type=Path, required=commits_required)

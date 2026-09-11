@@ -9,7 +9,6 @@ from ..core import (
     PLAYWRIGHT_VERSION,
     SCHEMA_VERSION,
     document_digest,
-    finding_key,
 )
 
 

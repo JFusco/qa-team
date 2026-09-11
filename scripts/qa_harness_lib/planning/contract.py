@@ -388,16 +388,6 @@ def _validate_ticketing(
             f"{path}.ticketing.attachment_policy",
             {"best-effort", "required", "off"},
         )
-    expected_attachment_policy = {
-        "required": "required",
-        "best-effort": "best-effort",
-        "off": "off",
-    }[capture_mode]
-    if ticketing.get("attachment_policy") != expected_attachment_policy:
-        fail(
-            f"{capture_mode} screenshot runs require attachment_policy: {expected_attachment_policy}",
-            f"{path}.ticketing.attachment_policy",
-        )
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.ticketing.target")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):

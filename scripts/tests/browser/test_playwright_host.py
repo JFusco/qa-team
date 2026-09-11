@@ -1,0 +1,130 @@
+"""Real Chromium/CDP behavior of the shipped browser host; no synthetic observations."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import selectors
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from qa_harness_lib.orchestration.host_executor import HostFailure, PlaywrightHost  # noqa: E402
+
+FIXTURE = r'''
+const http = require('node:http');
+const {chromium} = require('@playwright/test');
+(async () => {
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, {'Content-Type': 'text/html'});
+    res.end('<html><body><label>Name<input aria-label="Name"></label><button onclick="this.textContent=\'Saved\'">Save</button><p>Real fixture</p></body></html>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const fs = require('node:fs');
+  const profilePath = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'qa-host-profile-'));
+  const context = await chromium.launchPersistentContext(profilePath, {headless: true, args: ['--remote-debugging-port=0']});
+  const browser = context.browser();
+  const page = await context.newPage();
+  await page.goto(origin);
+  const session = await page.context().newCDPSession(page);
+  const {targetInfo} = await session.send('Target.getTargetInfo');
+  const browserVersion = await session.send('Browser.getVersion');
+  const active = fs.readFileSync(profilePath + '/DevToolsActivePort','utf8').split('\n');
+  console.log(JSON.stringify({origin, target_id: targetInfo.targetId, endpoint:`http://127.0.0.1:${active[0]}`, browser_version: browserVersion.product, browser_identity: {browser_family:'chromium', profile_name:require('node:path').basename(profilePath), cdp_endpoint_id:active[1]}}));
+  process.stdin.once('data', async () => {await browser.close(); server.close(); fs.rmSync(profilePath, {recursive:true, force:true});});
+})().catch(error => {console.error(error); process.exit(1)});
+'''
+
+
+class BrowserFixture:
+    """A live HTTP + Chromium fixture with actual endpoint, target, version, and identity."""
+    def __init__(self):
+        self.process = subprocess.Popen(
+            ['node', '-e', FIXTURE], cwd=ROOT, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            env={**os.environ, 'PLAYWRIGHT_BROWSERS_PATH': '0'},
+        )
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.process.stdout, selectors.EVENT_READ)
+            if not selector.select(30):
+                self.process.kill()
+                _, error = self.process.communicate(timeout=5)
+                raise RuntimeError('Real browser fixture failed to start: ' + error)
+        line = self.process.stdout.readline()
+        if not line:
+            self.process.kill()
+            _, error = self.process.communicate(timeout=5)
+            raise RuntimeError(error)
+        self.connection = json.loads(line)
+
+    def close(self):
+        self.process.communicate('close\n', timeout=10)
+
+    def __enter__(self):
+        return self.connection
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class PlaywrightHostTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = BrowserFixture()
+        cls.connection = cls.fixture.connection
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.fixture.close()
+
+    def setUp(self):
+        self.host = PlaywrightHost()
+        self.host.call('attach', endpoint=self.connection['endpoint'], target_id=self.connection['target_id'], allowed_origins=[self.connection['origin']])
+
+    def tearDown(self):
+        self.host.close()
+
+    def operation(self, action, target, expected, parameters=None):
+        return self.host.call('execute', action={
+            'action': action, 'target': target, 'expected': expected,
+            'parameters': parameters or {}, 'timeout_ms': 2000, 'mutation': 'none',
+        })
+
+    def test_actual_accessibility_fill_click_and_relative_navigation(self):
+        ready = self.operation('accessibility-readiness', {'kind': 'document'}, {'predicate': 'accessible', 'value': True})
+        self.assertEqual(True, ready['observed']['value'])
+        self.assertEqual(self.connection['target_id'], ready['target_id'])
+        filled = self.operation('fill', {'kind': 'label', 'value': 'Name'}, {'predicate': 'value-equals', 'value': 'Ada'}, {'value': 'Ada'})
+        self.assertEqual('Ada', filled['observed']['value'])
+        clicked = self.operation('click', {'kind': 'role', 'role': 'button', 'name': 'Save', 'exact': True}, {'predicate': 'url-equals', 'value': self.connection['origin'] + '/'})
+        self.assertEqual(self.connection['origin'] + '/', clicked['observed']['value'])
+        text = self.operation('assert-text', {'kind': 'text', 'value': 'Saved'}, {'predicate': 'text-equals', 'value': 'Saved'})
+        self.assertEqual('Saved', text['observed']['value'])
+        navigated = self.operation('navigate', {'kind': 'url', 'value': '/next'}, {'predicate': 'url-equals', 'value': '/next'})
+        self.assertEqual('/next', navigated['observed']['value'])
+
+    def test_scope_escape_and_unproved_mutation_are_not_executed(self):
+        self.assertFalse(self.host.call('preflight', action={'action': 'click', 'expected': {'predicate': 'mutation-applied', 'value': True}})['supported'])
+        with self.assertRaises(HostFailure):
+            self.operation('navigate', {'kind': 'url', 'value': 'http://outside.invalid'}, {'predicate': 'url-equals', 'value': 'http://outside.invalid'})
+        actual = self.operation('assert-url', {'kind': 'url', 'value': self.connection['origin']}, {'predicate': 'url-equals', 'value': self.connection['origin']})
+        self.assertTrue(actual['url'].startswith(self.connection['origin']))
+
+    def test_mismatched_browser_endpoint_identity_is_rejected(self):
+        other = PlaywrightHost()
+        try:
+            with self.assertRaises(HostFailure):
+                other.call('attach', endpoint=self.connection['endpoint'], target_id=self.connection['target_id'], allowed_origins=[self.connection['origin']], expected_cdp_endpoint_id='/devtools/browser/another-browser')
+        finally:
+            other.close()
+
+    def test_exact_target_required(self):
+        other = PlaywrightHost()
+        try:
+            with self.assertRaises(HostFailure):
+                other.call('attach', endpoint=self.connection['endpoint'], target_id='not-the-tab', allowed_origins=[self.connection['origin']])
+        finally:
+            other.close()

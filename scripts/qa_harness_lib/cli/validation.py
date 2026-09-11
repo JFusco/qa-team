@@ -34,7 +34,7 @@ from ..orchestration import (
 )
 from ..orchestration.storage import validate_run_layout
 from ..planning.intake import validate_intake
-from ..execution.ledger import load_handoffs, validate_canonical_ledger
+from ..execution.ledger import validate_canonical_ledger
 from ..planning.plan import validate_plan
 from ..planning.routing import validate_agent_packet
 from ..remediation.pr import (

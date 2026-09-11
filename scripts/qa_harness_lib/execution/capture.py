@@ -7,8 +7,8 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Iterable
-from urllib.parse import unquote, urlsplit
+from typing import Any
+from urllib.parse import urlsplit
 
 from ..core import (
     CAPTURE_FILENAME_RE,
@@ -297,7 +297,7 @@ def _validate_capture_runtime(
     expect_string(index["locale"], f"{path}.locale")
     expect_string(index["timezone_id"], f"{path}.timezone_id")
     expect_enum(index["color_scheme"], f"{path}.color_scheme", {"light", "dark", "no-preference"})
-    persona_id = expect_stable_id(index["persona_id"], f"{path}.persona_id")
+    expect_stable_id(index["persona_id"], f"{path}.persona_id")
     git_sha = expect_string(index["git_sha"], f"{path}.git_sha")
     if not GIT_SHA_RE.fullmatch(git_sha):
         fail("git_sha must be a full lowercase commit SHA", f"{path}.git_sha")

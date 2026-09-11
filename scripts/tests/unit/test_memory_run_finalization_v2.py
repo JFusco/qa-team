@@ -27,7 +27,6 @@ from qa_harness_lib.memory.configuration import (
     LEARNING_REPORT_RELATIVE_PATH,
     MEMORY_PROMOTION_RELATIVE_PATH,
     MEMORY_REVIEW_QUEUE_RELATIVE_PATH,
-    enable_memory,
 )
 from qa_harness_lib.memory.candidates import derive_memory_candidates
 from qa_harness_lib.memory.doctor import diagnose_memory
@@ -208,7 +207,7 @@ class MemoryRunFinalizationV2Tests(unittest.TestCase):
                         "target_case_id": "checkout.rapid-submit.desktop",
                         "target_assignment_id": "functional-a", "target_agent_id": "functional-a",
                         "target_agent_title": "Functional QA Specialist", "target_agent_role": "functional",
-                        "use": "consulted-no-change",
+                        "use": "delivered",
                         "validation": "confirmed",
                         "evidence_ids": ["ev-a-console", "ev-a-network", "ev-a-ui"],
                     },
@@ -218,7 +217,7 @@ class MemoryRunFinalizationV2Tests(unittest.TestCase):
                         "target_case_id": "checkout.regression.desktop",
                         "target_assignment_id": "regression-a", "target_agent_id": "regression-a",
                         "target_agent_title": "Regression QA Specialist", "target_agent_role": "regression",
-                        "use": "consulted-no-change",
+                        "use": "delivered",
                         "validation": "not-evaluated",
                         "evidence_ids": [],
                     },
@@ -228,7 +227,7 @@ class MemoryRunFinalizationV2Tests(unittest.TestCase):
                         "target_case_id": "checkout.ux.desktop",
                         "target_assignment_id": "ux-accessibility-a", "target_agent_id": "ux-accessibility-a",
                         "target_agent_title": "UX & Accessibility Specialist", "target_agent_role": "ux-accessibility",
-                        "use": "consulted-no-change",
+                        "use": "delivered",
                         "validation": "not-evaluated",
                         "evidence_ids": [],
                     },
@@ -290,51 +289,35 @@ class MemoryRunFinalizationV2Tests(unittest.TestCase):
                 _reduce(value)
 
             self.assertEqual(
-                "MEMORY_CONTRADICTION_RECORD_CONFLICT",
+                "LEARNING_FINALIZATION_TRANSACTION_CONFLICT",
                 raised.exception.error_code,
             )
             self.assertEqual(catalog, value["store"].load())
 
-    def test_contradiction_quarantines_exact_active_revision_and_stays_held(self) -> None:
+    def test_product_regression_preserves_active_workflow_and_failure_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             value = _prepared(Path(temporary), contradiction=True)
-
-            learning = _reduce(value)
-
-            catalog = value["store"].load()
-            contradicted = next(
-                item
-                for item in catalog["records"]
+            _reduce(value)
+            stored = next(
+                item for item in value["store"].load()["records"]
                 if item["memory_id"] == value["record"]["memory_id"]
             )
-            self.assertEqual("quarantined", contradicted["status"])
+            self.assertEqual("active", stored["status"])
+            failures = [
+                row for row in value["feedback"]["entries"]
+                if row["comparison"]["product_conformance"] == "fail"
+            ]
+            self.assertTrue(failures)
+            for row in failures:
+                self.assertEqual("not-evaluated", row["validation"])
+                self.assertTrue(row["evidence_ids"])
             quarantine = validate_contradiction_quarantine(
                 _read(value["run_dir"] / CONTRADICTION_QUARANTINE_RELATIVE_PATH),
-                session=value["session"],
-                feedback=value["feedback"],
-                candidates=_read(
-                    value["run_dir"] / LEARNING_CANDIDATES_RELATIVE_PATH
-                ),
+                session=value["session"], feedback=value["feedback"],
+                candidates=_read(value["run_dir"] / LEARNING_CANDIDATES_RELATIVE_PATH),
             )
-            self.assertEqual("pending", quarantine["status"])
-            self.assertEqual(
-                [value["record"]["memory_id"]],
-                [item["memory_id"] for item in quarantine["quarantined"]],
-            )
-            queue = _read(value["run_dir"] / MEMORY_REVIEW_QUEUE_RELATIVE_PATH)
-            queued = {item["candidate_id"] for item in queue["held"]}
-            self.assertTrue(
-                set(quarantine["quarantined"][0]["review_candidate_ids"])
-                <= queued
-            )
-            self.assertEqual("partial", learning["status"])
-            self.assertEqual("memory-review", learning["next_action"])
-            self.assertEqual("contradicted", learning["trace"][0]["validation"])
-            promotion = _read(
-                value["run_dir"] / MEMORY_PROMOTION_RELATIVE_PATH
-            )
-            held_ids = {item["memory_id"] for item in promotion["held"]}
-            self.assertIn(value["record"]["memory_id"], held_ids)
+            self.assertEqual("complete", quarantine["status"])
+            self.assertEqual([], quarantine["quarantined"])
 
     def test_generic_promotion_quarantine_is_routed_to_review(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

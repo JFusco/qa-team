@@ -13,13 +13,13 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Reviews responsive UX, keyboard and focus behavior, semantics, content clarity, and accessibility.
 - Correlates visible behavior with redacted console and network evidence from the first Lead browser call through cleanup, including recovered user-visible 404s.
 - Uses single-owner browser leases, post-claim accessibility verification, bounded calls, immutable call sidecars, one narrow access-recovery probe, and automatic Lead takeover.
-- Captures screenshots best-effort from the observing session, with pinned Playwright available for assertion-backed deterministic evidence when it was already part of the authorized path; an image failure never hides an otherwise supported defect. Interactive screenshots remain contextual unless they carry the bindings required for a manifest attachment.
+- Captures screenshots best-effort from the observing session, with pinned Playwright available for assertion-backed deterministic evidence when it was already part of the authorized path; an image failure never hides an otherwise supported defect. Capture bindings remain available for visual verification and retesting.
 - Produces deterministic version-neutral run storage, isolated physical-agent packets, validated handoff receipts, finding identities, ticket manifests, and separate product/orchestration verdicts.
 - Automatically recalls, delivers, audits, and retains bounded QA knowledge when an ignored project-local learning configuration enables it.
 - Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
 - Resolves human CMS authoring against one executable adapter catalog, then gives a dedicated worker only the selected profile, exact tenant boundary, generated lifecycle, and read-only corroboration allowlist.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
-- Optionally carries verified tickets through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
+- Optionally carries validated findings through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
 
 ## Team roles
 
@@ -33,39 +33,27 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 | CMS authoring tester | Runs alone for human form, constraint, placement, workflow, preview, localization/versioning, or authorized publish-propagation criteria. |
 | Fixer (full-loop only) | Implements one authorized root-cause cluster in an isolated worktree and returns evidence to the Lead. |
 
-The mapper runs only when its risk triggers apply. Functional, regression, UX/accessibility, and CMS roles are likewise invoked only when routed cases need them. Compatible non-CMS logical roles may share one physical agent only when their model and effort match, their complete coverage `variants` objects are identical, and no independence rule applies; CMS coverage always receives a dedicated physical worker. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
+The mapper runs only when its risk triggers apply. Functional, regression, UX/accessibility, and CMS roles are likewise invoked only when routed cases need them. The compiler groups compatible same-role cases by variants, model, effort, and independence requirements. Each assignment has one role. Specialists return immutable evidence handoffs. Only the Lead may merge findings, make duplicate decisions, or publish tickets.
 
-## Ticket modes
+## Optional tickets and deterministic results
 
-| Mode | Behavior |
-| --- | --- |
-| `draft` | Default. Produces complete previews without external writes: provider-specific when the target is resolved, preliminary and provider-neutral otherwise. A later digest-bound `FILE` selection may authorize only those reviewed items; `FIX` is offered only in a separately remediation-authorized `auto` run. |
-| `auto` | Prepares eligible provider work under an explicitly authorized run contract, but still requires the final digest-bound `FILE` or `FIX` selection before any external ticket write. |
-| `off` | Produces no ticket-formatted output and performs no tracker search or write. |
+Ordinary QA defaults to `off`: no provider setup, tracker searches, or ticket questions. Requested `draft` mode prepares provider-specific drafts when a target is resolved; requested `auto` mode permits the existing bounded filing workflow after digest-bound `FILE` selection. `FIX` authorizes remediation separately and never implies a ticket write.
 
-Each run uses at most one ticket provider. The user chooses GitHub Issues or Azure Boards and supplies its exact destination; the Lead never infers a provider or mirrors a finding into both systems. If both are available but neither is selected, the Lead asks which one to use before provider-specific search, formatting, or filing. Ticket authority does not include assignment, closure, comments, branches, pull requests, or unrelated tracker changes. Full-loop remediation is a separate explicit authorization for one exact GitHub or Azure Repos source repository and base commit.
+The generated final handoff always includes coverage, issues found, tickets ready to cut, findings not ready, and actual ticket delivery. Every accepted finding has a stable ID and one disposition. Ticket readiness is `ready`, `needs-info`, or `not-applicable` with reasons. Ready rows contain complete drafts, exact destinations, and validated metadata. A ready draft remains distinct from a created ticket; successful delivery includes verified IDs/URLs.
 
-If the request omits ticket routing, the Lead asks near the start whether to use `draft`, `auto`, or `off` and, when tickets are wanted, which GitHub `owner/repo` or Azure organization/project should receive them. QA findings use Azure work-item type `Bug` unless another existing type is explicitly requested. QA can continue safely with provider-neutral drafts while that answer is pending; no tracker search or write occurs until the route and authority are explicit.
-
-After browser review, specialists surface evidence-backed candidate findings to the Lead. The Lead reproduces and triages them, merges related findings, and removes sensitive data in every mode. When a ticket target is resolved, the Lead performs the read-only exact-key/title scan before offering `FILE` or `FIX`, including for a draft that may be selected later. An unresolved draft remains provider-neutral and unscanned; `off` reports findings without tracker search or ticket formatting.
-
-Every completed QA response ends with **Ticket status and next step**. It states whether tracker writes occurred, gives each validated finding a disposition and link or reason, and provides the exact continuation. It first renders a developer action board—`ID | Finding | Classification | Severity | Impact | Evidence | Screenshot | Ticket readiness | Fix readiness | Recommended action`—then the complete proposed ticket content. Each actionable row visibly names the exact destination, labels/tags, existing ticket ID/URL when reuse is offered, and source path/base identity when `FIX` is offered. `run-next` emits an `input-required` action for an exact `browser-qa-action-selection-input/v1` artifact containing the bound `review_id` plus disjoint `file` and `fix` ID arrays; empty arrays select no work, and only unmentioned actionable items are deferred. `action-selection` validates and seals that typed artifact. Immediately before each provider operation, `ticket-action` revalidates the entire current authority chain and emits the only payload the provider may receive. Stale review IDs or changed payloads, targets, or revisions are rejected before external writes.
-
-GitHub findings use a normal structured Markdown issue body. Every provider payload carries equivalent preconditions, numbered reproduction steps, actual/expected behavior, browser/version, OS, viewport or screen size, environment/build, persona, evidence, and acceptance criteria. Azure Boards keeps that content in `System.Description`; `Bug` items additionally populate native **Repro Steps** and **System Info** fields. Before a Bug write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads every mapped field back and records exact content digests and verification evidence before calling the result complete.
-
-Screenshots default to best-effort. Capture immediately from the browser session that observed the problem and never open another session solely for an image. Every successful Playwright locator capture retains its sidecar and digest proof, and every successful provider attachment is verified. Capture or attachment failure is recorded verbatim in the draft but does not hide or block an otherwise supported defect unless the run explicitly sealed screenshots as required.
+Screenshots remain QA evidence for reports and independent retests. Ticket upload, attachment retry, and remote-image verification are removed. Missing ticket attachments never block readiness. See [findings and ticketing](references/findings-and-ticketing.md) for the optional provider boundary.
 
 ## Full-loop remediation
 
-Set remediation to `auto` only when the request explicitly authorizes source changes, branches, pushes, and draft pull requests. Authorized runs require an exact ticket target plus a digest-bound `FIX` selection and follow this progression:
+Set remediation to `auto` only when the request explicitly authorizes source changes, branches, pushes, and draft pull requests. Authorized runs require an exact source repository/base plus a digest-bound `FIX` selection and follow this progression:
 
 ```text
-find issues -> surface findings -> create or reuse verified tickets
+find issues -> validate findings -> select fixes
             -> isolate root-cause fixes -> draft PRs -> independent browser retest
             -> ready for review, or a selectable decision when unsafe/unresolved
 ```
 
-One finding becomes one fix cluster unless direct evidence supports a shared root cause. Fixers work in `codex/qa-fix-<cluster-id>` worktrees from the bound base commit; the Lead alone validates commits, commits, pushes, creates PRs, and updates tickets. Repository commitlint, hooks, and contribution rules take precedence. Without them, commits use Conventional Commits with `Refs`, `QA-Run`, and `Tests` trailers.
+One finding becomes one fix cluster unless direct evidence supports a shared root cause. Fixers work in `codex/qa-fix-<cluster-id>` worktrees from the bound base commit; the Lead alone validates commits, commits, pushes, creates PRs, and verifies any optional ticket links. Repository commitlint, hooks, and contribution rules take precedence. Without them, commits use Conventional Commits with `Refs`, `QA-Run`, and `Tests` trailers.
 
 PRs begin as drafts. A digest-bound repository template wins when unambiguous; otherwise `qa-fix-pr/v1` renders Summary, Root Cause, Changes, Linked Findings and Tickets, Repository Checks, Browser Retest, Evidence, Risk and Regression Scope, Rollback, and Checklist sections. Lead-owned commit results bind the actual SHA and parent to the validated message and patch. Provider read-back must match that commit plus the sealed title/body/base/head/draft manifest. A PR becomes ready only after repository checks and an independent regression agent—different from the Fixer—passes browser retesting and a second provider read-back proves ready state. Automatic merge, deployment, release, destructive migration, force-push, assignment, and pre-merge ticket closure remain outside the authority.
 
@@ -191,19 +179,26 @@ Do not choose an assignment or browser operation, compose a command, infer a pha
 
 Every delivered case/record binding receives a harness-derived feedback row:
 
-- use: `applied`, `consulted-no-change`, or `not-exercised`;
-- validation: `confirmed`, `contradicted`, or `not-evaluated`;
+- use: `delivered`, `exercised`, `applied`, or `not-exercised`;
+- memory validation: `confirmed`, `contradicted`, or `not-evaluated`;
+- product conformance: `pass`, `fail`, or `not-evaluated`;
 - impact: `focused-retest`, `annotation-only`, or `none`.
 
-The feedback reducer accepts no caller-authored outcome or witness input. Each packet binding carries a deterministic effect ID plus its exact case, action, and checkpoint targets. From persisted packet bytes, validation receipts, the canonical ledger, and exact console annotations, the reducer derives `not-exercised/none`, `consulted-no-change/none`, `applied/focused-retest`, or `applied/annotation-only`; unsupported impact claims are unavailable. It emits a sealed `memory-feedback-comparison` for each binding. An exact workflow assertion is confirmed only when all bound checkpoint statuses pass and contradicted only when a bound status fails; an exact fresh finding occurrence can confirm its matching history. Claims without a machine-comparable result are forced to `not-evaluated` and held, so they cannot quarantine a record. Confirmations and contradictions carry the complete current attempt, checkpoint, and evidence set. `run-next` selects `learning-feedback` directly. Finalization recomputes every effect and comparison against persisted authority; enum flips, target tampering, partial witness sets, recomputed delivery, and hand-authored delivery claims fail closed.
+The feedback reducer accepts no caller-authored outcome or witness input. A remembered workflow that matches an existing plan is `exercised` when its compiled actions execute, with impact `none`: matching execution does not establish that memory changed coverage or saved time. Other physically delivered bindings report `delivered`; unused bindings report `not-exercised`. Explicit Mapper probes compiled from memory retain `applied/focused-retest`, and exact fresh console annotations retain `applied/annotation-only`, because their additional actions are traceable to that record. Legacy `consulted-no-change` receipts remain readable.
 
-Knowledge dependencies are not caller-authored scheduling prose. For each target assignment, the harness requires every strictly higher-risk assignment that shares a scope as a predecessor; same-risk and cross-scope assignments remain parallel. It validates that exact projection separately from resource locks and derives the wave DAG. Before a dependent claim, `run-next` validates every predecessor handoff and receipt and materializes the sealed peer supplement automatically.
+Each binding contains a sealed `memory-feedback-comparison`. Its `derived_validation` describes memory validity; `product_conformance` describes the observed application. An exact workflow can be confirmed when every bound checkpoint passes. A failing checkpoint or Mapper probe records product conformance `fail` and keeps memory validity `not-evaluated`, with failure evidence retained: a product regression alone does not invalidate or quarantine the testing procedure. Finding occurrence can confirm matching finding history; unprovable claims remain unevaluated. The learning summary reports product-conformance counts separately from memory validation and use. These count feedback bindings and Mapper records; unique case coverage remains in the product report. Finalization recomputes these outcomes against persisted packets, receipts, and typed execution evidence; authored outcome changes and forged witnesses fail closed.
+
+New runs start with `python3 scripts/qa_harness.py template --kind plan-input --run-id RUN_ID --out RUN_DIR/plan-input.json`. Resolve its contract, workflows, and coverage, then use the emitted `agent-packets` command. Physical assignments are compiler output; the intent template contains none. The historical `template --kind plan` remains available for explicitly assigned artifacts.
+
+For newly compiled plans, `depends_on_case_ids` declares real prerequisites; the compiler derives assignment dependencies and rejects cycles. Case risk orders ready assignments without adding wait edges. Resource locks still serialize shared tabs, authentication state, and mutable records. Before a declared dependent claim, `run-next` validates predecessor handoffs and receipts and materializes the sealed peer supplement automatically. Historical plans without `knowledge_policy: explicit` retain their original risk-ordered dependency projection.
 
 Only typed finding, blocker, unexplained console/network, contradiction, and checkpoint-gap signals can enter a supplement. Signals carry canonical IDs and evidence references, never a free-form summary. A clean predecessor still produces a zero-insight supplement whose `predecessor_authority` proves that every required handoff and receipt was evaluated. Same-run peer mediation remains active when cross-run memory is `off`; it uses the sealed run session but reads and writes no catalog. Same-wave, started, stale, cross-scope, secret-like, or oversized delivery is rejected. An exact known-console match annotates fresh evidence and never removes it.
 
 A complete `read-write` finalization first seals `learning/finalization-transaction.json`, then derives candidates, quarantines contradicted prior records, and assigns every candidate a structured `promotion_basis`. Eligible validated finding facts, safe aggregates, and workflows whose every structural source descriptor exactly matches a requirement or user instruction in the sealed intake auto-promote. Browser-observed workflows, workflows with incomplete or unbound source provenance, and known-console rules are held in `learning/review-queue.json`. A plan-authored source label alone is not promotion authority. Catalog mutation is compare-and-swap guarded and an interrupted run can resume only along the transaction's exact before/intermediate/after digest lineage. `run-next` exposes one exact review-input schema: an exhaustive `approve|reject|hold` decision for every queued candidate, with owner and rationale. `memory-review` is one-shot and terminal; it never rewrites an immutable approval in a repeated review loop.
 
 The run-local proof lives under `learning/`: session, maintenance, mapper and plan queries/results, selection, plan impact, peer insights, console annotations, feedback, `finalization-transaction.json`, candidates, contradiction quarantine, `promotion.json`, `review-queue.json`, and `report.json`. Reviewed decisions never overwrite that lineage; they first seal `review-transaction.json`, then produce `review-promotion.json`, `review-receipt.json`, and `reviewed-report.json`. The current report traces `source run → memory record → case/agent → use/validation → fresh evidence` and reports catalog health. Its target-agent rows retain stable assignment/agent IDs while projecting the fixed roster `title` and `role` only from the exact-validated packet index.
+
+The namespace's sealed `catalog.json` is the sole current-record authority. Retrieval reads it directly, uses deterministic qualification/ranking, and emits a constant `json` backend diagnostic. There is no disposable SQLite index or duplicate current-record/object tree to build or repair. Existing v3 catalogs remain readable; legacy index and mirror files are ignored and left untouched, as are retained source evidence and promotion history. Catalog writes still use interprocess locking, atomic replacement, generation checks, and compare-and-swap digests.
 
 Retrieval qualifies exact finding, case, checkpoint, action, workflow, scope, or state matches. Module, route, and term matches need corroborating context. Browser/persona-only matches are Mapper fallback and never reach specialists. Results distinguish empty catalog, incompatibility, expiry, weak relevance, and count/byte omissions.
 
@@ -298,7 +293,9 @@ pnpm validate
 | `pnpm run capture:doctor` | Verify the exact pinned Playwright package and hermetic Chromium runtime. |
 | `pnpm run cms:catalog` | Validate the executable CMS catalog, profiles, provenance, and registered certificate integrity. |
 | `pnpm run cms:certifications` | Run the release certification check. Hard-fails only when `require_all_profiles_for_release` is true in the CMS catalog; currently deferred until live adapter certificates exist. |
-| `pnpm test` / `pnpm run test:unit` | Run the Python unit suite. |
+| `pnpm test` | Run all unittest layers. |
+| `pnpm run test:unit` / `pnpm run test:integration` / `pnpm run test:browser` | Run one explicit unittest layer. |
+| `pnpm run lint:python` / `pnpm run typecheck:python` | Run development-only Ruff and gradual mypy checks. |
 | `pnpm run test:fast` | Run the fast unit-test lane. |
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |
 | `pnpm validate` | Run the full local repository validation. |
@@ -311,6 +308,8 @@ pnpm validate
 | `pnpm run release:dry` | Run semantic-release without publishing. |
 
 GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint` for PR delivery. Non-main, non-wiki branch pushes also run `Create or update PR / pr`, which creates a deterministic draft PR with `PR_BOT_TOKEN`; optional PR AI remains disabled unless explicitly configured. Main pushes run frozen install, pinned Chromium install, release preflight, full `verify:ci`, then private `semantic-release`: changelog, version files, release commit/tag, and GitHub Release only (`npmPublish: false`, with no npm token or OIDC). Branch protection remains repository-managed and is not changed by this project.
+
+See [the simplification execution record](docs/qa-execution-simplification.md) for current test boundaries, the scheduling measurement, and retained limitations.
 
 ## Repository layout
 

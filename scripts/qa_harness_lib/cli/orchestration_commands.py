@@ -39,10 +39,8 @@ from ..orchestration import (
     validate_browser_bootstrap_bindings,
 )
 from ..orchestration.scheduler import schedule_ready_assignments
-from ..orchestration.run_next_authority import (
-    load_orchestration_state as _load_state,
-)
 from ..orchestration.run_next import reduce_run_next
+from ..orchestration.run_next_snapshot import load_run_next_snapshot
 from ..orchestration.run_next_batch import build_run_next_batch
 from ..orchestration.mapper_execution import (
     load_mapper_packet_authority,
@@ -51,6 +49,7 @@ from ..orchestration.mapper_execution import (
 )
 from ..planning.escalation import escalate_delegated_model_rejection
 from ..planning.plan import validate_plan
+from ..planning.compiler import compile_plan_assignments
 from ..planning.routing import (
     build_agent_packet_index,
     build_agent_packets,
@@ -116,7 +115,7 @@ def agent_packets(args: Any, emit: Emit) -> int:
     """Write only isolated specialist packets into a validated stable run."""
 
     run_dir, run_id = validated_run_dir(args.run_dir)
-    plan = validate_plan(read_json(args.plan), "plan:$")
+    plan = compile_plan_assignments(read_json(args.plan))
     _require_plan_run(plan, run_id)
     session = load_run_learning_session(run_dir)
     if session["effective_mode"] != "off":
@@ -470,12 +469,8 @@ def run_next(args: Any, emit: Emit) -> int:
                 run_dir, evaluated_at=args.evaluated_at
             )
             expected_report = rederive_persisted_final_report(finalization_args)
-    state_path = _canonical_state_path(run_dir)
-    state = (
-        _load_state(run_dir, allow_open_final=True)
-        if state_path.is_file() and not state_path.is_symlink()
-        else None
-    )
+    snapshot = load_run_next_snapshot(run_dir, evaluated_at=args.evaluated_at)
+    state = snapshot.state
     if state is not None and args.assignment_id is not None:
         assignment_id = expect_stable_id(args.assignment_id, "assignment_id")
         matches = [
@@ -518,6 +513,10 @@ def run_next(args: Any, emit: Emit) -> int:
                     run_dir,
                     evaluated_at=args.evaluated_at,
                     expected_final_report=expected_report,
+                    snapshot=snapshot,
+                    verify_child_report=lambda child, when: rederive_persisted_final_report(
+                        canonical_run_finalization_args(child, evaluated_at=when)
+                    ),
                 )
             )
         else:
@@ -542,6 +541,10 @@ def run_next(args: Any, emit: Emit) -> int:
                     run_dir,
                     evaluated_at=args.evaluated_at,
                     expected_final_report=expected_report,
+                    snapshot=snapshot,
+                    verify_child_report=lambda child, when: rederive_persisted_final_report(
+                        canonical_run_finalization_args(child, evaluated_at=when)
+                    ),
                     assignment_id=assignment_id,
                 )
                 for assignment_id in dispatchable
@@ -552,6 +555,10 @@ def run_next(args: Any, emit: Emit) -> int:
                 run_dir,
                 evaluated_at=args.evaluated_at,
                 expected_final_report=expected_report,
+                    snapshot=snapshot,
+                    verify_child_report=lambda child, when: rederive_persisted_final_report(
+                        canonical_run_finalization_args(child, evaluated_at=when)
+                    ),
                 assignment_id=args.assignment_id,
             )
         )

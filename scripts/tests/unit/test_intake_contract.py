@@ -154,6 +154,21 @@ class IntakeContractTests(unittest.TestCase):
         simple_intake["complexity"]["reasons"] = ["The single observable check is fully specified."]
         qh.validate_intake(qh.seal_artifact(simple_intake))
 
+    def test_simple_check_still_gates_material_expected_behavior(self) -> None:
+        plan = plan_fixture(mode="off")
+        question = intake_question("single-step-expectation", roles=["functional"])
+        install_open_intake(plan, [question])
+        intake = copy.deepcopy(plan["contract"]["intake"])
+        intake.pop("content_digest")
+        intake["complexity"]["signals"] = []
+        validated = qh.validate_intake(qh.seal_artifact(intake))
+        gates = qh.blocking_intake_questions(validated)
+        self.assertEqual(["single-step-expectation"], gates["roles"]["functional"])
+        self.assertNotIn("regression", gates["roles"])
+        intake["complexity"]["interview_required"] = False
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_intake(qh.seal_artifact(intake))
+
     def test_batches_are_bounded_and_choice_questions_recommend_an_option(self) -> None:
         intake = copy.deepcopy(plan_fixture(mode="draft")["contract"]["intake"])
         intake.pop("content_digest")

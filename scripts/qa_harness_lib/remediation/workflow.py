@@ -3,23 +3,16 @@ from __future__ import annotations
 
 import re
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Iterable
-from urllib.parse import unquote, urlsplit
+from typing import Any, Iterable
 
 from ..core import (
-    EXIT_TICKET_CONFLICT,
     EXIT_VALIDATION,
     FIX_STATUS_VALUES,
     GIT_SHA_RE,
     HarnessError,
-    PR_STATUS_VALUES,
-    PR_TEMPLATE_VERSION,
     SCHEMA_VERSION,
     canonical_json,
-    canonical_text,
-    digest,
     document_digest,
-    expect_bool,
     expect_digest,
     expect_enum,
     expect_int,
@@ -38,21 +31,8 @@ from ..core import (
 )
 from ..execution.ledger import validate_ledger
 from .support import latest_fix_handoffs, remediation_decision, validate_retry_lifecycle
-from .retest import (
-    build_decision_queue,
-    load_retest_handoffs,
-    validate_decision_results,
-    validate_resolution_results,
-    validate_retest_handoff,
-)
 from ..tickets.manifest import validate_manifest
-from ..tickets.action_review import (
-    selected_actions_by_tracking,
-    validate_action_authority,
-    validate_selected_ticket_results,
-)
-from ..tickets.ticket_action import ticket_action_digests_by_tracking
-from ..tickets.tracking import effective_ticket_operation, validate_ticket_results
+from ..tickets.action_review import validate_action_authority
 
 __all__ = [
     "build_remediation_plan",
@@ -76,6 +56,11 @@ def build_remediation_plan(
     action_review: dict[str, Any] | None = None,
     action_selection: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Build repair authority solely from findings and the current FIX selection.
+
+    ``results`` is a deprecated, ignored compatibility parameter. Ticket
+    delivery is validated independently and cannot authorize or gate a repair.
+    """
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
     validated_review, validated_selection = validate_action_authority(
@@ -93,21 +78,6 @@ def build_remediation_plan(
             "authorized remediation requires the current developer action review and selection",
             "remediation-plan:$.action_authority",
         )
-    if results is not None:
-        validate_ticket_results(
-            results, plan["run_id"], "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest), manifest=manifest,
-            authorized_actions=(
-                selected_actions_by_tracking(validated_selection)
-                if validated_selection is not None else None
-            ),
-            authorized_ticket_action_digests=(
-                ticket_action_digests_by_tracking(
-                    plan, ledger, manifest, validated_review, validated_selection, scan
-                )
-                if validated_selection is not None else None
-            ),
-        )
     selected_fix_keys = {
         item["tracking_key"]
         for item in (validated_selection or {}).get("bindings", [])
@@ -118,9 +88,6 @@ def build_remediation_plan(
             "remediation requires at least one selected FIX action",
             "remediation-plan:$.action_authority",
         )
-    if validated_selection is not None:
-        validate_selected_ticket_results(validated_selection, results)
-    result_map = {item["tracking_key"]: item for item in (results or {}).get("results", [])}
     entry_map = {item["finding_key"]: item for item in manifest["entries"]}
     clusters: dict[str, dict[str, Any]] = {}
     decisions: list[dict[str, Any]] = []
@@ -130,35 +97,8 @@ def build_remediation_plan(
             tracking = entry["tracking_key"]
             if tracking not in selected_fix_keys:
                 continue
-            result = result_map.get(tracking)
-            effective_operation = effective_ticket_operation(
-                entry,
-                manifest,
-                "FIX",
-                "remediation-plan:$.clusters",
-            )
             blockers: list[str] = []
             triage = finding.get("triage") or {}
-            if (entry.get("decision_card") or {}).get("blocker") == "capture-failed":
-                blockers.append("capture-failed")
-            elif (
-                effective_operation == "create"
-                and result is not None
-                and result.get("status") == "partial"
-                and any(
-                    item.get("status") != "attached"
-                    or item.get("remote_sha256") != item.get("sha256")
-                    for item in result.get("attachments", [])
-                )
-            ):
-                blockers.append("attachment-verification-failed")
-            elif (
-                effective_operation not in {"create", "reuse"}
-                or result is None
-                or result.get("status") not in {"created", "reused"}
-                or result.get("verified") is not True
-            ):
-                blockers.append("ticket-not-verified")
             if triage.get("disposition") != "validated" or triage.get("expected_behavior_confirmed") is not True:
                 blockers.append("ambiguous-expected-behavior")
             sensitivity = finding["sensitivity"]
@@ -195,14 +135,6 @@ def build_remediation_plan(
             )
             cluster["finding_keys"].append(finding["finding_key"])
             cluster["tracking_keys"].append(tracking)
-            cluster["tickets"].append(
-                {
-                    "tracking_key": tracking,
-                    "status": result["status"],
-                    "external_id": result["external_id"],
-                    "url": result["url"],
-                }
-            )
             cluster["acceptance_criteria"].extend(
                 {
                     "criterion_ref": f"{finding['finding_key']}:{criterion['criterion_id']}",
@@ -279,7 +211,7 @@ def build_remediation_plan(
             "plan_digest": document_digest(plan),
             "ledger_digest": document_digest(ledger),
             "ticket_manifest_digest": document_digest(manifest),
-            "ticket_results_digest": document_digest(results) if results is not None else None,
+            "ticket_results_digest": None,
             "mode": remediation["mode"],
             "source_repository": remediation.get("source_repository"),
             "clusters": sorted(clusters.values(), key=lambda item: item["cluster_id"]),
@@ -344,7 +276,7 @@ def validate_remediation_plan(
         action_selection=action_selection,
     )
     if canonical_json(artifact) != canonical_json(expected):
-        fail("remediation plan does not match its bound QA and ticket artifacts", path)
+        fail("remediation plan does not match its bound QA and action artifacts", path)
     return artifact
 
 

@@ -5,32 +5,17 @@ import copy
 from typing import Any
 
 from ..core import (
-    ROLES,
     ROUTINE_MODEL,
     ROUTINE_REASONING_EFFORT,
     SCHEMA_VERSION,
     SPECIALIST_ROLE_VALUES,
     build_assignment_identity,
     canonical_json,
-    canonical_text,
     digest,
     document_digest,
-    expect_bool,
-    expect_digest,
-    expect_enum,
-    expect_id_list,
-    expect_int,
-    expect_keys,
-    expect_list,
     expect_object,
-    expect_stable_id,
-    expect_string,
-    expect_string_list,
-    expect_url,
     fail,
-    has_secret,
     seal_artifact,
-    validate_top,
     verify_artifact_seal,
 )
 from ..memory.artifacts import validate_memory_artifact

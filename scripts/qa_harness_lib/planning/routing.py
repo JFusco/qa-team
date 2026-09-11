@@ -248,6 +248,8 @@ def build_agent_packets(
             ),
             "handoff_kind": "handoff",
         }
+        if "referral_context" in plan:
+            packet["referral_context"] = plan["referral_context"]
         if "escalation_of" in assignment:
             packet["escalation_of"] = assignment["escalation_of"]
             capability_block = capability_block_by_id[assignment["escalation_of"]]
@@ -377,7 +379,7 @@ def validate_agent_packet(
             "context_digest",
             "content_digest",
         },
-        optional={"escalation_of", "model_capability_block", "memory"},
+        optional={"escalation_of", "model_capability_block", "memory", "referral_context"},
     )
     if packet["schema_version"] != SCHEMA_VERSION or packet["kind"] != "agent-packet":
         fail("expected a sealed agent packet", path)
@@ -459,6 +461,8 @@ def validate_agent_packet(
         fail("agent packet context_bytes is not derived from its context", f"{path}.context_bytes")
     if context_digest != digest("qap", context_payload):
         fail("agent packet context_digest does not match its context", f"{path}.context_digest")
+    if packet.get("referral_context") != plan.get("referral_context"):
+        fail("packet referral context must match its source-bound plan", f"{path}.referral_context")
     verify_artifact_seal(packet, path)
     return packet
 

@@ -1,8 +1,7 @@
 """Specialist handoff, triage, tracker, and result validation."""
 from __future__ import annotations
 
-import re
-from typing import Any, Callable
+from typing import Any
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -31,12 +30,11 @@ from ..core import (
     expect_string_list,
     fail,
     has_secret,
-    seal_artifact,
     validate_cleanup,
     validate_top,
-    verify_artifact_seal,
 )
 from .capture import validate_capture_index, validate_finding_identity
+from .provenance import validate_lead_runtime_provenance
 from .handoff_execution import (
     execution_proof_index,
     validate_checkpoint_execution_projection,
@@ -90,6 +88,7 @@ def _prepare_handoff(
             "capture_indexes",
             "execution_authority",
             "peer_insights_digest",
+            "referrals",
         },
     )
     if handoff["run_id"] != plan["run_id"]:
@@ -171,10 +170,14 @@ def _prepare_handoff(
     assignment = assignments_by_agent.get(assignment_id)
     if assignment is None:
         fail("handoff authority does not resolve to a planned assignment", f"{path}.source.agent_id")
-    source_model = expect_enum(
-        source["model"], f"{path}.source.model", set(MODEL_REASONING_EFFORTS)
-    )
-    source_effort = expect_string(source["reasoning_effort"], f"{path}.source.reasoning_effort")
+    planned_executor = execution_authority is None
+    if planned_executor:
+        source_model = expect_enum(
+            source["model"], f"{path}.source.model", set(MODEL_REASONING_EFFORTS)
+        )
+        source_effort = expect_string(source["reasoning_effort"], f"{path}.source.reasoning_effort")
+    else:
+        source_model, source_effort = validate_lead_runtime_provenance(source, f"{path}.source")
     source_roles = expect_string_list(source["roles"], f"{path}.source.roles", nonempty=True)
     for role_index, role in enumerate(source_roles):
         expect_enum(role, f"{path}.source.roles[{role_index}]", SPECIALIST_ROLE_VALUES)
@@ -184,7 +187,6 @@ def _prepare_handoff(
             "handoff source has no executable cases after intake gating",
             f"{path}.source.agent_id",
         )
-    planned_executor = execution_authority is None
     if (
         (planned_executor and source_model != assignment["model"])
         or (planned_executor and source_effort != assignment["reasoning_effort"])
@@ -194,7 +196,7 @@ def _prepare_handoff(
             "handoff source model, effort, and roles must match the planned assignment after intake gating",
             f"{path}.source",
         )
-    if source_effort not in MODEL_REASONING_EFFORTS[source_model]:
+    if planned_executor and source_effort not in MODEL_REASONING_EFFORTS[source_model]:
         fail(
             "handoff source reasoning effort is unsupported by its model",
             f"{path}.source.reasoning_effort",
@@ -735,6 +737,8 @@ def validate_handoff(
         )
     validate_cms_cleanup(cms_traces, cleanup, path)
     _validate_findings(handoff, plan, path, context, attempts, evidence_ids)
+    from ..planning.referral_contract import validate_referrals
+    validate_referrals(handoff, plan, evidence_ids)
     if has_secret(handoff):
         fail(
             "handoff contains a secret-like value; redact the source artifact and validate again",

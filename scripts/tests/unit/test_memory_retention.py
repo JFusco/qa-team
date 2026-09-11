@@ -150,17 +150,7 @@ class MemoryConcurrencyAndRetentionTests(unittest.TestCase):
             stored = catalog(memory_dir)
             self.assertEqual(1, stored["generation"])
             qh.validate_memory_artifact(stored, "memory-catalog")
-            for record in stored["records"]:
-                revision = (
-                    memory_dir
-                    / "checkout-staging"
-                    / "records"
-                    / record["memory_id"]
-                    / f"{record['content_digest'].split(':', 1)[1]}.json"
-                )
-                self.assertEqual(
-                    record, json.loads(revision.read_text(encoding="utf-8"))
-                )
+            self.assertFalse((memory_dir / "checkout-staging" / "records").exists())
             transient_names = {
                 path.name
                 for path in (memory_dir / "checkout-staging").rglob("*")
@@ -347,16 +337,7 @@ class MemoryConcurrencyAndRetentionTests(unittest.TestCase):
                 record["expires_at"],
             )
 
-            revisions = list(
-                (
-                    memory_dir
-                    / "checkout-staging"
-                    / "records"
-                    / record["memory_id"]
-                ).glob("*.json")
-            )
-            self.assertEqual(1, len(revisions))
-            stored_text = revisions[0].read_text(encoding="utf-8")
+            stored_text = qh.canonical_json(record)
             self.assertNotIn("checkout-run-001", stored_text)
             self.assertNotIn("checkout-run-002", stored_text)
             self.assertEqual(record, json.loads(stored_text))

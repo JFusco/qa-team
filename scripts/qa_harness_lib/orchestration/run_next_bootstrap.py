@@ -11,7 +11,6 @@ from ..core import (
     expect_keys,
     expect_list,
     expect_object,
-    fail,
 )
 from .bootstrap import (
     build_browser_bootstrap_decision,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic retrieval, namespace, quota, and index-fallback tests."""
+"""Deterministic retrieval, namespace, quota, and catalog compatibility tests."""
 
 from __future__ import annotations
 
@@ -293,34 +293,6 @@ def initialize_catalog(
         catalog = qh.seal_artifact(catalog)
         qh.validate_memory_artifact(catalog, "memory-catalog")
         write_json(catalog_path, catalog)
-        namespace_dir = memory_dir / namespace_id
-        for record in catalog["records"]:
-            write_json(
-                namespace_dir
-                / "records"
-                / record["memory_id"]
-                / f"{record['content_digest'].split(':', 1)[1]}.json",
-                record,
-            )
-            if record["memory_kind"] == "known-console-noise":
-                for observation in record["observations"]:
-                    payload = observation["payload"]
-                    excerpt = qh.seal_artifact(
-                        {
-                            "schema_version": qh.MEMORY_SCHEMA_VERSION,
-                            "kind": "console-excerpt",
-                            "message_template": payload["message_template"],
-                            "message_digest": payload["message_digest"],
-                        }
-                    )
-                    write_json(
-                        namespace_dir
-                        / "objects"
-                        / "sha256"
-                        / f"{payload['message_digest'].split(':', 1)[1]}.json",
-                        excerpt,
-                    )
-        MemoryStore(memory_dir, catalog["namespace"]).rebuild_index(catalog)
     return catalog
 
 
@@ -566,100 +538,43 @@ class MemoryRetrievalTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertEqual("MEMORY_CATALOG_NOT_FOUND", error[-1]["error"]["code"])
 
-    def test_missing_stale_and_corrupt_sqlite_indexes_rebuild_with_identical_matches(self) -> None:
+    def test_legacy_indexes_and_mirrors_do_not_change_retrieval_or_get_rewritten(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
             plan = plan_fixture(mode="off")
-            initialize_catalog(memory_dir, records=[memory_record("workflow", plan)])
+            catalog = initialize_catalog(memory_dir, records=[memory_record("workflow", plan)])
             query_path = make_query(root, memory_dir)
             expected = retrieve(query_path, memory_dir, root / "expected.json")
-            index_path = memory_dir / "checkout-staging" / "index.sqlite3"
-            self.assertTrue(index_path.is_file())
+            namespace = memory_dir / "checkout-staging"
+            self.assertFalse((namespace / "index.sqlite3").exists())
+            self.assertFalse((namespace / "records").exists())
+            legacy_files = {
+                namespace / "index.sqlite3": b"obsolete sqlite contents",
+                namespace / "records" / "old" / "revision.json": b"historical record",
+                namespace / "objects" / "sha256" / "old.json": b"historical evidence",
+            }
+            for path, content in legacy_files.items():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            actual = retrieve(query_path, memory_dir, root / "legacy.json")
+            self.assertEqual(expected, actual)
+            self.assertEqual("json", actual["diagnostics"]["backend"])
+            self.assertEqual(catalog, MemoryStore(memory_dir, catalog["namespace"]).load())
+            for path, content in legacy_files.items():
+                self.assertEqual(content, path.read_bytes())
 
-            index_path.unlink()
-            rebuilt = retrieve(query_path, memory_dir, root / "rebuilt.json")
-            self.assertEqual("sqlite", expected["diagnostics"]["backend"])
-            self.assertEqual("json-fallback", rebuilt["diagnostics"]["backend"])
-            self.assertEqual(expected["matches"], rebuilt["matches"])
-            self.assertEqual(expected["catalog_digest"], rebuilt["catalog_digest"])
-            self.assertTrue(index_path.is_file())
-
-            index_path.write_bytes(b"not a sqlite database")
-            recovered = retrieve(query_path, memory_dir, root / "recovered.json")
-            self.assertEqual("json-fallback", recovered["diagnostics"]["backend"])
-            self.assertEqual(expected["matches"], recovered["matches"])
-            self.assertEqual(expected["catalog_digest"], recovered["catalog_digest"])
-            self.assertTrue(index_path.read_bytes().startswith(b"SQLite format 3"))
-
-    def test_missing_or_changed_authoritative_revisions_and_objects_fail_closed(self) -> None:
+    def test_tampered_catalog_still_fails_without_materialized_mirrors(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             memory_dir = root / "memory"
-            plan = plan_fixture(mode="off")
-            workflow = memory_record("workflow", plan)
-            console = memory_record("known-console-noise", plan)
-            initialize_catalog(memory_dir, records=[workflow, console])
-            query_path = make_query(root, memory_dir)
-            namespace_dir = memory_dir / "checkout-staging"
-            revision_path = (
-                namespace_dir
-                / "records"
-                / workflow["memory_id"]
-                / f"{workflow['content_digest'].split(':', 1)[1]}.json"
+            catalog = initialize_catalog(
+                memory_dir, records=[memory_record("workflow", plan_fixture(mode="off"))]
             )
-
-            revision_path.unlink()
-            output = root / "missing-revision.json"
-            code, _, error = run_cli(
-                "memory-retrieve",
-                "--query",
-                str(query_path),
-                "--memory-dir",
-                str(memory_dir),
-                "--out",
-                str(output),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual("MEMORY_REVISION_MISSING", error[-1]["error"]["code"])
-            self.assertFalse(output.exists())
-
-            write_json(revision_path, workflow)
-            changed = copy.deepcopy(workflow)
-            changed["subject_key"] = "workflow:changed"
-            write_json(revision_path, qh.seal_artifact(changed))
-            code, _, error = run_cli(
-                "memory-retrieve",
-                "--query",
-                str(query_path),
-                "--memory-dir",
-                str(memory_dir),
-                "--out",
-                str(root / "changed-revision.json"),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual("MEMORY_REVISION_MISMATCH", error[-1]["error"]["code"])
-
-            write_json(revision_path, workflow)
-            message_digest = console["observations"][0]["payload"]["message_digest"]
-            object_path = (
-                namespace_dir
-                / "objects"
-                / "sha256"
-                / f"{message_digest.split(':', 1)[1]}.json"
-            )
-            object_path.unlink()
-            code, _, error = run_cli(
-                "memory-retrieve",
-                "--query",
-                str(query_path),
-                "--memory-dir",
-                str(memory_dir),
-                "--out",
-                str(root / "missing-object.json"),
-            )
-            self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertEqual("MEMORY_OBJECT_MISSING", error[-1]["error"]["code"])
+            catalog["records"][0]["subject_key"] = "workflow:tampered"
+            write_json(memory_dir / "checkout-staging" / "catalog.json", catalog)
+            with self.assertRaises(qh.HarnessError):
+                MemoryStore(memory_dir, catalog["namespace"]).load()
 
 
 if __name__ == "__main__":

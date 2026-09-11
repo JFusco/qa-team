@@ -390,7 +390,8 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
             fail("browser before sidecar differs from its compiled execution action", path)
     elif "execution_queue_digest" in before:
         fail("execution queue digest requires its compiled action", f"{path}.execution_queue_digest")
-    if "lead_fallback_of_call_id" in before: expect_stable_id(before["lead_fallback_of_call_id"], f"{path}.lead_fallback_of_call_id")
+    if "lead_fallback_of_call_id" in before:
+        expect_stable_id(before["lead_fallback_of_call_id"], f"{path}.lead_fallback_of_call_id")
     if "replay_of_call_id" in before:
         expect_stable_id(before["replay_of_call_id"], f"{path}.replay_of_call_id")
     if "reconciles_call_id" in before:

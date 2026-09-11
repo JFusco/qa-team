@@ -118,7 +118,7 @@ def _fixed_handoff(plan: dict, remediation: dict) -> dict:
             "message": (
                 "fix(checkout): prevent duplicate submission\n\n"
                 "Bind submission to one accepted request.\n\n"
-                "Refs: #23\n"
+                f"Refs: {cluster['finding_keys'][0]}\n"
                 f"QA-Run: {plan['run_id']}\n"
                 "Tests: pnpm test passed"
             ),
@@ -280,22 +280,17 @@ class RunNextDeliveryTailTests(unittest.TestCase):
 
     def test_selected_fix_requires_canonical_fix_then_commit_results(self) -> None:
         plan = remediation_plan_fixture()
+        plan["contract"]["ticketing"]["mode"] = "off"
+        plan["contract"]["ticketing"].pop("target")
+        plan["contract"]["ticketing"].pop("authorization_source")
+        qh.validate_plan(plan)
         triage = triage_fixture()
         ledger = _ledger(plan, triage)
-        scan = scan_fixture(plan)
+        scan = None
         manifest = qh.build_manifest(plan, ledger, scan)
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
         selection = _selection(review, "FIX")
-        ticket_action = qh.build_ticket_action(
-            plan,
-            ledger,
-            manifest,
-            review,
-            selection,
-            manifest["entries"][0]["tracking_key"],
-            scan,
-        )
-        results = _ticket_results(plan, manifest, ticket_action)
+        results = None
         remediation = qh.build_remediation_plan(
             plan,
             ledger,
@@ -308,14 +303,14 @@ class RunNextDeliveryTailTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             run_dir = _run_directory(Path(temporary), plan, ledger, triage)
             for relative, value in (
-                ("tickets/tracker-scan.json", scan),
                 ("tickets/manifest.json", manifest),
                 ("tickets/action-review.json", review),
                 ("tickets/action-selection.json", selection),
-                ("tickets/results.json", results),
                 ("tickets/remediation-plan.json", remediation),
             ):
                 qh.atomic_write_json(run_dir / relative, value)
+            self.assertFalse((run_dir / "tickets/results.json").exists())
+            self.assertEqual([], remediation["clusters"][0]["tickets"])
             authorities = {}
             action = reduce_remediation_delivery(
                 run_dir=run_dir,
@@ -331,6 +326,7 @@ class RunNextDeliveryTailTests(unittest.TestCase):
                 authorities=authorities,
             )
             self.assertEqual("fix-handoff-required", action["reason_code"])
+            self.assertNotIn("--ticket-results", action["argv"])
             self.assertTrue(action["paths"]["input"].endswith("-attempt-01.json"))
             fix = _fixed_handoff(plan, remediation)
             qh.atomic_write_json(Path(action["paths"]["input"]), fix)
@@ -374,17 +370,17 @@ class RunNextDeliveryTailTests(unittest.TestCase):
 
     def test_terminal_fix_decision_closes_without_downstream_artifacts(self) -> None:
         plan = remediation_plan_fixture()
+        plan["contract"]["ticketing"]["mode"] = "off"
+        plan["contract"]["ticketing"].pop("target")
+        plan["contract"]["ticketing"].pop("authorization_source")
+        qh.validate_plan(plan)
         triage = triage_fixture()
         ledger = _ledger(plan, triage)
-        scan = scan_fixture(plan)
+        scan = None
         manifest = qh.build_manifest(plan, ledger, scan)
         review = qh.build_developer_action_review(plan, ledger, manifest, scan)
         selection = _selection(review, "FIX")
-        ticket_action = qh.build_ticket_action(
-            plan, ledger, manifest, review, selection,
-            manifest["entries"][0]["tracking_key"], scan,
-        )
-        results = _ticket_results(plan, manifest, ticket_action)
+        results = None
         remediation = qh.build_remediation_plan(
             plan, ledger, manifest, results, scan,
             action_review=review, action_selection=selection,
@@ -410,11 +406,9 @@ class RunNextDeliveryTailTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             run_dir = _run_directory(Path(temporary), plan, ledger, triage)
             for relative, value in (
-                ("tickets/tracker-scan.json", scan),
                 ("tickets/manifest.json", manifest),
                 ("tickets/action-review.json", review),
                 ("tickets/action-selection.json", selection),
-                ("tickets/results.json", results),
                 ("tickets/remediation-plan.json", remediation),
                 ("tickets/decision-queue.json", queue),
                 ("tickets/decision-results.json", decisions),

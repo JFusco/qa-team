@@ -48,7 +48,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             fix=("Q1",) if action == "FIX" else (),
         )
 
-    def ticket_results(self, action: str = "FIX") -> dict:
+    def ticket_results(self, action: str = "FILE") -> dict:
         selection = self.selection(action)
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, self.ledger, self.manifest, self.review, selection, self.scan
@@ -91,7 +91,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             self.assertIn("at least one selected FIX", caught.exception.message)
 
         fix = self.selection("FIX")
-        results = self.ticket_results()
+        results = None
         fix_plan = self.build(fix, results)
         self.assertEqual(1, len(fix_plan["clusters"]))
         self.assertEqual(qh.document_digest(self.review), fix_plan["action_review_digest"])
@@ -107,38 +107,32 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             action_selection=fix,
         )
 
-    def test_fix_requires_a_verified_created_or_reused_ticket(self) -> None:
+    def test_fix_requires_no_external_ticket(self) -> None:
         fix = self.selection("FIX")
-        blocked = self.build(fix, None)
-        self.assertEqual([], blocked["clusters"])
-        self.assertIn(
-            "ticket-not-verified",
-            {item["blocker"] for item in blocked["decisions"]},
-        )
+        remediation = self.build(fix, None)
+        self.assertEqual(1, len(remediation["clusters"]))
+        self.assertEqual([], remediation["clusters"][0]["tickets"])
+        self.assertEqual([], remediation["decisions"])
 
-        unverified = self.ticket_results()
-        unverified["results"][0].update(
-            {
-                "status": "failed",
-                "verified": False,
-                "url": None,
-                "external_id": None,
-                "message": "Provider write failed before verification.",
-            }
-        )
-        unverified["results"][0].pop("attachments")
-        blocked = self.build(fix, unverified)
-        self.assertEqual([], blocked["clusters"])
-        self.assertIn(
-            "ticket-not-verified",
-            {item["blocker"] for item in blocked["decisions"]},
-        )
+    def test_prior_file_results_do_not_gate_or_authorize_fix(self) -> None:
+        fix = self.selection("FIX")
+        expected = self.build(fix, None)
+        prior = self.ticket_results("FILE")
+        self.assertEqual(expected, self.build(fix, prior))
+        self.assertEqual([], expected["clusters"][0]["tickets"])
+        self.assertIsNone(expected["ticket_results_digest"])
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_ticket_results(
+                prior, self.plan["run_id"], manifest=self.manifest,
+                expected_manifest_digest=qh.document_digest(self.manifest),
+                authorized_actions=qh.selected_actions_by_tracking(fix),
+            )
 
     def test_unselected_provider_results_and_writes_are_rejected(self) -> None:
         deferred = self.selection()
         with self.assertRaises(qh.HarnessError) as caught:
             self.build(deferred, self.ticket_results())
-        self.assertIn("current FILE or FIX selection", caught.exception.message)
+        self.assertIn("at least one selected FIX", caught.exception.message)
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_ticket_action_authorization(
                 self.review,
@@ -153,14 +147,14 @@ class ActionSelectionRemediationTests(unittest.TestCase):
 
     def test_action_bound_plan_requires_current_authority(self) -> None:
         fix = self.selection("FIX")
-        remediation = self.build(fix, self.ticket_results())
+        remediation = self.build(fix, None)
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_remediation_plan(
                 remediation,
                 self.plan,
                 self.ledger,
                 self.manifest,
-                self.ticket_results(),
+                None,
                 self.scan,
             )
         self.assertIn("requires its review and selection", caught.exception.message)
@@ -232,19 +226,19 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             self.plan, self.ledger, held_manifest
         )
         held_selection = action_selection_fixture(held_review)
-        self.assertEqual([], held_selection["deferred_by_user"])
-        self.assertEqual("non-actionable", held_selection["bindings"][0]["action"])
+        self.assertEqual(["Q1"], held_selection["deferred_by_user"])
+        self.assertEqual("deferred-by-user", held_selection["bindings"][0]["action"])
         held_summary = qh.summarize_ticket_handoff(
             held_manifest, {}, held_review, held_selection
         )
-        self.assertEqual("held", held_summary["findings"][0]["disposition"])
-        self.assertEqual("publishing-incomplete", held_summary["status"])
+        self.assertEqual("deferred-by-user", held_summary["findings"][0]["disposition"])
+        self.assertEqual("deferred-by-user", held_summary["status"])
         _, held_incomplete = qh.summarize_ticket_completion(
             held_manifest,
             {},
             qh.selected_actions_by_tracking(held_selection),
         )
-        self.assertTrue(any("ticket handling held" in item for item in held_incomplete))
+        self.assertEqual([], held_incomplete)
 
         triage = copy.deepcopy(triage_fixture())
         triage["decisions"][0].update({
@@ -423,7 +417,7 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             self.plan, self.ledger, manifest
         )
         item = review["items"][0]
-        self.assertEqual([], item["available_actions"])
+        self.assertEqual(["FIX"], item["available_actions"])
         self.assertTrue(item["reason_codes"])
         self.assertIsNotNone(item["ticket_draft"])
         self.assertFalse(item["ticket_draft"]["exact_for_filing"])

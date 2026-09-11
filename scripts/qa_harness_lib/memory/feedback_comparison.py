@@ -8,7 +8,6 @@ from ..core import (
     document_digest,
     expect_digest,
     expect_enum,
-    expect_id_list,
     expect_keys,
     expect_object,
     expect_stable_id,
@@ -35,6 +34,7 @@ COMPARISON_TYPES = {
     "workflow-checkpoint-status",
 }
 REVIEW_DISPOSITIONS = {"held", "not-required"}
+PRODUCT_CONFORMANCE_VALUES = {"pass", "fail", "not-evaluated"}
 
 
 def _packet_record(
@@ -115,6 +115,7 @@ def _comparison(
     review_disposition: str,
     assertion: Any,
     result: Any,
+    product_conformance: str = "not-evaluated",
 ) -> dict[str, Any]:
     return seal_artifact(
         {
@@ -128,6 +129,7 @@ def _comparison(
             "comparison_type": comparison_type,
             "comparability": comparability,
             "derived_validation": derived_validation,
+            "product_conformance": product_conformance,
             "reason_code": reason_code,
             "review_disposition": review_disposition,
             "assertion_digest": document_digest(assertion),
@@ -419,19 +421,30 @@ def _workflow_evaluation(
             )
         ],
     }
+    expected_checkpoints = {item["checkpoint_id"] for item in case["checkpoints"]}
+    observed_checkpoints = {row["checkpoint_id"] for row in result_rows}
+    product_conformance = (
+        "fail"
+        if any(row["status"] == "fail" for row in result_rows)
+        else "pass"
+        if result_rows
+        and observed_checkpoints == expected_checkpoints
+        and all(row["status"] == "pass" for row in result_rows)
+        else "not-evaluated"
+    )
     if not exact_assertion:
         derived, reason, comparability = (
             "not-evaluated",
             "workflow-assertion-mismatch",
             "not-machine-comparable",
         )
-    elif any(row["status"] == "fail" for row in result_rows):
+    elif product_conformance == "fail":
         derived, reason, comparability = (
-            "contradicted",
-            "workflow-checkpoint-failed",
+            "not-evaluated",
+            "product-checkpoint-failed-memory-validity-unresolved",
             "machine-comparable",
         )
-    elif result_rows and all(row["status"] == "pass" for row in result_rows):
+    elif product_conformance == "pass":
         derived, reason, comparability = (
             "confirmed",
             "workflow-checkpoints-passed",
@@ -443,7 +456,9 @@ def _workflow_evaluation(
             "workflow-results-incomplete",
             "machine-comparable",
         )
-    proved = derived in {"confirmed", "contradicted"}
+    # A product failure does not disprove its requirement-backed procedure.
+    # Keep the failure evidence without quarantining a valid test workflow.
+    proved = derived in {"confirmed", "contradicted"} or product_conformance == "fail"
     return {
         "validation": derived,
         "attempt_ids": [item["attempt_id"] for item in attempts] if proved else [],
@@ -463,6 +478,7 @@ def _workflow_evaluation(
             comparability=comparability,
             derived_validation=derived,
             reason_code=reason,
+            product_conformance=product_conformance,
             review_disposition="not-required" if proved else "held",
             assertion=assertion,
             result=result,
@@ -617,8 +633,9 @@ def derive_feedback_evaluation(
         effect["effect_kind"] == "exact-workflow"
         and set(effect["target_action_ids"]).issubset(executed_action_ids)
     )
-    use = "applied" if exact_effect_executed else "consulted-no-change"
-    impact = "focused-retest" if exact_effect_executed else "none"
+    # Executing a matching plan proves exercise, not a change caused by memory.
+    use = "exercised" if exact_effect_executed else "delivered"
+    impact = "none"
     if record["memory_kind"] == "workflow":
         evaluation = _workflow_evaluation(
             plan, ledger, record, assignment_id, case_id
@@ -651,6 +668,7 @@ def validate_feedback_comparison(
             "derived_validation", "reason_code", "review_disposition",
             "assertion_digest", "result_digest", "content_digest",
         },
+        optional={"product_conformance"},
     )
     if (
         comparison["schema_version"] != MEMORY_SCHEMA_VERSION
@@ -675,6 +693,11 @@ def validate_feedback_comparison(
         f"{path}.review_disposition",
         REVIEW_DISPOSITIONS,
     )
+    if "product_conformance" in comparison:
+        expect_enum(
+            comparison["product_conformance"], f"{path}.product_conformance",
+            PRODUCT_CONFORMANCE_VALUES,
+        )
     if comparability == "not-machine-comparable" and validation != "not-evaluated":
         fail("non-machine-comparable feedback cannot validate memory", path)
     if validation in {"confirmed", "contradicted"} and review != "not-required":

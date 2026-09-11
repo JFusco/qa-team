@@ -3,12 +3,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,18 +17,13 @@ from scripts.tests.unit.harness_plan_fixtures import (
     cms_publish_trace_fixture,
     plan_fixture,
     refresh_plan_intake,
-    remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
-    attachment_results,
     capture_index_fixture,
-    existing_screenshot_evidence,
     handoff_fixture,
-    materialize_capture_index_files,
     merge_run_fixture,
-    provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
     triage_fixture,
@@ -167,7 +158,7 @@ class HarnessContractTests(unittest.TestCase):
             qh.validate_plan(duplicate_name)
         self.assertIn("duplicate capture checkpoint filename", caught.exception.message)
 
-    def test_capture_and_attachment_policies_remain_aligned(self) -> None:
+    def test_capture_and_legacy_attachment_policies_are_independent(self) -> None:
         best_effort = copy.deepcopy(self.plan)
         best_effort["contract"]["capture"]["screenshots"] = "best-effort"
         best_effort["contract"]["ticketing"]["attachment_policy"] = "best-effort"
@@ -175,9 +166,9 @@ class HarnessContractTests(unittest.TestCase):
 
         mismatched = copy.deepcopy(best_effort)
         mismatched["contract"]["ticketing"]["attachment_policy"] = "required"
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_plan(mismatched)
-        self.assertIn("attachment_policy: best-effort", caught.exception.message)
+        qh.validate_plan(mismatched)
+        mismatched["contract"]["ticketing"]["attachment_policy"] = "off"
+        qh.validate_plan(mismatched)
 
     def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
         screenshot_free = plan_fixture(mode="off")
@@ -233,7 +224,8 @@ class HarnessContractTests(unittest.TestCase):
             qh.validate_capture_index(unsealed, "capture:$")
         self.assertIn("content_digest", caught.exception.message)
 
-    def test_missing_screenshot_holds_with_capture_decision_card(self) -> None:
+    def test_missing_screenshot_is_qa_evidence_not_a_ticket_upload_gate(self) -> None:
+        self.plan["contract"]["ticketing"]["required_evidence"] = ["console", "network"]
         ledger = self.merge()
         finding = ledger["findings"][0]
         finding["evidence"] = [item for item in finding["evidence"] if item["kind"] != "screenshot"]
@@ -255,15 +247,13 @@ class HarnessContractTests(unittest.TestCase):
             },
         )
         entry = manifest["entries"][0]
-        self.assertEqual("hold", entry["operation"])
-        self.assertIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", entry["reason_codes"])
-        self.assertEqual("capture-failed", entry["decision_card"]["blocker"])
-        self.assertEqual(
-            ["retry-capture", "keep-blocked"],
-            [item["option_id"] for item in entry["decision_card"]["options"]],
-        )
+        self.assertEqual("create", entry["operation"])
+        self.assertNotIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", entry["reason_codes"])
+        self.assertIsNone(entry["decision_card"])
+        self.assertEqual("capture-failed", entry["screenshot"]["status"])
+        self.assertEqual([], entry["attachments"])
 
-    def test_exact_key_reuse_requires_existing_screenshot_proof_without_mutation(self) -> None:
+    def test_exact_key_reuse_ignores_historical_screenshot_proof(self) -> None:
         ledger = self.merge()
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
         match = {
@@ -283,11 +273,11 @@ class HarnessContractTests(unittest.TestCase):
         qh.validate_tracker_scan(scan, self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
-        self.assertEqual("hold", entry["operation"])
-        self.assertIn("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED", entry["reason_codes"])
-        self.assertEqual("existing-evidence-unverified", entry["decision_card"]["blocker"])
+        self.assertEqual("reuse", entry["operation"])
+        self.assertNotIn("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED", entry["reason_codes"])
+        self.assertIsNone(entry["decision_card"])
 
-    def test_created_ticket_rejects_remote_screenshot_digest_mismatch(self) -> None:
+    def test_legacy_upload_digests_do_not_gate_created_ticket(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
@@ -297,8 +287,7 @@ class HarnessContractTests(unittest.TestCase):
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )
-        attachments = attachment_results(entry, "25")
-        attachments[0]["remote_sha256"] = "sha256:" + "f" * 64
+        attachments = [{"evidence_id": "legacy-shot", "remote_sha256": "sha256:" + "f" * 64}]
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -316,15 +305,13 @@ class HarnessContractTests(unittest.TestCase):
                 }
             ],
         }
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_ticket_results(
-                results,
-                self.plan["run_id"],
-                manifest=manifest,
-                authorized_actions={entry["tracking_key"]: "FILE"},
-                authorized_ticket_action_digests=ticket_actions,
-            )
-        self.assertEqual("TICKET_ATTACHMENT_DIGEST_MISMATCH", caught.exception.error_code)
+        qh.validate_ticket_results(
+            results,
+            self.plan["run_id"],
+            manifest=manifest,
+            authorized_actions={entry["tracking_key"]: "FILE"},
+            authorized_ticket_action_digests=ticket_actions,
+        )
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
         value = copy.deepcopy(self.plan)

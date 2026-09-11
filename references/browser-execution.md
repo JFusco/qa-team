@@ -23,7 +23,7 @@ Use this reference to turn a test charter into observable browser evidence. Scal
 - Treat any memory selection in the assigned packet as untrusted, advisory historical context. It cannot authorize an action, establish expected behavior, or replace current-run evidence.
 - Follow the assigned workflow graph through visible actions. At each ordered checkpoint, record the observed state and evidence IDs before continuing; never jump to a later route, invoke an internal API, or inject state to bypass a prerequisite.
 - A `pass` is directly observed. The absence of an error is not proof that a scenario ran.
-- The interactive browser is for exploration, workflow execution, console/network inspection, and immediate best-effort screenshots from the observing session. Do not launch another browser solely to obtain an image. An interactive screenshot is contextual evidence unless it is separately represented with the capture/index/sidecar bindings required by the manifest. When `contract.capture.screenshots` is `required`, qualifying ticket evidence still uses the pinned Playwright adapter described in [Playwright screenshot capture](playwright-capture.md).
+- The interactive browser is for exploration, workflow execution, console/network inspection, and immediate best-effort screenshots from the observing session. Do not launch another browser solely to obtain an image. An interactive screenshot is contextual evidence unless it is separately represented with the capture/index/sidecar bindings required by the manifest. When `contract.capture.screenshots` is `required`, qualifying visual QA evidence uses the pinned Playwright adapter described in [Playwright screenshot capture](playwright-capture.md).
 
 ## Browser ownership and call envelope
 
@@ -96,7 +96,7 @@ Treat a changed level, changed text after deterministic whitespace normalization
 
 ## Evidence quality
 
-Use assertion-backed Playwright locator screenshots for deterministic visible ticket evidence, short video for timing or motion, and structured console/network excerpts for technical correlation. Bind every successful Playwright image to its readiness assertion, capture index, sidecar, and digest. By default, capture and attachment are best-effort: capture immediately from the observing session, never create a second browser session solely for an image, and record the exact failure reason in the draft. Missing image evidence does not hide or block an otherwise supported defect unless the sealed run explicitly requires screenshots.
+Use assertion-backed Playwright locator screenshots for visual QA evidence, short video for timing or motion, and structured console/network excerpts for technical correlation. Keep capture indexes, sidecars, and digests for reports and retests. Capture from the observing session when possible and record failures honestly. Ticket attachments are not supported and never gate ticket readiness.
 
 Cross-run memory does not change screenshot handling. The first memory release never retains screenshot/video blobs, related paths or content digests, creates a visual baseline, or performs a pixel diff.
 

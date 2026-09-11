@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import re
-from pathlib import PurePosixPath
-from typing import Any
+from pathlib import Path
+from typing import Any, Iterable
 from urllib.parse import unquote, urlsplit
 
 from ..core import (
@@ -17,9 +17,7 @@ from ..core import (
     canonical_json,
     canonical_text,
     document_digest,
-    digest,
     expect_bool,
-    expect_digest,
     expect_enum,
     expect_int,
     expect_keys,
@@ -27,7 +25,6 @@ from ..core import (
     expect_object,
     expect_stable_id,
     expect_string,
-    expect_string_list,
     fail,
     has_secret,
     seal_artifact,
@@ -35,7 +32,6 @@ from ..core import (
     verify_artifact_seal,
 )
 from .retest import validate_retest_handoff
-from .support import latest_fix_handoffs, validate_retry_lifecycle
 from .workflow import validate_commit_results, validate_fix_handoff
 
 __all__ = [
@@ -53,6 +49,7 @@ def render_pr_body(cluster: dict[str, Any], handoff: dict[str, Any]) -> str:
         f"- [{ticket['external_id']}]({ticket['url']}) — `{ticket['tracking_key']}`"
         for ticket in cluster["tickets"]
     ]
+    finding_lines = [f"- Finding: `{key}`" for key in cluster["finding_keys"]]
     change_lines = [f"- `{filename}`" for filename in handoff["changed_files"]]
     test_lines = [
         f"- `{canonical_text(' '.join(test['command_argv']))}` — {test['status']}: {canonical_text(test['evidence'])}"
@@ -65,18 +62,18 @@ def render_pr_body(cluster: dict[str, Any], handoff: dict[str, Any]) -> str:
     regression = "\n".join(f"- `{case_id}`" for case_id in cluster["regression_case_ids"]) or "- No adjacent regression case was identified."
     checklist = "\n".join(
         [
-            "- [x] Ticket publication verified",
+            "- [x] Validated QA finding and FIX authorization recorded",
             "- [x] Commit policy validated",
             "- [x] Repository checks recorded",
             "- [ ] Independent browser retest passed",
-            "- [ ] Ticket link and verification summary read back",
+            "- [ ] PR state and verification summary read back",
         ]
     )
     sections = [
         ("Summary", cluster["title"]),
         ("Root Cause", handoff["root_cause"]),
         ("Changes", "\n".join(change_lines)),
-        ("Linked Findings and Tickets", "\n".join(ticket_lines)),
+        ("Linked Findings and Tickets", "\n".join([*finding_lines, *ticket_lines])),
         ("Repository Checks", "\n".join(test_lines)),
         ("Browser Retest", "Pending independent regression-role verification; the pull request must remain draft."),
         ("Evidence", "\n".join(evidence_lines)),

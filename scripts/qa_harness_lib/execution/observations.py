@@ -356,6 +356,11 @@ def append_network_observation(
 ) -> dict[str, Any]:
     current = validate_observation_log(log)
     validate_network_occurrence(occurrence, "occurrence:$")
+    for accepted in current["occurrences"]:
+        if accepted["occurrence_id"] == occurrence["occurrence_id"]:
+            if canonical_json(accepted) != canonical_json(occurrence):
+                fail("accepted occurrence cannot be replaced by different evidence", "occurrence:$.occurrence_id")
+            return current
     return build_observation_log(
         current["run_id"], [*current["occurrences"], occurrence]
     )

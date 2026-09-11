@@ -348,7 +348,7 @@ def project_mapper_memory_receipts(
             validation = "not-evaluated"
             impact = "none"
         elif not complete_probe_set:
-            use = "consulted-no-change"
+            use = "delivered"
             validation = "not-evaluated"
             impact = "none"
         else:
@@ -356,7 +356,7 @@ def project_mapper_memory_receipts(
             validation = (
                 "confirmed"
                 if len(matched) == len(required_probe_ids)
-                else "contradicted"
+                else "not-evaluated"
             )
             impact = "focused-retest"
         records.append(
@@ -369,6 +369,11 @@ def project_mapper_memory_receipts(
                     "source_run_ids": delivery["source_run_ids"],
                     "use": use,
                     "validation": validation,
+                    "product_conformance": (
+                        "fail" if len(matched) < len(delivered_proofs)
+                        else "pass" if complete_probe_set
+                        else "not-evaluated"
+                    ),
                     "impact": impact,
                     "probe_action_ids": delivery["probe_action_ids"],
                     "executed_probe_action_ids": sorted(

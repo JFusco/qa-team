@@ -1,0 +1,28 @@
+{
+  "run_id": "device-targets-crud-verified",
+  "completion_status": "complete",
+  "orchestration_status": "complete",
+  "product_verdict": "pass",
+  "coverage": {
+    "blocked": 0,
+    "failed": 0,
+    "omitted": 0,
+    "passed": 1,
+    "tested": 1,
+    "total": 1
+  },
+  "browser_calls": 22,
+  "matched_browser_calls": 22,
+  "applied_persisted_mutations": 3,
+  "active_bindings": 0,
+  "open_calls": 0,
+  "open_claims": 0,
+  "cleanup": "completed",
+  "unconfirmed_diagnostic_anomalies": 1,
+  "baseline_extension_noise_groups": 1,
+  "tickets_created": 0,
+  "canonical_report": "report.json",
+  "reviewed_handoff": "reviewed-handoff-v2.md",
+  "diagnostic_dispositions": "diagnostic-review-v2.json",
+  "run_artifact_directory": ".qa/runs/device-targets-crud-verified"
+}

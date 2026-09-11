@@ -119,9 +119,8 @@ class MemoryStorageSecurityTests(unittest.TestCase):
             )
             self.assertEqual(0, code, error)
 
-            records = namespace / "records"
-            records.rmdir()
-            records.symlink_to(outside, target_is_directory=True)
+            promotions = namespace / "promotions"
+            promotions.symlink_to(outside, target_is_directory=True)
             code, _, error = run_cli(
                 "memory-inspect",
                 "--memory-dir",

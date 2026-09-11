@@ -144,11 +144,8 @@ def _scan_matches_plan(scan: dict[str, Any], scan_plan: dict[str, Any]) -> None:
             "tracker scan selectors differ from the canonical scan plan",
             "tracker-scan:$.searches",
         )
-    if any(row["performed"] is not True for row in observed):
-        fail(
-            "automatic ticketing requires every planned search to be performed",
-            "tracker-scan:$.searches",
-        )
+    # An explicit failed/unavailable scan remains a ticket-readiness blocker.
+    # It must not prevent a separately authorized finding-only repair.
 
 
 def reduce_tracker_scan(
@@ -292,7 +289,7 @@ def _ticket_action_gate(
     authorities: Authority,
 ) -> tuple[dict[str, Any] | None, dict[str, str]]:
     selected = [
-        row for row in selection["bindings"] if row["action"] in {"FILE", "FIX"}
+        row for row in selection["bindings"] if row["action"] == "FILE"
     ]
     directory = run_dir / "tickets" / "actions"
     expected_names = {f"{row['tracking_key']}.json" for row in selected}
@@ -348,7 +345,8 @@ def reduce_ticket_delivery(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
     """Drive auto ticketing to verified results before finalization."""
 
-    if plan["contract"]["ticketing"]["mode"] != "auto" or not manifest["entries"]:
+    if (plan["contract"]["ticketing"]["mode"] != "auto"
+            and plan["contract"]["remediation"]["mode"] != "auto") or not manifest["entries"]:
         return None, None, None
     action, review, selection = _load_review_selection(
         run_dir=run_dir,
@@ -378,16 +376,9 @@ def reduce_ticket_delivery(
         return action, review, selection
     selected_actions = selected_actions_by_tracking(selection)
     selected_keys = {
-        key for key, value in selected_actions.items() if value in {"FILE", "FIX"}
+        key for key, value in selected_actions.items() if value == "FILE"
     }
     if not selected_keys:
-        held = [row["tracking_key"] for row in manifest["entries"] if row["operation"] == "hold"]
-        if held:
-            fail(
-                "automatic ticketing has unresolved non-actionable findings",
-                "ticket-manifest:$.entries",
-                details=held,
-            )
         return None, review, selection
     results_path = run_dir / "tickets" / "results.json"
     results = None

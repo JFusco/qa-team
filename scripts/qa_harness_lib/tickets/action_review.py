@@ -141,7 +141,6 @@ def _ticket_draft(
         "format": body_format,
         "body": body,
         "fields": entry.get("azure_fields"),
-        "attachments": entry.get("attachments", []),
     }
 
 
@@ -167,8 +166,17 @@ def _review_item(
     # with a reuse operation could never acquire the action authority required
     # to record its read-only reuse result.
     file_available = entry["operation"] in {"create", "reuse"} or draft_ready
-    fix_available = remediation_authorized and (
-        entry["operation"] in {"create", "reuse"} or draft_ready
+    # FIX authorizes source work, independently of ticket publication.
+    triage = finding.get("triage") or {}
+    sensitivity = finding["sensitivity"]
+    fix_available = (
+        remediation_authorized
+        and triage.get("lead_reviewed") is True
+        and triage.get("disposition") == "validated"
+        and triage.get("expected_behavior_confirmed") is True
+        and sensitivity["classification"] == "none"
+        and sensitivity.get("public_safe") is True
+        and not finding.get("canonical_conflict")
     )
     actions = [
         action
@@ -176,14 +184,14 @@ def _review_item(
         if available
     ]
     if fix_available:
-        fix_readiness = "ready" if entry["operation"] == "reuse" else "ticket-first"
+        fix_readiness = "ready"
     elif plan["contract"]["remediation"].get("mode") != "auto":
         fix_readiness = "not-authorized"
     elif source is None:
         fix_readiness = "source-unresolved"
     else:
         fix_readiness = "held"
-    if entry["operation"] == "reuse" and fix_available:
+    if fix_available:
         recommended = "FIX"
     elif file_available:
         recommended = "FILE"
@@ -299,7 +307,8 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
     expect_keys(
         draft,
         path,
-        required={"provider", "exact_for_filing", "title", "format", "body", "fields", "attachments"},
+        required={"provider", "exact_for_filing", "title", "format", "body", "fields"},
+        optional={"attachments"},
     )
     expect_enum(draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"})
     expect_bool(draft["exact_for_filing"], f"{path}.exact_for_filing")
@@ -308,7 +317,8 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
     expect_string(draft["body"], f"{path}.body")
     if draft["fields"] is not None:
         expect_object(draft["fields"], f"{path}.fields")
-    expect_list(draft["attachments"], f"{path}.attachments")
+    if "attachments" in draft:
+        expect_list(draft["attachments"], f"{path}.attachments")
 
 
 def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
@@ -672,7 +682,7 @@ def validate_selected_ticket_results(
     selected = {
         item["tracking_key"]
         for item in selection["bindings"]
-        if item["action"] in {"FILE", "FIX"}
+        if item["action"] == "FILE"
     }
     unauthorized = sorted(
         item["tracking_key"]
@@ -681,7 +691,7 @@ def validate_selected_ticket_results(
     )
     if unauthorized:
         fail(
-            "ticket results include findings not selected for FILE or FIX",
+            "ticket results include findings not selected for FILE",
             path,
             details=unauthorized,
         )
@@ -698,7 +708,7 @@ def validate_ticket_action_authorization(
     scan: dict[str, Any] | None = None,
     path: str = "ticket-action:$",
 ) -> str:
-    """Reject provider filing unless FILE or FIX is selected under current authority."""
+    """Reject provider filing unless FILE is selected under current authority."""
 
     _, validated_selection = validate_action_authority(
         review,
@@ -710,6 +720,6 @@ def validate_ticket_action_authorization(
         path=path,
     )
     action = selected_action_for_tracking(validated_selection, tracking_key, path)
-    if action not in {"FILE", "FIX"}:
+    if action != "FILE":
         fail("provider filing is not authorized for this finding", path, details=tracking_key)
     return action

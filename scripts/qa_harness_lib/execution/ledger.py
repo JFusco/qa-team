@@ -44,6 +44,7 @@ from ..core import (
 from .capture import validate_finding_identity
 from .ledger_checkpoints import validate_execution_checkpoints
 from .ledger_sources import validate_ledger_sources
+from .ledger_referrals import merge_referral_candidates
 from .handoff import validate_handoff
 from .handoff_receipts import (
     AcceptedHandoffs,
@@ -432,6 +433,7 @@ def merge_run(
     validation_receipts: Mapping[str, dict[str, Any]],
     orchestration_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    referral_results = getattr(handoffs, "referral_results", [])
     effective_orchestration = orchestration_state or getattr(
         handoffs, "orchestration_state", None
     )
@@ -453,6 +455,7 @@ def merge_run(
         else {}
     )
     executions, evidence, candidates = _merge_handoff_content(plan, handoffs)
+    referral_authority = merge_referral_candidates(referral_results, evidence, candidates)
     coverage_results = _merge_coverage(plan, executions)
     triage_map, grouped = _validate_triage(candidates, triage)
     merged_findings = _merge_findings(grouped, triage_map, evidence)
@@ -463,6 +466,7 @@ def merge_run(
         "run_id": plan["run_id"],
         "plan_digest": document_digest(plan),
         "contract": plan["contract"],
+        **({"referrals": referral_authority} if referral_authority else {}),
         "coverage": coverage_results,
         "findings": merged_findings,
         "probable_duplicate_groups": probable_duplicates,
@@ -539,6 +543,7 @@ def validate_ledger(value: Any, plan: dict[str, Any], path: str = "$") -> dict[s
             "cleanup",
             "sources",
         },
+        optional={"referrals"},
     )
     if ledger["schema_version"] != SCHEMA_VERSION:
         fail(

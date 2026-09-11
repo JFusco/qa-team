@@ -46,6 +46,11 @@ def validate_plan_knowledge_bindings(
                 "orchestration assignment is absent from the canonical plan",
                 f"{path}.assignment_locks.{assignment_id}",
             )
+        if plan.get("knowledge_policy") == "explicit":
+            rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+            expected_priority = max(rank[case["risk"]] for case in plan["coverage"] if case["case_id"] in assignment["case_ids"])
+            if assignment.get("priority") != expected_priority:
+                fail("assignment priority differs from canonical case risk", f"{path}.priority")
         expected_dependencies = planned["knowledge_depends_on_assignment_ids"]
         if assignment["knowledge_depends_on_assignment_ids"] != expected_dependencies:
             fail(

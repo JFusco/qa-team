@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -196,6 +197,18 @@ def load_ledger_authority(args: argparse.Namespace, plan: dict[str, Any]) -> tup
                 "stable-run ledger validation requires the canonical handoffs directory",
             )
         handoffs = load_handoffs(canonical_handoffs, plan, run_dir=run_dir)
+        # Deferred import supports recursive canonical child-report validation;
+        # both modules are fully initialized before this runtime boundary runs.
+        from ..orchestration.referrals import load_referral_authority
+        from .finalization_learning import rederive_persisted_final_report
+
+        stamp = getattr(args, "learning_evaluated_at", None) or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        load_referral_authority(
+            run_dir, plan, handoffs, evaluated_at=stamp,
+            verify_child_report=lambda child, evaluated_at: rederive_persisted_final_report(
+                canonical_run_finalization_args(child, evaluated_at=evaluated_at)
+            ),
+        )
     else:
         handoffs = load_handoffs(args.handoffs_dir, plan)
     triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
@@ -278,12 +291,11 @@ def load_ticket_action_authority(
 def load_remediation_authority(
     args: argparse.Namespace,
     plan: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any], dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any], dict[str, Any] | None, dict[str, Any]]:
     required_paths = {
         "ledger": getattr(args, "ledger", None),
         "handoffs-dir": getattr(args, "handoffs_dir", None),
         "manifest": getattr(args, "manifest", None),
-        "ticket-results": getattr(args, "ticket_results", None),
         "remediation-plan": getattr(args, "remediation_plan", None),
     }
     missing = [f"--{name}" for name, value in required_paths.items() if value is None]
@@ -306,14 +318,8 @@ def load_remediation_authority(
             "ACTION_SELECTION_REQUIRED",
             "remediation requires a current developer action review and selection",
         )
-    ticket_results = validate_ticket_results(
-        read_json(args.ticket_results), plan["run_id"], "ticket-results:$",
-        expected_manifest_digest=document_digest(manifest), manifest=manifest,
-        authorized_actions=selected_actions_by_tracking(action_selection),
-        authorized_ticket_action_digests=ticket_action_digests_by_tracking(
-            plan, ledger, manifest, action_review, action_selection, scan
-        ),
-    )
+    # Deprecated --ticket-results is accepted but never gates repair validation.
+    ticket_results = None
     remediation_plan = validate_remediation_plan(
         read_json(args.remediation_plan),
         plan,
@@ -692,6 +698,7 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
         observation_triage=observation_triage,
         action_review=action_review,
         action_selection=action_selection,
+        referral_summary=getattr(handoffs, "referral_summary", None),
     )
     if learning_failure is not None:
         report["learning"] = blocked_memory_learning_summary(learning_failure)

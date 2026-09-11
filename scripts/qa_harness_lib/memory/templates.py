@@ -56,7 +56,7 @@ def build_memory_template(kind: str, run_id: str) -> dict[str, Any]:
                 "excluded_expired": 0, "excluded_incompatible": 0,
                 "excluded_weak_relevance": 0, "eligible_matches": 0,
                 "omitted_by_count_cap": 0, "omitted_by_byte_cap": 0,
-                "backend": "json-fallback",
+                "backend": "json",
             },
             "matches": [],
         },

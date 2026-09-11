@@ -100,7 +100,7 @@ def _plan_required(
     *,
     mapper_packet_path: Path | None,
 ) -> dict[str, Any]:
-    plan_path = run_dir / "plan.json"
+    plan_path = run_dir / "plan-input.json"
     command, argv = command_argv(
         "agent-packets", "--plan", str(plan_path), "--run-dir", str(run_dir)
     )
@@ -121,9 +121,9 @@ def _plan_required(
         authorities=authorities,
         required_input=input_schema(
             plan_path,
-            f"{SCHEMA_VERSION}#plan",
+            f"{SCHEMA_VERSION}#plan-input",
             [
-                "agent_assignments", "contract", "coverage", "kind", "run_id",
+                "contract", "coverage", "kind", "run_id",
                 "schema_version", "workflows",
             ],
         ),

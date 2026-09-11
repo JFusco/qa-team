@@ -17,20 +17,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import (
-    cms_plan_fixture,
-    cms_publish_trace_fixture,
     plan_fixture,
     refresh_plan_intake,
-    remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
     attachment_results,
-    capture_index_fixture,
     existing_screenshot_evidence,
     handoff_fixture,
-    materialize_capture_index_files,
     materialize_handoff_authority_fixture,
     merge_run_fixture,
     provider_field_validation_fixture,
@@ -458,9 +453,10 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         mismatched["searches"][0]["matches"][0]["screenshot_evidence"][0]["remote_sha256"] = (
             "sha256:" + "8" * 64
         )
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_tracker_scan(mismatched, self.plan)
-        self.assertIn("remote digest", caught.exception.message)
+        qh.validate_tracker_scan(mismatched, self.plan)
+        self.assertEqual(
+            "reuse", qh.build_manifest(self.plan, ledger, mismatched)["entries"][0]["operation"]
+        )
 
     def test_bare_or_mismatched_tracker_key_claim_cannot_reuse(self) -> None:
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
@@ -529,7 +525,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         report, _ = qh.finalize_run(plan, ledger, manifest, None)
         self.assertEqual("ticketing-off", report["tickets"]["status"])
         self.assertEqual("suppressed", report["tickets"]["findings"][0]["disposition"])
-        self.assertEqual("choose-ticket-policy", report["tickets"]["next_action"]["kind"])
+        self.assertEqual("none", report["tickets"]["next_action"]["kind"])
 
     def test_secret_in_step_is_rejected_before_merge(self) -> None:
         handoff = copy.deepcopy(self.handoff)

@@ -1,0 +1,20 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+# The public compatibility facade intentionally re-exports documented symbols.
+[tool.ruff.lint.per-file-ignores]
+"scripts/qa_harness.py" = ["F401", "F403", "F405"]
+"scripts/qa_harness_lib/__init__.py" = ["F401", "F403"]
+"scripts/qa_harness_lib/*/__init__.py" = ["F401", "F403"]
+"scripts/qa_harness_lib/handoff.py" = ["F401", "F403"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["scripts/qa_harness_lib/execution/result_handoff.py", "scripts/tests/run.py"]
+follow_imports = "silent"
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true

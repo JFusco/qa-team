@@ -2,13 +2,13 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 54,
-    "edges": 153,
+    "nodes": 57,
+    "edges": 158,
     "byType": {
       "index": 3,
-      "journal": 24,
-      "plan": 25,
-      "topic": 2
+      "journal": 25,
+      "plan": 26,
+      "topic": 3
     }
   },
   "nodes": [
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.973045,
-      "y": 0.230616,
+      "x": 0.975796,
+      "y": 0.218681,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.939693,
-      "y": 0.34202,
+      "x": 0.945817,
+      "y": 0.324699,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.893633,
-      "y": 0.448799,
+      "x": 0.904357,
+      "y": 0.426776,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.835488,
-      "y": 0.549509,
+      "x": 0.851919,
+      "y": 0.523673,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.766044,
-      "y": 0.642788,
+      "x": 0.789141,
+      "y": 0.614213,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.686242,
-      "y": 0.727374,
+      "x": 0.716783,
+      "y": 0.697297,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.597159,
-      "y": 0.802123,
+      "x": 0.635724,
+      "y": 0.771917,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.5,
-      "y": 0.866025,
+      "x": 0.546948,
+      "y": 0.837166,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.39608,
-      "y": 0.918216,
+      "x": 0.451533,
+      "y": 0.892254,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.286803,
-      "y": 0.95799,
+      "x": 0.350638,
+      "y": 0.936511,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": 0.173648,
-      "y": 0.984808,
+      "x": 0.245485,
+      "y": 0.9694,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": 0.058145,
-      "y": 0.998308,
+      "x": 0.137354,
+      "y": 0.990522,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": -0.058145,
-      "y": 0.998308,
+      "x": 0.027554,
+      "y": 0.99962,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": -0.173648,
-      "y": 0.984808,
+      "x": -0.082579,
+      "y": 0.996584,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.286803,
-      "y": 0.95799,
+      "x": -0.191711,
+      "y": 0.981451,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.39608,
-      "y": 0.918216,
+      "x": -0.298515,
+      "y": 0.954405,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.5,
-      "y": 0.866025,
+      "x": -0.401695,
+      "y": 0.915773,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.597159,
-      "y": 0.802123,
+      "x": -0.5,
+      "y": 0.866025,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.686242,
-      "y": 0.727374,
+      "x": -0.592235,
+      "y": 0.805765,
       "size": 8
     },
     {
@@ -336,8 +336,8 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.766044,
-      "y": 0.642788,
+      "x": -0.677282,
+      "y": 0.735724,
       "size": 8
     },
     {
@@ -355,8 +355,8 @@
       ],
       "bytes": 2099,
       "degree": 4,
-      "x": -0.835488,
-      "y": 0.549509,
+      "x": -0.754107,
+      "y": 0.656752,
       "size": 8
     },
     {
@@ -374,8 +374,8 @@
       ],
       "bytes": 1846,
       "degree": 4,
-      "x": -0.893633,
-      "y": 0.448799,
+      "x": -0.821778,
+      "y": 0.569808,
       "size": 8
     },
     {
@@ -393,8 +393,27 @@
       ],
       "bytes": 2748,
       "degree": 5,
-      "x": -0.939693,
-      "y": 0.34202,
+      "x": -0.879474,
+      "y": 0.475947,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-11-qa-execution-simplification.md",
+      "label": "Simplify QA execution and deterministic result delivery",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 41,
+          "url": "https://github.com/jfusco/qa-team/issues/41"
+        }
+      ],
+      "bytes": 2997,
+      "degree": 3,
+      "x": -0.926494,
+      "y": 0.376309,
       "size": 8
     },
     {
@@ -412,8 +431,8 @@
       ],
       "bytes": 6548,
       "degree": 4,
-      "x": -0.973045,
-      "y": 0.230616,
+      "x": -0.962268,
+      "y": 0.272103,
       "size": 8
     },
     {
@@ -424,8 +443,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.993238,
-      "y": 0.116093,
+      "x": 0.993931,
+      "y": 0.110008,
       "size": 12
     },
     {
@@ -436,8 +455,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.993238,
-      "y": 0.116093,
+      "x": -0.986361,
+      "y": 0.164595,
       "size": 8
     },
     {
@@ -461,8 +480,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -1,
-      "y": 0,
+      "x": -0.998482,
+      "y": 0.055088,
       "size": 8
     },
     {
@@ -480,8 +499,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.993238,
-      "y": -0.116093,
+      "x": -0.998482,
+      "y": -0.055088,
       "size": 8
     },
     {
@@ -492,8 +511,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.973045,
-      "y": -0.230616,
+      "x": -0.986361,
+      "y": -0.164595,
       "size": 8
     },
     {
@@ -504,8 +523,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.939693,
-      "y": -0.34202,
+      "x": -0.962268,
+      "y": -0.272103,
       "size": 8
     },
     {
@@ -516,8 +535,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.893633,
-      "y": -0.448799,
+      "x": -0.926494,
+      "y": -0.376309,
       "size": 8
     },
     {
@@ -535,8 +554,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.835488,
-      "y": -0.549509,
+      "x": -0.879474,
+      "y": -0.475947,
       "size": 8
     },
     {
@@ -554,8 +573,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.766044,
-      "y": -0.642788,
+      "x": -0.821778,
+      "y": -0.569808,
       "size": 8
     },
     {
@@ -566,8 +585,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.686242,
-      "y": -0.727374,
+      "x": -0.754107,
+      "y": -0.656752,
       "size": 8
     },
     {
@@ -578,8 +597,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.597159,
-      "y": -0.802123,
+      "x": -0.677282,
+      "y": -0.735724,
       "size": 8
     },
     {
@@ -590,8 +609,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.5,
-      "y": -0.866025,
+      "x": -0.592235,
+      "y": -0.805765,
       "size": 8
     },
     {
@@ -602,8 +621,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.39608,
-      "y": -0.918216,
+      "x": -0.5,
+      "y": -0.866025,
       "size": 8
     },
     {
@@ -614,8 +633,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.286803,
-      "y": -0.95799,
+      "x": -0.401695,
+      "y": -0.915773,
       "size": 8
     },
     {
@@ -626,8 +645,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": -0.173648,
-      "y": -0.984808,
+      "x": -0.298515,
+      "y": -0.954405,
       "size": 8
     },
     {
@@ -638,8 +657,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": -0.058145,
-      "y": -0.998308,
+      "x": -0.191711,
+      "y": -0.981451,
       "size": 8
     },
     {
@@ -650,8 +669,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": 0.058145,
-      "y": -0.998308,
+      "x": -0.082579,
+      "y": -0.996584,
       "size": 8
     },
     {
@@ -662,8 +681,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": 0.173648,
-      "y": -0.984808,
+      "x": 0.027554,
+      "y": -0.99962,
       "size": 8
     },
     {
@@ -674,8 +693,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.286803,
-      "y": -0.95799,
+      "x": 0.137354,
+      "y": -0.990522,
       "size": 8
     },
     {
@@ -686,8 +705,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.39608,
-      "y": -0.918216,
+      "x": 0.245485,
+      "y": -0.9694,
       "size": 8
     },
     {
@@ -705,8 +724,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.5,
-      "y": -0.866025,
+      "x": 0.350638,
+      "y": -0.936511,
       "size": 8
     },
     {
@@ -717,8 +736,8 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": 0.597159,
-      "y": -0.802123,
+      "x": 0.451533,
+      "y": -0.892254,
       "size": 8
     },
     {
@@ -729,8 +748,8 @@
       "githubRefs": [],
       "bytes": 1156,
       "degree": 4,
-      "x": 0.686242,
-      "y": -0.727374,
+      "x": 0.546948,
+      "y": -0.837166,
       "size": 8
     },
     {
@@ -741,8 +760,8 @@
       "githubRefs": [],
       "bytes": 1190,
       "degree": 4,
-      "x": 0.766044,
-      "y": -0.642788,
+      "x": 0.635724,
+      "y": -0.771917,
       "size": 8
     },
     {
@@ -753,8 +772,8 @@
       "githubRefs": [],
       "bytes": 6799,
       "degree": 4,
-      "x": 0.835488,
-      "y": -0.549509,
+      "x": 0.716783,
+      "y": -0.697297,
       "size": 8
     },
     {
@@ -765,8 +784,27 @@
       "githubRefs": [],
       "bytes": 10332,
       "degree": 4,
-      "x": 0.893633,
-      "y": -0.448799,
+      "x": 0.789141,
+      "y": -0.614213,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-11-simplify-qa-execution-specialist-handoffs-and-result-delivery-46ba08bf29.md",
+      "label": "Simplify QA execution, specialist handoffs, and result delivery",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 41,
+          "url": "https://github.com/jfusco/qa-team/issues/41"
+        }
+      ],
+      "bytes": 5471,
+      "degree": 3,
+      "x": 0.851919,
+      "y": -0.523673,
       "size": 8
     },
     {
@@ -806,10 +844,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 10928,
-      "degree": 27,
-      "x": 0.939693,
-      "y": -0.34202,
+      "bytes": 11433,
+      "degree": 28,
+      "x": 0.904357,
+      "y": -0.426776,
       "size": 12
     },
     {
@@ -834,8 +872,27 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.973045,
-      "y": -0.230616,
+      "x": 0.945817,
+      "y": -0.324699,
+      "size": 8
+    },
+    {
+      "id": "wiki/topics/qa-execution-simplification.md",
+      "label": "Deterministic QA execution and result delivery",
+      "type": "topic",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 41,
+          "url": "https://github.com/jfusco/qa-team/issues/41"
+        }
+      ],
+      "bytes": 1770,
+      "degree": 3,
+      "x": 0.975796,
+      "y": -0.218681,
       "size": 8
     },
     {
@@ -846,8 +903,8 @@
       "githubRefs": [],
       "bytes": 42384,
       "degree": 72,
-      "x": 0.993238,
-      "y": -0.116093,
+      "x": 0.993931,
+      "y": -0.110008,
       "size": 8
     }
   ],
@@ -1287,6 +1344,13 @@
       "relation": "topic"
     },
     {
+      "id": "731eaeaef0b9d140",
+      "source": "wiki/journal/2026-09-11-qa-execution-simplification.md",
+      "target": "wiki/topics/qa-execution-simplification.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "73dd9b001fd80983",
       "source": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1299,6 +1363,13 @@
       "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "7578feabaa20d6b9",
+      "source": "wiki/journal/2026-09-11-qa-execution-simplification.md",
+      "target": "wiki/plans/2026-09-11-simplify-qa-execution-specialist-handoffs-and-result-delivery-46ba08bf29.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "763fa79285cfebcb",
@@ -1369,6 +1440,13 @@
       "target": "wiki/topics/graph-wiki-subsystem.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "7fca057f58b65001",
+      "source": "wiki/journal/2026-09-11-qa-execution-simplification.md",
+      "target": "wiki/topics/qa-execution-simplification.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "82ced56012d133ab",
@@ -1658,11 +1736,25 @@
       "relation": "link"
     },
     {
+      "id": "c637cf3e8c2a2a74",
+      "source": "wiki/plans/2026-09-11-simplify-qa-execution-specialist-handoffs-and-result-delivery-46ba08bf29.md",
+      "target": "wiki/topics/qa-execution-simplification.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "c72cc24f8697bab5",
       "source": "wiki/plans/2026-09-04-deterministic-cms-aware-qa-subsystem-browser-qa-v7-09da3a5347.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "c742d8ec49d3fb02",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-11-simplify-qa-execution-specialist-handoffs-and-result-delivery-46ba08bf29.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "c9236f445add6343",

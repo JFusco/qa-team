@@ -135,33 +135,7 @@ def record_ticket_result(
 def _result_screenshot(
     entry: dict[str, Any], result: dict[str, Any] | None
 ) -> dict[str, Any]:
-    screenshot = dict(entry["screenshot"])
-    screenshot_results = [
-        attachment
-        for attachment in (result or {}).get("attachments", [])
-        if attachment["evidence_id"] in screenshot["evidence_ids"]
-    ]
-    failed = [item for item in screenshot_results if item["status"] != "attached"]
-    if failed:
-        return {
-            **screenshot,
-            "status": (
-                "upload-unsupported"
-                if all(item["status"] == "unavailable" for item in failed)
-                else "upload-failed"
-            ),
-            "reason": "; ".join(item["reason"] for item in failed),
-        }
-    if screenshot_results and all(
-        item["status"] == "attached" and item["verified"]
-        for item in screenshot_results
-    ):
-        return {
-            **screenshot,
-            "status": "inline-and-attached",
-            "reason": "Provider attachment upload and digest verification succeeded.",
-        }
-    return screenshot
+    return dict(entry["screenshot"])
 
 
 def summarize_ticket_completion(
@@ -178,11 +152,11 @@ def summarize_ticket_completion(
         operation = entry["operation"]
         result = result_map.get(key)
         action = (selected_actions or {}).get(key)
-        selected = selected_actions is None or action in {"FILE", "FIX"}
+        selected = selected_actions is None or action == "FILE"
         expected = {
             "create": {"created"},
             "reuse": {"reused"},
-            "draft": {"created", "reused"} if action in {"FILE", "FIX"} else set(),
+            "draft": {"created", "reused"} if action == "FILE" else set(),
         }.get(operation, set())
         if selected and expected and result is None:
             incomplete.append(f"{key}: missing ticket result")
@@ -313,9 +287,12 @@ def _next_action(
             "required": False,
             "instruction": "No validated finding requires a bug ticket.",
         }
-    if action_selection is not None and (
-        action_selection["file"] or action_selection["fix"]
-    ):
+    if mode == "off":
+        return "ticketing-off", {
+            "kind": "none", "required": False,
+            "instruction": "Ticket creation was not requested.",
+        }
+    if action_selection is not None and action_selection["file"]:
         if any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
             return "selected-actions-pending", {
                 "kind": "publish-selected-tickets",
@@ -335,15 +312,6 @@ def _next_action(
         }
     if mode == "draft":
         return _draft_next_action(dispositions, _target_label(target))
-    if mode == "off":
-        return "ticketing-off", {
-            "kind": "choose-ticket-policy",
-            "required": False,
-            "instruction": (
-                "Ticketing was off, so no drafts or external tickets were created. Start a draft "
-                "or explicitly authorized auto-ticketing step with one exact tracker target if tickets are wanted."
-            ),
-        }
     if any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
         return "publishing-incomplete", {
             "kind": "resolve-publishing-blockers",
@@ -391,8 +359,10 @@ def summarize_ticket_handoff(
             disposition = result["status"]
         elif selected_action == "deferred-by-user":
             disposition = "deferred-by-user"
-        elif selected_action in {"FILE", "FIX"}:
+        elif selected_action == "FILE":
             disposition = "pending"
+        elif selected_action == "FIX":
+            disposition = "suppressed"
         else:
             disposition = {
                 "draft": "drafted",
