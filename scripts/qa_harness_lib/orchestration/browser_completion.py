@@ -16,12 +16,15 @@ from ..core import (
     validate_agent_identity,
 )
 from .contract import validate_orchestration_state
+from .lanes import replace_assignment_lane, validate_assignment_lane
 
 __all__ = ["complete_browser_call"]
 
 
 def _seal_state(state: dict[str, Any]) -> dict[str, Any]:
-    return validate_orchestration_state(seal_artifact(state))
+    # Independent lanes may legitimately retain their own open calls while
+    # this assignment completes out of order.
+    return validate_orchestration_state(seal_artifact(state), allow_open_final=True)
 
 
 def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
@@ -29,16 +32,6 @@ def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
 
     current = validate_orchestration_state(state, allow_open_final=True)
     source = expect_object(result, "browser-call-result:$")
-    open_pairs = [pair for pair in current["browser_calls"] if "after" not in pair]
-    if len(open_pairs) != 1 or open_pairs[0] is not current["browser_calls"][-1]:
-        fail("exactly one latest browser call must be open", "browser-call-result:$")
-    before = open_pairs[0]["before"]
-    compiled = before.get("execution_action")
-    if compiled is None:
-        fail(
-            "canonical browser completion requires a packet-compiled action",
-            "browser-call-result:$",
-        )
     required = {
         "call_id",
         "executor_agent_id",
@@ -58,10 +51,24 @@ def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
         "reconciled_mutation_outcome",
     }
     expect_keys(source, "browser-call-result:$", required=required, optional=optional)
-    if source["call_id"] != before["call_id"]:
+    call_id = expect_stable_id(source["call_id"], "browser-call-result:$.call_id")
+    open_matches = [
+        (index, pair)
+        for index, pair in enumerate(current["browser_calls"])
+        if "after" not in pair and pair["before"]["call_id"] == call_id
+    ]
+    if len(open_matches) != 1:
         fail(
-            "browser call result does not match the open call",
+            "browser call result must match one open assignment-local call",
             "browser-call-result:$.call_id",
+        )
+    open_index, open_pair = open_matches[0]
+    before = open_pair["before"]
+    compiled = before.get("execution_action")
+    if compiled is None:
+        fail(
+            "canonical browser completion requires a packet-compiled action",
+            "browser-call-result:$",
         )
     executor_agent_id = expect_stable_id(
         source["executor_agent_id"], "browser-call-result:$.executor_agent_id"
@@ -156,11 +163,12 @@ def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
     }
     after = seal_artifact(after)
     calls = [dict(pair) for pair in current["browser_calls"]]
-    calls[-1]["after"] = after
+    calls[open_index]["after"] = after
     updated = {
         **current,
         "browser_calls": calls,
         "claim_history": list(current["claim_history"]),
+        "generation": current["generation"] + 1,
     }
     updated.pop("content_digest", None)
     if (
@@ -192,4 +200,29 @@ def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
         }
         event["session_browser_id"] = before["session_browser_id"]
         updated["claim_history"].append(seal_artifact(event))
+    lane = next(
+        item
+        for item in current["assignment_lanes"]
+        if item["assignment_id"] == before["assignment_id"]
+    )
+    if lane["open_call_id"] != call_id:
+        fail(
+            "browser completion call_id differs from its assignment lane fence",
+            "assignment_lane.open_call_id",
+        )
+    next_lane = dict(lane)
+    next_lane.pop("content_digest", None)
+    next_lane.update(
+        {
+            "revision": lane["revision"] + 1,
+            "open_call_id": None,
+            "last_transition_id": (
+                f"call-complete-{before['assignment_id']}-{lane['revision'] + 1}"
+            ),
+        }
+    )
+    updated["assignment_lanes"] = replace_assignment_lane(
+        updated["assignment_lanes"],
+        validate_assignment_lane(seal_artifact(next_lane)),
+    )
     return _seal_state(updated)

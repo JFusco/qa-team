@@ -4,14 +4,26 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..core import read_json, fail
+from ..core import document_digest, fail, read_json
+from ..execution.handoff_receipts import (
+    handoff_assignment_id,
+    load_handoff_validation_receipts,
+)
+from ..execution.ledger import load_handoffs
+from ..memory import validate_peer_insights
 from ..execution.observations import (
     validate_observation_log,
     validate_observation_triage,
 )
 from ..memory.console import validate_console_annotations
+from ..memory.lifecycle import load_run_learning_session
+from ..memory.run_finalization_artifacts import load_finalization_recall
+from ..planning.plan import validate_plan
 
-__all__ = ["load_peer_classification_authority"]
+__all__ = [
+    "load_claim_peer_authority",
+    "load_peer_classification_authority",
+]
 
 
 def _regular_json_files(directory: Path) -> list[Path]:
@@ -98,3 +110,68 @@ def load_peer_classification_authority(
         "runtime_observations": runtime if triage is not None else None,
         "observation_triage": triage,
     }
+
+
+def load_claim_peer_authority(
+    run_dir: Path,
+    state: dict[str, Any],
+    assignment_id: str,
+) -> tuple[dict[str, Any] | None, str | None, str | None]:
+    """Load the exact predecessor evidence required to claim one knowledge lane."""
+
+    assignment = next(
+        (
+            item
+            for item in state["assignment_locks"]
+            if item["assignment_id"] == assignment_id
+        ),
+        None,
+    )
+    if assignment is None:
+        fail("unknown orchestration assignment", "assignment_id", details=assignment_id)
+    path = run_dir / "learning" / "peer-insights" / f"{assignment_id}.json"
+    dependencies = set(assignment["knowledge_depends_on_assignment_ids"])
+    if not dependencies:
+        if path.exists() or path.is_symlink():
+            fail("independent assignment cannot have peer insights", str(path))
+        return None, None, None
+    if not path.is_file() or path.is_symlink():
+        fail("knowledge-dependent claim requires a canonical peer artifact", str(path))
+    plan = validate_plan(read_json(run_dir / "plan.json"), "plan:$")
+    if document_digest(plan) != state["plan_digest"]:
+        fail("orchestration state is bound to a different plan", "plan:$")
+    session = load_run_learning_session(run_dir)
+    selection = (
+        None
+        if session["effective_mode"] == "off"
+        else load_finalization_recall(run_dir, session, plan)["selection"]
+    )
+    classifiers = load_peer_classification_authority(
+        run_dir, plan, session, selection
+    )
+    handoffs = load_handoffs(run_dir / "handoffs", plan)
+    receipts = load_handoff_validation_receipts(run_dir, plan, handoffs, state)
+    predecessor_handoffs = [
+        row for row in handoffs if handoff_assignment_id(row[1]) in dependencies
+    ]
+    predecessor_lineages = {
+        handoff["attempt_lineage_id"] for _, handoff in predecessor_handoffs
+    }
+    predecessor_receipts = {
+        lineage_id: receipt
+        for lineage_id, receipt in receipts.items()
+        if lineage_id in predecessor_lineages
+    }
+    peer = validate_peer_insights(
+        read_json(path),
+        plan,
+        session,
+        assignment_id,
+        predecessor_handoffs,
+        predecessor_receipts,
+        orchestration_state=state,
+        memory_selection=selection,
+        **classifiers,
+        path=f"{path}:$",
+    )
+    return peer, peer["content_digest"], state["content_digest"]

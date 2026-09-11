@@ -13,7 +13,7 @@ __all__ = ["bind_browser_session_alias"]
 def bind_browser_session_alias(state: dict[str, Any], observation: Any) -> dict[str, Any]:
     """Append one proven executor-local alias to a stable browser identity."""
 
-    current = validate_orchestration_state(state)
+    current = validate_orchestration_state(state, allow_open_final=True)
     source = expect_object(observation, "browser-alias-observation:$")
     assignment_id = expect_stable_id(
         source.get("assignment_id"), "browser-alias-observation:$.assignment_id"
@@ -50,13 +50,33 @@ def bind_browser_session_alias(state: dict[str, Any], observation: Any) -> dict[
             "browser-alias-observation:$.role",
         )
     bootstrap = current.get("browser_bootstrap")
-    if (
-        bootstrap is not None
-        and bootstrap["browser_execution_mode"] == "lead-owned-degraded"
-        and agent_id != current["lead_agent_id"]
-    ):
+    lane = next(
+        item
+        for item in current["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    allocation = next(
+        (
+            item
+            for item in ([] if bootstrap is None else bootstrap["allocations"])
+            if item["specialist_agent_id"] == assignment_id
+        ),
+        None,
+    )
+    specialist_ready = allocation is not None and (
+        allocation["outcome"] == "ready"
+        and allocation["binding_status"] == "live"
+    )
+    specialist_forbidden = (
+        lane["execution_mode"] == "lead-owned-degraded"
+        or (
+            lane["execution_mode"] == "unbound"
+            and not specialist_ready
+        )
+    )
+    if specialist_forbidden and agent_id != current["lead_agent_id"]:
         fail(
-            "degraded Lead-owned execution cannot bind a specialist browser session",
+            "this assignment lane cannot bind a specialist browser session",
             "browser-alias-observation:$.agent_id",
         )
     existing = [
@@ -81,4 +101,5 @@ def bind_browser_session_alias(state: dict[str, Any], observation: Any) -> dict[
     )
     updated = {**current, "browser_resources": resources}
     updated.pop("content_digest", None)
-    return validate_orchestration_state(seal_artifact(updated))
+    updated["generation"] = current["generation"] + 1
+    return validate_orchestration_state(seal_artifact(updated), allow_open_final=True)

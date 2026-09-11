@@ -6,14 +6,11 @@ from ..core import (
     build_agent_identity,
     build_assignment_identity,
     canonical_json,
-    expect_bool,
     expect_enum,
-    expect_id_list,
     expect_keys,
     expect_list,
     expect_object,
     expect_stable_id,
-    expect_string,
     document_digest,
     fail,
     seal_artifact,
@@ -28,13 +25,18 @@ from .attachment_lease import (
     append_browser_attachment_lease,
     attachment_lease_status,
 )
-from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
 from .browser_completion import complete_browser_call
 from .bootstrap import (
     validate_browser_bootstrap_bindings,
     validate_browser_bootstrap_decision,
 )
 from .knowledge import validate_peer_claim_authority
+from .fallback import _claim_event, transition_to_lead_fallback
+from .lanes import (
+    build_assignment_lanes,
+    replace_assignment_lane,
+    validate_assignment_lane,
+)
 from .resources import (
     browser_session_alias,
     validate_browser_resources,
@@ -55,10 +57,38 @@ def renew_browser_attachment_lease(
     state: dict[str, Any], observation: Any, *, evaluated_at: str
 ) -> dict[str, Any]:
     """Validate and append one short-lived adapter live-tab attestation."""
-    current = validate_orchestration_state(state)
-    return validate_orchestration_state(
-        append_browser_attachment_lease(current, observation, evaluated_at=evaluated_at)
+    current = validate_orchestration_state(state, allow_open_final=True)
+    updated = append_browser_attachment_lease(
+        current, observation, evaluated_at=evaluated_at
     )
+    updated.pop("content_digest", None)
+    updated["generation"] = current["generation"] + 1
+    lease = updated["attachment_leases"][-1]
+    lane = next(
+        item
+        for item in current["assignment_lanes"]
+        if item["assignment_id"] == lease["assignment_id"]
+    )
+    if lane["status"] != "active":
+        fail(
+            "attachment lease requires an active assignment binding",
+            "assignment_lane.status",
+        )
+    next_lane = dict(lane)
+    next_lane.pop("content_digest", None)
+    next_lane.update(
+        {
+            "revision": lane["revision"] + 1,
+            "last_transition_id": (
+                f"lease-renew-{lane['assignment_id']}-{lane['revision'] + 1}"
+            ),
+        }
+    )
+    updated["assignment_lanes"] = replace_assignment_lane(
+        updated["assignment_lanes"],
+        validate_assignment_lane(seal_artifact(next_lane)),
+    )
+    return validate_orchestration_state(seal_artifact(updated))
 def build_initial_orchestration_state(
     plan: dict[str, Any],
     setup: Any,
@@ -78,7 +108,7 @@ def build_initial_orchestration_state(
         source,
         "orchestration-setup:$",
         required={"lead_agent_id", "lead", "browser_resources", "assignments"},
-        optional={"authorizations"},
+        optional={"authorizations", "parallel_browser_execution"},
     )
     lead_agent_id = expect_stable_id(source["lead_agent_id"], "orchestration-setup:$.lead_agent_id")
     lead_identity = validate_agent_identity(
@@ -104,7 +134,6 @@ def build_initial_orchestration_state(
             item_path,
             required={
                 "assignment_id",
-                "name",
                 "title",
                 "roster_slot",
                 "task_label",
@@ -136,7 +165,6 @@ def build_initial_orchestration_state(
         validate_assignment_identity(
             {
                 "agent_id": assignment_id,
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "role": assignment["role"],
                 "roster_slot": assignment["roster_slot"],
@@ -148,13 +176,11 @@ def build_initial_orchestration_state(
             expected_roster_slot=packet["roster_slot"],
         )
         if {
-            "name": assignment["name"],
             "title": assignment["title"],
             "role": assignment["role"],
             "roster_slot": assignment["roster_slot"],
             "task_label": assignment["task_label"],
         } != {
-            "name": expected_identity["name"],
             "title": expected_identity["title"],
             "role": expected_identity["role"],
             "roster_slot": expected_identity["roster_slot"],
@@ -201,7 +227,6 @@ def build_initial_orchestration_state(
         assignment_locks,
         "browser-bootstrap:$",
     )
-    mode = validated_bootstrap["browser_execution_mode"]
     allocations = {
         item["specialist_agent_id"]: item
         for item in validated_bootstrap["allocations"]
@@ -209,13 +234,14 @@ def build_initial_orchestration_state(
     for assignment in assignment_locks:
         resource = resource_map[assignment["browser_resource_id"]]
         aliases = {item["agent_id"] for item in resource["session_aliases"]}
-        if mode == "specialist-owned":
-            allocation = allocations.get(assignment["assignment_id"])
+        allocation = allocations.get(assignment["assignment_id"])
+        specialist_ready = allocation is not None and (
+            allocation["outcome"] == "ready"
+            and allocation["binding_status"] == "live"
+        )
+        if specialist_ready:
             if (
-                allocation is None
-                or allocation["browser_resource_id"] != resource["resource_id"]
-                or allocation["outcome"] != "ready"
-                or allocation["binding_status"] != "live"
+                allocation["browser_resource_id"] != resource["resource_id"]
                 or assignment["assignment_id"] not in aliases
             ):
                 fail(
@@ -238,79 +264,31 @@ def build_initial_orchestration_state(
             "schema_version": SCHEMA_VERSION,
             "kind": "orchestration-state",
             "run_id": validated_plan["run_id"],
+            "generation": 0,
+            "parallel_browser_execution": expect_enum(
+                source.get("parallel_browser_execution", "auto"),
+                "orchestration-setup:$.parallel_browser_execution",
+                {"auto", "off"},
+            ),
             "plan_digest": document_digest(validated_plan),
             "lead_agent_id": lead_agent_id,
             "lead": lead_identity,
             "browser_resources": resources,
             "assignment_locks": assignment_locks,
+            "assignment_lanes": build_assignment_lanes(assignment_locks),
             "authorizations": list(
                 expect_list(source.get("authorizations", []), "orchestration-setup:$.authorizations")
             ),
             "claim_history": [],
             "attempt_lineages": [],
             "browser_calls": [],
+            "browser_bindings": [],
             "attachment_leases": [],
             "blockers": [],
             "browser_bootstrap": validated_bootstrap,
         },
         expected_plan=validated_plan,
     )
-
-
-def _claim_event(
-    state: dict[str, Any],
-    *,
-    event_type: str,
-    owner_agent_id: str,
-    assignment_id: str,
-    attempt_lineage_id: str,
-    resource: dict[str, Any],
-    claim_id: str,
-    lease_generation: int,
-) -> dict[str, Any]:
-    sequence = len(state["claim_history"]) + 1
-    event = {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "browser-claim-event",
-        "run_id": state["run_id"],
-        "event_id": f"{claim_id}-{event_type}-{sequence}",
-        "sequence": sequence,
-        "event_type": event_type,
-        "actor_agent_id": (
-            state["lead_agent_id"]
-            if event_type in {"claim-granted", "release-confirmed", "revoked"}
-            else owner_agent_id
-        ),
-        "owner_agent_id": owner_agent_id,
-        "assignment_id": assignment_id,
-        "attempt_lineage_id": attempt_lineage_id,
-        "resource_id": resource["resource_id"],
-        "browser_id": resource["browser_id"],
-        "tab_id": resource["tab_id"],
-        "claim_id": claim_id,
-        "lease_generation": lease_generation,
-    }
-    event["session_browser_id"] = browser_session_alias(resource, owner_agent_id)
-    if state["claim_history"]:
-        event["predecessor_digest"] = state["claim_history"][-1]["content_digest"]
-    if event_type == "claim-requested":
-        lineage = next(
-            (
-                item
-                for item in state["attempt_lineages"]
-                if item["attempt_lineage_id"] == attempt_lineage_id
-            ),
-            None,
-        )
-        if lineage is None:
-            fail("claim-requested requires an initialized attempt lineage", "claim_id")
-        for field in (
-            "peer_insights_digest",
-            "peer_insights_accepted_state_digest",
-        ):
-            if field in lineage:
-                event[field] = lineage[field]
-    return seal_artifact(event)
 
 
 def advance_browser_claim(
@@ -336,7 +314,9 @@ def advance_browser_claim(
         if plan is not None
         else None
     )
-    current = validate_orchestration_state(state, expected_plan=validated_plan)
+    current = validate_orchestration_state(
+        state, allow_open_final=True, expected_plan=validated_plan
+    )
     if event_type not in CLAIM_COMMAND_EVENTS:
         fail("unsupported browser claim event", "event_type", details=event_type)
     if event_type != "claim-requested" and any(
@@ -356,6 +336,26 @@ def advance_browser_claim(
     )
     if assignment is None:
         fail("unknown orchestration assignment", "assignment_id", details=assignment_id)
+    lane = next(
+        item
+        for item in current["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    allowed_lane_statuses = (
+        {"reserved"}
+        if event_type == "release-confirmed"
+        else {"active"}
+    )
+    if lane["status"] not in allowed_lane_statuses:
+        fail(
+            "browser claim transition requires the assignment's active binding fence",
+            "assignment_lane.status",
+            details={
+                "event_type": event_type,
+                "status": lane["status"],
+                "allowed": sorted(allowed_lane_statuses),
+            },
+        )
     resource = next(
         item
         for item in current["browser_resources"]
@@ -364,6 +364,7 @@ def advance_browser_claim(
     claim_events = [item for item in current["claim_history"] if item["claim_id"] == claim_id]
     updated = {**current, "claim_history": list(current["claim_history"]), "attempt_lineages": list(current["attempt_lineages"])}
     updated.pop("content_digest", None)
+    updated["generation"] = current["generation"] + 1
     if event_type == "claim-requested":
         if claim_events:
             fail("claim already exists", "claim_id", details=claim_id)
@@ -379,10 +380,7 @@ def advance_browser_claim(
             if item["resource_id"] == resource["resource_id"]
         ]
         generation = max(generations, default=0) + 1
-        degraded = (
-            current["browser_bootstrap"]["browser_execution_mode"]
-            == "lead-owned-degraded"
-        )
+        degraded = lane["execution_mode"] == "lead-owned-degraded"
         owner = current["lead_agent_id"] if degraded else assignment_id
         role = "lead" if degraded else "specialist"
         knowledge_binding = validate_peer_claim_authority(
@@ -449,6 +447,29 @@ def advance_browser_claim(
             lineage if item["attempt_lineage_id"] == assignment["attempt_lineage_id"] else item
             for item in updated["attempt_lineages"]
         ]
+    next_lane = dict(lane)
+    next_lane.pop("content_digest", None)
+    next_lane["revision"] = lane["revision"] + 1
+    next_lane["last_transition_id"] = (
+        f"{event_type}-{claim_id}-{next_lane['revision']}"
+    )
+    if event_type == "release-confirmed":
+        if lane["binding_id"] is not None:
+            fail(
+                "release confirmation requires confirmed browser binding revocation",
+                "assignment_lane.binding_id",
+            )
+        next_lane.update(
+            {
+                "status": "completed",
+                "worker_ref_digest": None,
+                "open_call_id": None,
+            }
+        )
+    updated["assignment_lanes"] = replace_assignment_lane(
+        updated["assignment_lanes"],
+        validate_assignment_lane(seal_artifact(next_lane)),
+    )
     return _seal_state(updated, expected_plan=validated_plan)
 
 
@@ -468,7 +489,9 @@ def start_browser_call(
     """
 
     validated_plan = validate_plan(plan, "plan:$.browser-call-start")
-    current = validate_orchestration_state(state, expected_plan=validated_plan)
+    current = validate_orchestration_state(
+        state, allow_open_final=True, expected_plan=validated_plan
+    )
     assignment_id = expect_stable_id(
         packet.get("assignment_id"), "packet:$.assignment_id"
     )
@@ -596,203 +619,35 @@ def start_browser_call(
     before = seal_artifact(before)
     updated = {**current, "browser_calls": [*current["browser_calls"], {"before": before}]}
     updated.pop("content_digest", None)
-    return _seal_state(updated, allow_open_final=True)
-
-
-def transition_to_lead_fallback(state: dict[str, Any], transition: Any) -> dict[str, Any]:
-    """Seal an ineligible specialist readiness interruption and open fenced Lead readiness."""
-
-    current = validate_orchestration_state(state, allow_open_final=True)
-    source = expect_object(transition, "browser-lead-fallback:$")
-    required = {"assignment_id", "failed_call_id", "lead_claim_id", "lead_readiness_call_id", "status",
-                "interruption_reason", "worker_responsive", "observed", "evidence_ids",
-                "evaluated_at", "attachment_lease"}
-    expect_keys(source, "browser-lead-fallback:$", required=required)
-    assignment_id = expect_stable_id(source["assignment_id"], "browser-lead-fallback:$.assignment_id")
-    failed_call_id = expect_stable_id(source["failed_call_id"], "browser-lead-fallback:$.failed_call_id")
-    lead_claim_id = expect_stable_id(source["lead_claim_id"], "browser-lead-fallback:$.lead_claim_id")
-    lead_call_id = expect_stable_id(source["lead_readiness_call_id"], "browser-lead-fallback:$.lead_readiness_call_id")
-    status = expect_enum(source["status"], "browser-lead-fallback:$.status", {"error", "timed-out", "interrupted"})
-    interruption_reason = expect_string(source["interruption_reason"], "browser-lead-fallback:$.interruption_reason")
-    worker_responsive = expect_bool(source["worker_responsive"], "browser-lead-fallback:$.worker_responsive")
-    evidence_ids = expect_id_list(source["evidence_ids"], "browser-lead-fallback:$.evidence_ids")
-    observed = expect_object(source["observed"], "browser-lead-fallback:$.observed")
-    expect_keys(observed, "browser-lead-fallback:$.observed", required={"predicate", "value"})
-    if observed != {"predicate": "accessible", "value": False}:
+    updated["generation"] = current["generation"] + 1
+    lane = next(
+        item
+        for item in current["assignment_lanes"]
+        if item["assignment_id"] == assignment_id
+    )
+    if lane["status"] != "active":
         fail(
-            "failed compiled readiness fallback requires an inaccessible observation",
-            "browser-lead-fallback:$.observed",
+            "browser call start requires an active assignment binding",
+            "assignment_lane.status",
         )
-    if interruption_reason in ELIGIBLE_ACCESS_INTERRUPTION_REASONS and worker_responsive:
+    if lane["open_call_id"] is not None:
         fail(
-            "eligible responsive specialist interruption must use same-worker recovery",
-            "browser-lead-fallback:$.interruption_reason",
+            "assignment lane already has an open browser call",
+            "assignment_lane.open_call_id",
         )
-    if lead_claim_id == lead_call_id:
-        fail("Lead claim and readiness call require distinct stable IDs", "browser-lead-fallback:$")
-    open_pairs = [pair for pair in current["browser_calls"] if "after" not in pair]
-    if len(open_pairs) != 1 or open_pairs[0] is not current["browser_calls"][-1]:
-        fail("exactly one latest specialist readiness call must be open", "browser-lead-fallback:$")
-    specialist_pair = open_pairs[0]
-    before = specialist_pair["before"]
-    if (
-        before["call_id"] != failed_call_id
-        or before["assignment_id"] != assignment_id
-        or before["operation_kind"] != "accessibility-readiness"
-        or before["owner_agent_id"] == current["lead_agent_id"]
-    ):
-        fail("fallback does not match the open specialist readiness call", "browser-lead-fallback:$.failed_call_id")
-    compiled_readiness = before.get("execution_action")
-    if compiled_readiness is None or "execution_queue_digest" not in before:
-        fail("Lead fallback requires the interrupted packet-compiled readiness action",
-             "browser-lead-fallback:$.failed_call_id")
-    if any(item["claim_id"] == lead_claim_id for item in current["claim_history"]):
-        fail("Lead fallback claim_id already exists", "browser-lead-fallback:$.lead_claim_id")
-    if any(pair["before"]["call_id"] == lead_call_id for pair in current["browser_calls"]):
-        fail("Lead readiness call_id already exists", "browser-lead-fallback:$.lead_readiness_call_id")
-    assignment = next(
-        item for item in current["assignment_locks"] if item["assignment_id"] == assignment_id
-    )
-    resource = next(
-        item for item in current["browser_resources"] if item["resource_id"] == assignment["browser_resource_id"]
-    )
-    lead_alias = browser_session_alias(resource, current["lead_agent_id"], "browser-lead-fallback:$")
-    after = {
-        "schema_version": SCHEMA_VERSION,
-        "kind": "browser-call-after",
-        "run_id": current["run_id"],
-        **{
-            key: before[key]
-            for key in (
-                "call_id",
-                "sequence",
-                "resource_id",
-                "browser_id",
-                "tab_id",
-                "claim_id",
-                "claim_event_id",
-                "lease_generation",
-                "owner_agent_id",
-                "executor_agent_id",
-                "executor_role",
-                "executor",
-                "assignment_id",
-                "attempt_lineage_id",
-                "session_browser_id",
-                "attachment_lease_digest",
-                "evaluated_at",
-            )
-            if key in before
-        },
-        "before_digest": before["content_digest"],
-        "status": status,
-        "mutation_outcome": "not-applicable",
-        "state_class": "access-interruption",
-        "observed": observed,
-        "expectation_outcome": "mismatched",
-        "resulting_state": canonical_json(observed),
-        "evidence_ids": evidence_ids,
-        "interruption_reason": interruption_reason,
-        "worker_responsive": worker_responsive,
-    }
-    after = seal_artifact(after)
-    calls = [dict(pair) for pair in current["browser_calls"]]
-    calls[-1] = {"before": before, "after": after}
-    history = list(current["claim_history"])
-
-    def append_event(event_type: str, owner: str, claim_id: str, generation: int) -> dict[str, Any]:
-        event_state = {**current, "claim_history": history}
-        event = _claim_event(
-            event_state,
-            event_type=event_type,
-            owner_agent_id=owner,
-            assignment_id=assignment_id,
-            attempt_lineage_id=assignment["attempt_lineage_id"],
-            resource=resource,
-            claim_id=claim_id,
-            lease_generation=generation,
-        )
-        history.append(event)
-        return event
-
-    append_event("revoked", before["owner_agent_id"], before["claim_id"], before["lease_generation"])
-    lead_generation = before["lease_generation"] + 1
-    append_event("claim-requested", current["lead_agent_id"], lead_claim_id, lead_generation)
-    append_event("claim-granted", current["lead_agent_id"], lead_claim_id, lead_generation)
-    accepted = append_event("claim-accepted", current["lead_agent_id"], lead_claim_id, lead_generation)
-    lineage = next(
-        item for item in current["attempt_lineages"] if item["attempt_lineage_id"] == assignment["attempt_lineage_id"]
-    )
-    segments = [dict(item) for item in lineage["segments"]]
-    segments[-1]["status"] = "timed-out" if status == "timed-out" else "interrupted"
-    segments[-1]["termination_confirmed"] = True
-    segments.append(
+    next_lane = dict(lane)
+    next_lane.pop("content_digest", None)
+    next_lane.update(
         {
-            "segment_id": f"{lead_claim_id}-lead",
-            "executor_agent_id": current["lead_agent_id"],
-            "role": "lead",
-            "browser_resource_id": resource["resource_id"],
-            "claim_id": lead_claim_id,
-            "lease_generation": lead_generation,
-            "status": "active",
+            "revision": lane["revision"] + 1,
+            "open_call_id": call_id,
+            "last_transition_id": (
+                f"call-start-{assignment_id}-{lane['revision'] + 1}"
+            ),
         }
     )
-    lineages = [
-        {**item, "segments": segments} if item["attempt_lineage_id"] == lineage["attempt_lineage_id"] else item
-        for item in current["attempt_lineages"]
-    ]
-    lease_state = append_browser_attachment_lease(
-        {
-            **current,
-            "claim_history": history,
-            "attempt_lineages": lineages,
-            "browser_calls": calls,
-        },
-        source["attachment_lease"],
-        evaluated_at=source["evaluated_at"],
+    updated["assignment_lanes"] = replace_assignment_lane(
+        updated["assignment_lanes"],
+        validate_assignment_lane(seal_artifact(next_lane)),
     )
-    attachment_lease = lease_state["attachment_leases"][-1]
-    lead_before = seal_artifact(
-        {
-            "schema_version": SCHEMA_VERSION,
-            "kind": "browser-call-before",
-            "run_id": current["run_id"],
-            "call_id": lead_call_id,
-            "sequence": before["sequence"] + 1,
-            "resource_id": resource["resource_id"],
-            "browser_id": resource["browser_id"],
-            "tab_id": resource["tab_id"],
-            "session_browser_id": lead_alias,
-            "claim_id": lead_claim_id,
-            "claim_event_id": accepted["event_id"],
-            "lease_generation": lead_generation,
-            "owner_agent_id": current["lead_agent_id"],
-            "executor_agent_id": current["lead_agent_id"],
-            "executor_role": "lead",
-            "executor": current["lead"],
-            "assignment_id": assignment_id,
-            "attempt_lineage_id": assignment["attempt_lineage_id"],
-            "operation": compiled_readiness["action"],
-            "operation_kind": compiled_readiness["operation_kind"],
-            "mutation_intent": compiled_readiness["mutation_intent"],
-            "timeout_ms": compiled_readiness["timeout_ms"],
-            "repeatability": compiled_readiness["repeatability"],
-            "intended_effect": compiled_readiness["action_id"],
-            "expected_state": canonical_json(compiled_readiness["expected"]),
-            "execution_queue_digest": before["execution_queue_digest"],
-            "execution_action": compiled_readiness,
-            "lead_fallback_of_call_id": failed_call_id,
-            "attachment_lease_digest": attachment_lease["content_digest"],
-            "evaluated_at": source["evaluated_at"],
-            "predecessor_digest": after["content_digest"],
-        }
-    )
-    calls.append({"before": lead_before})
-    updated = {
-        **lease_state,
-        "claim_history": history,
-        "attempt_lineages": lineages,
-        "browser_calls": calls,
-    }
-    updated.pop("content_digest", None)
     return _seal_state(updated, allow_open_final=True)
