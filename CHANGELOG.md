@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/JFusco/qa-team/compare/v1.5.2...v1.6.0) (2026-09-11)
+
+### Features
+
+* **memory:** add deterministic QA learning loop ([1a2b847](https://github.com/JFusco/qa-team/commit/1a2b8474508aceeadee58f856f3d9c33b72949eb))
+
 ## [1.5.2](https://github.com/JFusco/qa-team/compare/v1.5.1...v1.5.2) (2026-09-09)
 
 ### Bug Fixes
