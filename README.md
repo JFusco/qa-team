@@ -15,7 +15,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Uses single-owner browser leases, post-claim accessibility verification, bounded calls, immutable call sidecars, one narrow access-recovery probe, and automatic Lead takeover.
 - Captures screenshots best-effort from the observing session, with pinned Playwright available for assertion-backed deterministic evidence when it was already part of the authorized path; an image failure never hides an otherwise supported defect. Interactive screenshots remain contextual unless they carry the bindings required for a manifest attachment.
 - Produces deterministic version-neutral run storage, isolated physical-agent packets, validated handoff receipts, finding identities, ticket manifests, and separate product/orchestration verdicts.
-- Optionally retains bounded, evidence-backed workflow, defect, flake, regression-edge, and console memory across runs in an explicitly initialized local namespace.
+- Automatically recalls, delivers, audits, and retains bounded QA knowledge when an ignored project-local learning configuration enables it.
 - Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
 - Resolves human CMS authoring against one executable adapter catalog, then gives a dedicated worker only the selected profile, exact tenant boundary, generated lifecycle, and read-only corroboration allowlist.
 - Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
@@ -49,7 +49,7 @@ If the request omits ticket routing, the Lead asks near the start whether to use
 
 After browser review, specialists surface evidence-backed candidate findings to the Lead. The Lead reproduces and triages them, merges related findings, and removes sensitive data in every mode. When a ticket target is resolved, the Lead performs the read-only exact-key/title scan before offering `FILE` or `FIX`, including for a draft that may be selected later. An unresolved draft remains provider-neutral and unscanned; `off` reports findings without tracker search or ticket formatting.
 
-Every completed QA response ends with **Ticket status and next step**. It states whether tracker writes occurred, gives each validated finding a disposition and link or reason, and provides the exact continuation. It first renders a developer action board—`ID | Finding | Classification | Severity | Impact | Evidence | Screenshot | Ticket readiness | Fix readiness | Recommended action`—then the complete proposed ticket content. Each actionable row visibly names the exact destination, labels/tags, existing ticket ID/URL when reuse is offered, and source path/base identity when `FIX` is offered. One digest-bound reply can select work, for example `QA ACTION <review-id>: FILE Q2,Q4; FIX Q1`; `FIX` creates or reuses a ticket before remediation, and only unmentioned actionable items are deferred. Immediately before each provider operation, `ticket-action` revalidates the entire current authority chain and emits the only payload the provider may receive. Stale review IDs or changed payloads, targets, or revisions are rejected before external writes.
+Every completed QA response ends with **Ticket status and next step**. It states whether tracker writes occurred, gives each validated finding a disposition and link or reason, and provides the exact continuation. It first renders a developer action board—`ID | Finding | Classification | Severity | Impact | Evidence | Screenshot | Ticket readiness | Fix readiness | Recommended action`—then the complete proposed ticket content. Each actionable row visibly names the exact destination, labels/tags, existing ticket ID/URL when reuse is offered, and source path/base identity when `FIX` is offered. `run-next` emits an `input-required` action for an exact `browser-qa-action-selection-input/v1` artifact containing the bound `review_id` plus disjoint `file` and `fix` ID arrays; empty arrays select no work, and only unmentioned actionable items are deferred. `action-selection` validates and seals that typed artifact. Immediately before each provider operation, `ticket-action` revalidates the entire current authority chain and emits the only payload the provider may receive. Stale review IDs or changed payloads, targets, or revisions are rejected before external writes.
 
 GitHub findings use a normal structured Markdown issue body. Every provider payload carries equivalent preconditions, numbered reproduction steps, actual/expected behavior, browser/version, OS, viewport or screen size, environment/build, persona, evidence, and acceptance criteria. Azure Boards keeps that content in `System.Description`; `Bug` items additionally populate native **Repro Steps** and **System Info** fields. Before a Bug write, the tracker scan proves all three exact fields exist as writable HTML fields. After an Azure create, the Lead reads every mapped field back and records exact content digests and verification evidence before calling the result complete.
 
@@ -140,149 +140,92 @@ The Lead asks only when a recognized complexity signal coexists with a material 
 
 Every mutable application artifact created during discovery or specialist testing is inventoried with its stable ID, kind, ownership, disposition, and cleanup evidence. Temporary application drafts and test records owned by the current QA run are discarded during cleanup after evidence capture unless you explicitly ask to keep them or they have a documented investigation purpose. Pre-existing, shared, or ambiguously owned data is never deleted. Sanitized ticket drafts under `$QA_RUN_DIR/tickets/` are report artifacts, not application cleanup targets, and remain available so you can review or authorize them.
 
-## Cross-run QA memory
+## Observable QA learning loop
 
-Cross-run memory is optional. It preserves small, sealed metadata and structured console observations that can help a later run prioritize known workflows, validated defect paths, flaky transitions, and areas that have regressed together. Historical records remain advisory: they can add or prioritize coverage, but they cannot establish current expected behavior, satisfy a checkpoint, suppress new evidence, inherit write authority, or count as a current pass.
+The learning loop is automatic for configured projects and off otherwise. Recalled records are advisory: they may prioritize or expand coverage, but never satisfy current evidence, define expected behavior, suppress fresh console/network output, or grant mutation, ticket, or remediation authority.
 
-Memory has two explicit coordinates:
-
-- `QA_MEMORY_DIR`, an absolute local storage root chosen by the caller;
-- a lowercase stable namespace ID bound at initialization to one application, environment class, and optional tenant.
-
-The harness does not read `QA_MEMORY_DIR` or infer a namespace automatically. The shell variables below are conveniences and must be passed on every applicable command. Keep namespaces separate across applications, environments, and tenants.
+Enable it once. The command refuses to write unless `.qa/` is untracked and ignored by Git:
 
 ```bash
-export QA_MEMORY_DIR=/absolute/path/to/qa-memory
-export QA_MEMORY_NAMESPACE=storefront-staging
-
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-init \
-  --memory-dir "$QA_MEMORY_DIR" \
-  --namespace-id "$QA_MEMORY_NAMESPACE" \
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-enable \
+  --workspace-root /absolute/project \
+  --mode read-write \
+  --namespace-id storefront-staging \
   --application storefront \
   --environment-class staging \
   --tenant shop-staging
 ```
 
-Initialization creates `$QA_MEMORY_DIR/$QA_MEMORY_NAMESPACE/catalog.json`, immutable revisions under `records/MEMORY_ID/RECORD_DIGEST.json`, content-addressed safe excerpts under `objects/sha256/DIGEST.json`, immutable promotion audits under `promotions/SOURCE_DIGEST/RECEIPT_DIGEST.json`, and a rebuildable `index.sqlite3`. The sealed JSON catalog, revisions, objects, and promotion audits are authoritative; SQLite/FTS is only an index. Retrieval hard-fails when the query's application, environment class, or tenant does not match the initialized namespace.
+This creates sealed `.qa/config.json` and an authoritative v2 catalog under `.qa/memory/<namespace-id>/`. Per-run `--learning-mode` may narrow `read-write → read-only → off`; it cannot widen project authority.
 
-For a future run, query after intake, retrieve a bounded catalog snapshot, and bind it to the exact v9 plan before generating agent packets:
-
-```bash
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-query \
-  --intake "$QA_RUN_DIR/intake.json" \
-  --memory-dir "$QA_MEMORY_DIR" \
-  --namespace-id "$QA_MEMORY_NAMESPACE" \
-  --selector scope_id=checkout \
-  --out "$QA_RUN_DIR/memory-query.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-retrieve \
-  --query "$QA_RUN_DIR/memory-query.json" \
-  --memory-dir "$QA_MEMORY_DIR" \
-  --out "$QA_RUN_DIR/memory-results.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-bind \
-  --plan "$QA_RUN_DIR/plan.json" \
-  --results "$QA_RUN_DIR/memory-results.json" \
-  --out "$QA_RUN_DIR/memory-selection.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  agent-packets --plan "$QA_RUN_DIR/plan.json" \
-  --memory-selection "$QA_RUN_DIR/memory-selection.json" \
-  --run-dir "$QA_RUN_DIR"
-```
-
-`memory-query` defaults to at most 10 records per kind, 40 total records, and 65,536 canonical serialized bytes; callers may lower those bounds with `--per-kind-limit`, `--total-limit`, and `--max-bytes`. The byte budget has a 2,048-byte minimum so the sealed `no-memory` envelope always fits. Retrieval first excludes namespace-incompatible, inactive, expired, and revoked records, deduplicates by stable memory ID, then orders by score, last observation, and memory ID. The Lead reviews the bound selection, and workers receive only records relevant to their assigned cases and roles.
-
-Pass the same selection to finalization so the report records exactly which history informed the run:
+Bootstrap the run, then enter the reducer before materializing a plan:
 
 ```bash
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" finalize \
-  --plan "$QA_RUN_DIR/plan.json" \
-  --ledger "$QA_RUN_DIR/ledger.json" \
-  --handoffs-dir "$QA_RUN_DIR/handoffs" \
-  --manifest "$QA_RUN_DIR/tickets/ticket-manifest.json" \
-  --memory-selection "$QA_RUN_DIR/memory-selection.json" \
-  --runtime-observations "$QA_RUN_DIR/observations/runtime-observations.json" \
-  --out "$QA_RUN_DIR/report.json"
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" init-run \
+  --workspace-root /absolute/project --run-id "$RUN_ID" \
+  --as-of 2026-09-10T14:00:00Z
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" run-next \
+  --run-dir "$QA_RUN_DIR" --evaluated-at 2026-09-10T14:05:00Z
 ```
 
-After finalization, derive promotion candidates from the canonical v9 artifacts. Candidate generation loads the initialized namespace descriptor rather than inferring one from the plan:
+`init-run` seals session authority and performs configured expiry maintenance. `run-next` first obtains and validates intake. In learning-enabled `read-only` and `read-write` v10 runs, its pre-plan gate creates and validates the singleton `learning/mapper-query.json` plus `learning/mapper-results.json` before `plan.json` may be materialized. When the Mapper role is required, those artifacts bind the exact pre-discovery intake delivered by the persisted `mapper-packet`; discovery may then produce a later valid intake revision for the final plan. The reducer next requires Maya's sealed `mapper-result.json`, including the structured discovery evidence and workflow graph, then emits the exact `validate --kind mapper-result` command that persists immutable `orchestration/mapper-validation.json`. No final plan is accepted until its discovery and workflows exactly equal that receipt-bound result. When the Mapper is not required, recall binds the final intake directly and neither Mapper execution artifact exists. The singleton Mapper recall is never refreshed or replaced.
 
-```bash
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-candidates \
-  --memory-dir "$QA_MEMORY_DIR" \
-  --namespace-id "$QA_MEMORY_NAMESPACE" \
-  --plan "$QA_RUN_DIR/plan.json" \
-  --ledger "$QA_RUN_DIR/ledger.json" \
-  --handoffs-dir "$QA_RUN_DIR/handoffs" \
-  --triage "$QA_RUN_DIR/triage.json" \
-  --manifest "$QA_RUN_DIR/tickets/ticket-manifest.json" \
-  --report "$QA_RUN_DIR/report.json" \
-  --observations-dir "$QA_RUN_DIR/observations/console" \
-  --out "$QA_RUN_DIR/memory-candidates.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-promote \
-  --candidates "$QA_RUN_DIR/memory-candidates.json" \
-  --memory-dir "$QA_MEMORY_DIR" \
-  --plan "$QA_RUN_DIR/plan.json" \
-  --ledger "$QA_RUN_DIR/ledger.json" \
-  --handoffs-dir "$QA_RUN_DIR/handoffs" \
-  --triage "$QA_RUN_DIR/triage.json" \
-  --manifest "$QA_RUN_DIR/tickets/ticket-manifest.json" \
-  --report "$QA_RUN_DIR/report.json" \
-  --observations-dir "$QA_RUN_DIR/observations/console" \
-  --approve CANDIDATE_ID \
-  --approval-file "$QA_RUN_DIR/memory-approvals.json" \
-  --expected-catalog-digest CATALOG_DIGEST \
-  --out "$QA_RUN_DIR/memory-promotion.json"
-```
+`run-next` next emits the plan input and its exact `agent-packets` command. Before creating specialist packets, `agent-packets` validates the persisted Mapper packet and intake/query/results digest chain plus the final intake's valid ancestry for a Mapper-required run; without a Mapper packet, it validates recall directly against the final intake. Plan-phase recall then independently binds the final plan and its intake. Missing, partial, or tampered Mapper lineage fails closed at this packet-generation gate. If the lineage is damaged only after packets or product execution exist, product finalization remains available while learning is blocked and catalog writes are forbidden. Effective mode `off` neither creates nor requires that lineage. Call `run-next` again after every completed action; it reads only canonical run files and emits one sealed `run-next-action`:
 
-For stable `.qa/runs/<run-id>/` runs, the canonical `--runtime-observations` file is mandatory and must be repeated for memory commands; include `--observation-triage` whenever it contains an occurrence.
+| `action_kind` | Required behavior |
+| --- | --- |
+| `command` | Execute the emitted `command` and `argv` exactly as an argument array. |
+| `input-required` | Materialize only `required_input.path` using its exact `schema_id` and `required_fields`, then execute the emitted command. |
+| `complete` | Stop; the canonical report and learning lineage are terminal. |
 
-`--triage` and `--observations-dir` are included only when those artifacts exist. Both memory commands must also repeat every optional authority argument used for `finalize`: `--tracker-scan`, `--results`, `--action-review`, `--action-selection`, `--orchestration-summary`, `--runtime-observations`, `--observation-triage`, `--remediation-plan`, `--fix-handoffs-dir`, `--commit-results`, `--pr-manifest`, `--pr-results`, `--retest-handoffs-dir`, `--artifacts-root`, `--resolution-results`, `--decision-queue`, `--decision-results`, and `--memory-selection`, as applicable. The harness rederives the complete final report from those inputs and rejects any missing, substituted, or hand-edited report before candidate generation. Promotion then reloads the same canonical sources and requires the submitted candidate set to match a fresh deterministic derivation before any catalog write. Use repeated `--approve` IDs for observational workflows. A known-console approval additionally requires `--approval-file`, a JSON mapping from its exact candidate ID to `owner`, `rationale`, `valid_from`, `valid_until`, `occurrence_range`, and the exact compatible `context`; a bare ID only aggregates non-retrievable support. A workflow can auto-promote only when every retained prerequisite, step, and transition is sourced from a requirement or user instruction. A `finding-history` candidate auto-promotes only when Lead validation, confirmed expected behavior, reviewed current evidence, and safety/redaction gates all pass. Non-sensitive `flaky-path` and `regression-edge` support metrics auto-aggregate, but a flaky path activates only after at least three distinct finalized runs contain both pass and fail outcomes, and a statistical regression edge only after at least three distinct joint-failure runs; an evidence-backed shared-root-cause edge may activate immediately. A workflow containing browser-observation or unknown sources and every `known-console-noise` classification require exact candidate-ID approval and may be held. Known-console memory additionally needs at least three distinct clean finalized runs with no correlated console/network failure before it becomes retrievable. Review sensitivity, redaction, provenance, compatibility, and expiry before approval. Repeated observations with the same stable memory ID merge into one record rather than creating duplicates. Passing `--expected-catalog-digest` enforces stale-writer rejection; namespace locking prevents concurrent writers from overwriting one another when that optional precondition is omitted.
+Browser work is command-driven, not prose-dispatched. Every workflow step has a nonempty typed `execution` list: stable operation ID, action, structured target and parameters, expected predicate/value, mutation class, and timeout. `agent-packets` compiles those operations plus accessibility readiness into a sealed, contiguous `execution_queue`. Every v10 browser resource carries its full `browser_identity`, canonical `tab_id_source`, and executor-specific `session_aliases`; omission is invalid. Bootstrap readiness requires a successful `get-tab` or direct `create-browser-tab`, never inventory or `getState` alone. Before each specialist-owned call, `run-next` requires a fresh successful `get-tab`, exact bound-allocation `create-browser-tab`, or read-only `existing-tab-handle` readable probe at a generation/sequence-specific append-only input path and seals it as a 300-second attachment lease. The lease binds the task label, packet, resource coordinates, claim generation, executor, and reviewed-safe evidence. It is adapter attestation, not cryptographic process identity. For each browser operation, `run-next` then emits `browser-call-start-required`, the exact sealed `execution_action`, and argv containing its `--action-id` and `--evaluated-at`; expired leases require renewal before start. The executor performs only that typed operation and returns the required structured `observed: {predicate, value}` result; the harness derives state text and rejects an authored replacement.
 
-Use `memory-inspect` to review the catalog or one exact record, `memory-forget` with the record and catalog digests to revoke one revision and leave a tombstone, and `memory-prune` to remove expired memory objects:
+Do not choose an assignment or browser operation, compose a command, infer a phase, or supply a reducer-state file. A packet handoff alone is not browser authority. Re-running `run-next` against identical canonical bytes and the same `evaluated_at` returns the same action ID and bytes.
 
-```bash
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-inspect \
-  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-forget \
-  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE" \
-  --memory-id MEMORY_ID --expected-digest RECORD_DIGEST \
-  --expected-catalog-digest CATALOG_DIGEST \
-  --out "$QA_RUN_DIR/memory-forget.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" memory-prune \
-  --memory-dir "$QA_MEMORY_DIR" --namespace-id "$QA_MEMORY_NAMESPACE" \
-  --expected-catalog-digest CATALOG_DIGEST \
-  --out "$QA_RUN_DIR/memory-prune.json"
-```
+Every delivered case/record binding receives a harness-derived feedback row:
 
-These commands operate only below the supplied namespace and never delete `QA_RUN_DIR`, application records, tracker artifacts, or provider state.
+- use: `applied`, `consulted-no-change`, or `not-exercised`;
+- validation: `confirmed`, `contradicted`, or `not-evaluated`;
+- impact: `focused-retest`, `annotation-only`, or `none`.
 
-The first release uses exactly five memory kinds: `workflow`, `finding-history`, `flaky-path`, `regression-edge`, and `known-console-noise`. It retains workflows and regression edges for 180 days, finding history for 365 days, flaky paths for 90 days and at most the latest 20 finalized runs, and console candidates or approved known-noise fingerprints for 30 days. Console memory contains only a redacted excerpt of at most 240 characters, a deterministic level/message/source fingerprint, triggering-action and case context, occurrence information, provenance, and expiry. An exact compatible match annotates fresh current-run console evidence as known noise; it never filters the message from evidence. Changed level, text, stack/source, route, state, count, case/action/checkpoint, browser/persona, environment, expiry, or revocation remains unexplained output. Remembered defects still require a live tracker scan before an existing ticket can be reused.
+The feedback reducer accepts no caller-authored outcome or witness input. Each packet binding carries a deterministic effect ID plus its exact case, action, and checkpoint targets. From persisted packet bytes, validation receipts, the canonical ledger, and exact console annotations, the reducer derives `not-exercised/none`, `consulted-no-change/none`, `applied/focused-retest`, or `applied/annotation-only`; unsupported impact claims are unavailable. It emits a sealed `memory-feedback-comparison` for each binding. An exact workflow assertion is confirmed only when all bound checkpoint statuses pass and contradicted only when a bound status fails; an exact fresh finding occurrence can confirm its matching history. Claims without a machine-comparable result are forced to `not-evaluated` and held, so they cannot quarantine a record. Confirmations and contradictions carry the complete current attempt, checkpoint, and evidence set. `run-next` selects `learning-feedback` directly. Finalization recomputes every effect and comparison against persisted authority; enum flips, target tampering, partial witness sets, recomputed delivery, and hand-authored delivery claims fail closed.
 
-The catalog must never contain credentials, tokens, cookies, authorization headers, authenticated storage state, personal/customer data, raw request or response bodies, mutable application artifacts, or ticket/remediation authorization. Keep the memory root outside source control, restrict it to the QA operators who need it, and do not use a directory writable by untrusted processes. The threat model treats cross-tenant bleed as a descriptor error, poisoned or prompt-like text as untrusted advisory data, secret leakage as a redaction and promotion failure, concurrent mutation as a compare-and-swap conflict, and stale history as expired or revoked—not as current truth. The first release stores no screenshot or video blobs, related paths or content digests, defines no visual baselines, and performs no pixel diff. Existing Playwright captures remain where their original runs created them.
+Knowledge dependencies are not caller-authored scheduling prose. For each target assignment, the harness requires every strictly higher-risk assignment that shares a scope as a predecessor; same-risk and cross-scope assignments remain parallel. It validates that exact projection separately from resource locks and derives the wave DAG. Before a dependent claim, `run-next` validates every predecessor handoff and receipt and materializes the sealed peer supplement automatically.
 
-The implementation's attacker-controlled-artifact review, resolved findings, and residual trust boundary are recorded in [Cross-run QA memory adversarial review](references/memory-adversarial-review.md).
+Only typed finding, blocker, unexplained console/network, contradiction, and checkpoint-gap signals can enter a supplement. Signals carry canonical IDs and evidence references, never a free-form summary. A clean predecessor still produces a zero-insight supplement whose `predecessor_authority` proves that every required handoff and receipt was evaluated. Same-run peer mediation remains active when cross-run memory is `off`; it uses the sealed run session but reads and writes no catalog. Same-wave, started, stale, cross-scope, secret-like, or oversized delivery is rejected. An exact known-console match annotates fresh evidence and never removes it.
 
-With no explicit memory directory and namespace, omit every memory command. The v9 plan, browser execution, ticketing, cleanup, and final verdict are unchanged. Screenshot retention and pixel comparison, cross-tenant learning, external synchronization, and direct memory fields in canonical plans are deferred; existing `browser-qa/v8` artifacts remain unchanged.
+A complete `read-write` finalization first seals `learning/finalization-transaction.json`, then derives candidates, quarantines contradicted prior records, and assigns every candidate a structured `promotion_basis`. Eligible validated finding facts, safe aggregates, and workflows whose every structural source descriptor exactly matches a requirement or user instruction in the sealed intake auto-promote. Browser-observed workflows, workflows with incomplete or unbound source provenance, and known-console rules are held in `learning/review-queue.json`. A plan-authored source label alone is not promotion authority. Catalog mutation is compare-and-swap guarded and an interrupted run can resume only along the transaction's exact before/intermediate/after digest lineage. `run-next` exposes one exact review-input schema: an exhaustive `approve|reject|hold` decision for every queued candidate, with owner and rationale. `memory-review` is one-shot and terminal; it never rewrites an immutable approval in a repeated review loop.
+
+The run-local proof lives under `learning/`: session, maintenance, mapper and plan queries/results, selection, plan impact, peer insights, console annotations, feedback, `finalization-transaction.json`, candidates, contradiction quarantine, `promotion.json`, `review-queue.json`, and `report.json`. Reviewed decisions never overwrite that lineage; they first seal `review-transaction.json`, then produce `review-promotion.json`, `review-receipt.json`, and `reviewed-report.json`. The current report traces `source run → memory record → case/agent → use/validation → fresh evidence` and reports catalog health. Its target-agent rows retain stable assignment/agent IDs while projecting the fixed roster `name`, `title`, and `role` only from the exact-validated packet index.
+
+Retrieval qualifies exact finding, case, checkpoint, action, workflow, scope, or state matches. Module, route, and term matches need corroborating context. Browser/persona-only matches are Mapper fallback and never reach specialists. Results distinguish empty catalog, incompatibility, expiry, weak relevance, and count/byte omissions.
+
+Low-level `learning-console-annotations`, `learning-peer-insights`, `learning-feedback`, `finalize`, `memory-review`, `memory-query`, `memory-retrieve`, `memory-bind`, `memory-candidates`, and `memory-promote` are reducer/debug surfaces. `run-next` selects them during a normal run; the Lead does not sequence them. `memory-doctor` is a diagnostic selected by `run-next` after a learning failure. `memory-inspect`, `memory-forget`, and explicit-time `memory-prune --as-of ...` are explicit namespace maintenance. Older schemas have no migration, fallback reader, or backfill.
 
 ## Deterministic harness
 
-The harness validates run records and phase transitions and atomically persists browser-call sidecars. It does not control the browser, modify product source code, or write to providers itself.
+The harness validates run records and phase transitions and atomically persists browser-call sidecars. `run-next` is the sole normal next-action authority. Its sealed action binds canonical authority digests, exact absolute paths, an explicit evaluation time, and either exact argv plus an optional compiled execution action, one required-input schema, or completion. Narrative progress text cannot advance the state machine. The harness does not control the browser, modify product source code, or write to providers itself.
 
 ```text
-stable .qa/runs/<run-id> -> adaptive intake -> mapper -> browser-qa/v9 plan
-     -> optional memory query -> bounded retrieval -> plan binding
-     -> one sealed packet per physical agent -> claimed browser tab + bounded sidecar calls
+stable .qa/runs/<run-id> -> sealed learning session -> adaptive intake
+     -> enabled singleton Mapper recall -> conditional Mapper packet/discovery
+     -> final sealed intake with validated ancestry -> browser-qa/v10 plan
+     -> independent plan query -> selection -> compacted packet bindings
+     -> run-next -> exact execution action from sealed packet queue -> bounded browser call
+     -> validated predecessor proof -> optional typed peer insights -> later risk wave
      -> optional asserted Playwright captures -> checkpointed specialist handoff + receipt
      -> Lead revalidation -> latest-lineage merge and Lead triage
      -> tracker scan (target-resolved ticket work) -> ticket manifest + action board
      -> selected FILE/FIX ticket results
      -> remediation plan -> isolated fix handoffs -> deterministic draft PR manifest
-     -> provider read-back -> independent retest -> resolution results -> final report
-     -> optional memory candidates -> safe aggregation + reviewed promotion -> namespace catalog
+     -> provider read-back -> independent retest
+     -> resolution results -> persisted delivery/feedback proof -> final report
+     -> candidate/quarantine/promotion reducers -> learning report -> namespace catalog
 ```
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v9` for new work. Runs use `.qa/runs/<run-id>/`; skill and schema versions live inside artifacts, never in directory names. Existing versioned v8 directories remain untouched. CMS finding identity includes its resolved adapter, and scan plans search both its current key and legacy v6 key; legacy matches are held for Lead review. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
+The current harness accepts only `browser-qa/v10` and `browser-qa-memory/v2`. Runs use `.qa/runs/<run-id>/`; versions live inside artifacts, never in directory names. Older run and catalog files are ignored by learning and rejected when submitted as current input. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
 
 Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.6-luna` with `low` effort. Dispatch happens before browser ownership so the delegated runtime itself is the capability preflight. A `gpt-5.6-terra`/`medium` browser assignment is valid only when `model-capability-escalate` records a genuine pre-execution Luna rejection, explicit user authorization, the same roles and case IDs, and a different agent. A model visible in the UI picker may still be unavailable to delegated agents and is not proof by itself. Browser ownership, timeouts, accessibility trees, extension surfaces, receipts, and tool failures never qualify. Fixer work uses Terra/medium under its separate remediation contract. Each worker receives one physical packet file with `fork_turns: "none"`; CMS packets additionally contain only the resolved adapter, tenant preflight, allowed records and actors, exact target, read-only operations, forbidden operations, and generated phase machine.
 
@@ -297,30 +240,23 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   init-reference-set --workspace-root /absolute/project \
   --reference-set-id checkout-authoring
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  init-run --workspace-root /absolute/project --run-id checkout-smoke-001
+  init-run --workspace-root /absolute/project --run-id checkout-smoke-001 \
+  --as-of 2026-09-10T14:00:00Z
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   template --kind intake --run-id checkout-smoke-001 \
   --out "$QA_RUN_DIR/intake.json"
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
   validate --kind intake --input "$QA_RUN_DIR/intake.json"
 python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  template --kind plan --run-id checkout-smoke-001 \
-  --out "$QA_RUN_DIR/plan.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  bind-intake --intake "$QA_RUN_DIR/intake.json" \
-  --plan "$QA_RUN_DIR/plan.json" --out "$QA_RUN_DIR/plan.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  validate --kind plan --input "$QA_RUN_DIR/plan.json"
-python3 "$QA_SKILL_DIR/scripts/qa_harness.py" \
-  agent-packets --plan "$QA_RUN_DIR/plan.json" \
-  --run-dir "$QA_RUN_DIR"
+  run-next --run-dir "$QA_RUN_DIR" \
+  --evaluated-at 2026-09-10T14:05:00Z
 ```
 
-Omit `init-reference-set` when the run has no durable local reference set. A reference set lives at `.qa/references/<reference-set-id>/reference-set.json`; its sealed record contains the schema and skill versions, while its directory name stays version-neutral. New-work packet, handoff-receipt, and merge commands reject noncanonical or legacy versioned run directories. `agent-packets` exposes no shared packet-array output.
+Omit `init-reference-set` when the run has no durable local reference set. A reference set lives at `.qa/references/<reference-set-id>/reference-set.json`; its sealed record contains the schema and skill versions, while its directory name stays version-neutral. Do not materialize `plan.json` before this first post-intake `run-next` call. In enabled modes, let the pre-plan gate persist the singleton Mapper recall; execute its exact Mapper command when emitted, resolve and reseal any later final intake revision, then rerun `run-next` for lineage/ancestry validation and the plan input/`agent-packets` action. New-work packet, handoff-receipt, and merge commands reject noncanonical or legacy versioned run directories. `agent-packets` exposes no shared packet-array output.
 
-Before a specialist performs product browser work, use `orchestration-init` with the real browser/tab coordinates and generated packet assignments. Advance `browser-claim-event` through request, grant, and accept; wrap the accessibility readiness read and every product operation with `browser-call-start` and `browser-call-complete`; then request and confirm release. These commands derive and seal claim, lease, lineage, sequence, predecessor, readiness, and handoff bindings. Initialization also fails early when the canonical run directory is not writable.
+Before a specialist performs product browser work, use `orchestration-init` with the real browser/tab coordinates, their `tab_id_source`, complete browser identity/session aliases, and generated packet assignments. The canonical tab coordinate is the adapter's `providerTabId` when present; otherwise it is the exact adapter tab `id` returned by successful get/create and used by the live handle. Never construct a composite ID. Advance `browser-claim-event` through request, grant, and accept. When `run-next` emits `browser-attachment-lease`, use successful `getTab` or freshly probe the already-bound live handle read-only; the original successful direct create may authorize only its exact first bound-allocation lease. Write only the emitted generation/sequence-specific input and execute the command unchanged. Then wrap accessibility readiness and every product operation with the emitted `browser-call-start --evaluated-at ...` and `browser-call-complete`; renew after 300 seconds before another start, then request and confirm release. These commands derive and seal claim, lease, lineage, sequence, predecessor, readiness, and handoff bindings. Initialization also fails early when the canonical run directory is not writable.
 
-When intake assesses the mapper as required, generate its minimal pre-plan packet with `mapper-packet --intake "$QA_RUN_DIR/intake.json" --out "$QA_RUN_DIR/mapper-packet.json"`. The command rejects only unanswered mapper-blocking questions; resolved Lead inputs and their provenance are included, while unrelated open ticket or specialist decisions remain visible with their affected targets without blocking discovery.
+When intake assesses the Mapper as required, `run-next` emits the exact `mapper-packet --intake "$QA_RUN_DIR/intake.json" --run-dir "$QA_RUN_DIR" --out "$QA_RUN_DIR/mapper-packet.json"` action after enabled Mapper query/results have been sealed for that pre-discovery intake. It then emits `mapper-result-required` for Maya — Workflow Mapper and, once that sealed result exists, `mapper-result-validation-required` with the exact receipt command. The result binds the packet, source intake, fixed Mapper identity, model, browser/persona, evidence, cleanup, and workflow graph; the receipt binds every evidence digest. After receipt validation, the final plan may bind a later intake only when its ancestry reaches that packet-bound revision, and its discovery/workflows must exactly equal the accepted result. Never overwrite the singleton Mapper recall with the later intake; plan-phase recall binds the final plan independently. When the Mapper is not required, no Mapper packet or result/receipt is created and enabled Mapper recall binds the final intake directly.
 
 Revision 2 and later intake operations also require `--previous-intake` pointing to the exact sealed predecessor. This prevents a fabricated digest, rewritten question, or changed prior answer from silently replacing the Lead's recorded decision history.
 

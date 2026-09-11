@@ -11,6 +11,7 @@ from ..core import (
     ROUTINE_MODEL,
     ROUTINE_REASONING_EFFORT,
     SPECIALIST_ROLE_VALUES,
+    validate_assignment_identity,
     expect_enum,
     expect_bool,
     expect_id_list,
@@ -248,13 +249,25 @@ def validate_agent_assignments(
     )
     assigned_case_ids: set[str] = set()
     agent_ids: set[str] = set()
+    identities_by_role: dict[str, list[tuple[str, int]]] = {}
     for index, raw_assignment in enumerate(assignments):
         assignment_path = f"{path}.agent_assignments[{index}]"
         assignment = expect_object(raw_assignment, assignment_path)
         expect_keys(
             assignment,
             assignment_path,
-            required={"agent_id", "model", "reasoning_effort", "roles", "case_ids"},
+            required={
+                "agent_id",
+                "name",
+                "title",
+                "roster_slot",
+                "task_label",
+                "model",
+                "reasoning_effort",
+                "roles",
+                "case_ids",
+                "knowledge_depends_on_assignment_ids",
+            },
             optional={"escalation_of"},
         )
         agent_id = expect_stable_id(assignment["agent_id"], f"{assignment_path}.agent_id")
@@ -279,9 +292,40 @@ def validate_agent_assignments(
         )
         for role_index, role in enumerate(roles):
             expect_enum(role, f"{assignment_path}.roles[{role_index}]", SPECIALIST_ROLE_VALUES)
+        if len(roles) != 1:
+            fail(
+                "each physical QA assignment requires exactly one roster role",
+                f"{assignment_path}.roles",
+                details={"received": roles},
+            )
+        role = roles[0]
+        roster_slot = assignment["roster_slot"]
+        validate_assignment_identity(
+            {
+                "agent_id": agent_id,
+                "name": assignment["name"],
+                "title": assignment["title"],
+                "role": role,
+                "roster_slot": roster_slot,
+                "task_label": assignment["task_label"],
+            },
+            f"{assignment_path}.identity",
+            expected_agent_id=agent_id,
+            expected_role=role,
+        )
+        identities_by_role.setdefault(role, []).append((agent_id, roster_slot))
         assignment_case_ids = expect_id_list(
             assignment["case_ids"], f"{assignment_path}.case_ids", nonempty=True
         )
+        knowledge_dependencies = expect_id_list(
+            assignment["knowledge_depends_on_assignment_ids"],
+            f"{assignment_path}.knowledge_depends_on_assignment_ids",
+        )
+        if knowledge_dependencies != sorted(knowledge_dependencies):
+            fail(
+                "knowledge dependencies must be sorted deterministically",
+                f"{assignment_path}.knowledge_depends_on_assignment_ids",
+            )
         unknown_cases = sorted(set(assignment_case_ids) - case_ids)
         if unknown_cases:
             fail("agent assignment references unknown cases", assignment_path, details=unknown_cases)
@@ -335,6 +379,18 @@ def validate_agent_assignments(
                     f"{assignment_path}.case_ids",
                     details={"case_id": case_id, "conflicts": conflicts},
                 )
+
+    for role, identities in identities_by_role.items():
+        expected = [
+            (agent_id, offset)
+            for offset, (agent_id, _) in enumerate(sorted(identities), start=1)
+        ]
+        if sorted(identities) != expected:
+            fail(
+                "same-role roster slots must be contiguous in agent_id order",
+                f"{path}.agent_assignments",
+                details={"role": role, "expected": expected, "received": sorted(identities)},
+            )
 
     missing = sorted(case_ids - assigned_case_ids)
     if missing:

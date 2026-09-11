@@ -10,6 +10,7 @@ from ..core import (
     ROUTINE_REASONING_EFFORT,
     SCHEMA_VERSION,
     SPECIALIST_ROLE_VALUES,
+    build_assignment_identity,
     canonical_json,
     canonical_text,
     digest,
@@ -33,10 +34,10 @@ from ..core import (
     verify_artifact_seal,
 )
 from ..memory.artifacts import validate_memory_artifact
+from ..memory.mapper_receipts import build_mapper_memory_projection
 from .intake_lineage import validate_intake_lineage
 from .intake_validation import validate_intake_snapshot
 
-MEMORY_LEAD_SCORE = 5500
 MEMORY_PACKET_MAX_BYTES = 24 * 1024
 
 __all__ = [
@@ -45,6 +46,7 @@ __all__ = [
     "build_intake_template",
     "build_mapper_packet",
     "validate_intake",
+    "validate_mapper_packet",
     "validate_plan_intake",
 ]
 
@@ -223,34 +225,22 @@ def _project_mapper_memory(
             "memory-results:$.intake_digest",
         )
     verify_artifact_seal(memory_results, "memory-results:$")
-    matches: list[dict[str, Any]] = []
-    for match in sorted(
-        memory_results.get("matches", []),
-        key=lambda item: (item.get("rank", 0), item.get("record", {}).get("memory_id", "")),
-    ):
-        if match.get("score", 0) < MEMORY_LEAD_SCORE:
-            continue
-        if match.get("record", {}).get("memory_kind") != "workflow":
-            continue
-        candidate = {
-            "results_digest": memory_results["content_digest"],
-            "namespace": memory_results["namespace"],
-            "authority": "advisory-only",
-            "satisfies_current_run_evidence": False,
-            "matches": [*matches, match],
-        }
-        if len(canonical_json(candidate).encode("utf-8")) > MEMORY_PACKET_MAX_BYTES:
-            break
-        matches.append(match)
-    if not matches:
-        return None
-    return {
-        "results_digest": memory_results["content_digest"],
-        "namespace": memory_results["namespace"],
-        "authority": "advisory-only",
-        "satisfies_current_run_evidence": False,
-        "matches": matches,
-    }
+    eligible = [
+        match
+        for match in sorted(
+            memory_results.get("matches", []),
+            key=lambda item: (
+                item.get("rank", 0),
+                item.get("record", {}).get("memory_id", ""),
+            ),
+        )
+        if match.get("record", {}).get("memory_kind") == "workflow"
+    ]
+    return build_mapper_memory_projection(
+        memory_results,
+        eligible,
+        max_bytes=MEMORY_PACKET_MAX_BYTES,
+    )
 
 
 def build_mapper_packet(
@@ -261,7 +251,15 @@ def build_mapper_packet(
 ) -> dict[str, Any]:
     """Build a minimal mapper packet only after its intake gates are resolved."""
 
-    validate_intake(intake, "intake:$", previous_intake=previous_intake)
+    validated = validate_intake(
+        intake, "intake:$", previous_intake=previous_intake
+    )
+    return _build_mapper_packet(validated, memory_results=memory_results)
+
+
+def _build_mapper_packet(
+    intake: dict[str, Any], *, memory_results: dict[str, Any] | None
+) -> dict[str, Any]:
     assessments = {item["role"]: item for item in intake["role_assessments"]}
     mapper_status = assessments["mapper"]["status"]
     mapper_questions = blocking_intake_questions(intake)["mapper"]
@@ -277,13 +275,18 @@ def build_mapper_packet(
             "intake:$.role_assessments",
             details={"status": mapper_status},
         )
+    mapper_identity = build_assignment_identity("workflow-mapper", "mapper", 1)
     packet: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "kind": "mapper-packet",
         "run_id": intake["run_id"],
         "intake_digest": intake["content_digest"],
         "intake_revision": intake["revision"],
-        "agent_id": "workflow-mapper",
+        "agent_id": mapper_identity["agent_id"],
+        "name": mapper_identity["name"],
+        "title": mapper_identity["title"],
+        "roster_slot": mapper_identity["roster_slot"],
+        "task_label": mapper_identity["task_label"],
         "model": ROUTINE_MODEL,
         "reasoning_effort": ROUTINE_REASONING_EFFORT,
         "roles": ["mapper"],
@@ -330,6 +333,33 @@ def build_mapper_packet(
     packet["context_bytes"] = len(canonical_json(packet).encode("utf-8"))
     packet["context_digest"] = digest("qamp", packet)
     return seal_artifact(packet)
+
+
+def validate_mapper_packet(
+    value: Any,
+    intake: dict[str, Any],
+    *,
+    memory_results: dict[str, Any] | None = None,
+    path: str = "mapper-packet:$",
+) -> dict[str, Any]:
+    """Validate a packet against an already lineage-validated intake snapshot."""
+
+    intake_value = validate_intake_snapshot(intake, "mapper-intake:$")
+    packet = expect_object(value, path)
+    verify_artifact_seal(packet, path)
+    expected = _build_mapper_packet(
+        intake_value, memory_results=memory_results
+    )
+    if canonical_json(packet) != canonical_json(expected):
+        fail(
+            "canonical Mapper packet does not match its intake and recall authority",
+            path,
+            details={
+                "expected": document_digest(expected),
+                "received": document_digest(packet),
+            },
+        )
+    return packet
 
 
 def bind_intake(

@@ -18,6 +18,13 @@ import qa_harness as qh
 from scripts.tests.unit import test_orchestration_contract as orchestration_fixtures
 from scripts.tests.unit import test_orchestration_recovery_edges as recovery_fixtures
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
+from scripts.tests.unit.harness_execution_fixtures import bind_handoff_action_results
+from scripts.tests.unit.harness_browser_fixtures import (
+    LEASE_EVALUATED_AT,
+    bootstrap_decision,
+    lead_attachment_lease_observation,
+    renew_attachment_lease,
+)
 from scripts.tests.unit.harness_result_fixtures import passing_handoff
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 
@@ -33,72 +40,136 @@ class LeadTakeoverHandoffTests(
         self,
         plan: dict,
         packet: dict,
+        handoff: dict,
         *,
         interrupted: bool = False,
     ) -> dict:
-        """Build one ordinary specialist segment with exact readiness proof."""
+        """Build one ordinary specialist segment from the compiled queue."""
 
-        with mock.patch.multiple(
-            orchestration_fixtures,
-            RUN_ID=plan["run_id"],
-            ASSIGNMENT_ID=packet["assignment_id"],
-            LINEAGE_ID=packet["attempt_lineage_id"],
-        ):
-            readiness = self.before(
-                "specialist-readiness",
-                1,
-                claim_event_id="claim-event-03",
-                operation_kind="accessibility-readiness",
+        state = self._initial_state(plan, packet)
+        claim_id = "claim-specialist"
+        for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+            state = qh.advance_browser_claim(
+                state,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id=claim_id,
             )
-            readiness_after = self.after(
-                readiness, accessibility=self.accessibility()
+        state = renew_attachment_lease(state, packet["assignment_id"])
+        for index, action in enumerate(packet["execution_queue"]["actions"]):
+            state = qh.start_browser_call(
+                state, plan, packet, action["action_id"],
+                evaluated_at=LEASE_EVALUATED_AT,
             )
-            operation = self.before(
-                "specialist-product-check",
-                2,
-                claim_event_id="claim-event-04",
-                predecessor=readiness_after["content_digest"],
+            if interrupted and index == 1:
+                return state
+            state = self._complete_action(state, action, handoff)
+        for event_type in ("release-requested", "release-confirmed"):
+            state = qh.advance_browser_claim(
+                state,
+                plan=plan,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id=claim_id,
             )
-            operation_after = (
-                self.after(
-                    operation,
-                    status="timed-out",
-                    state_class="access-interruption",
-                    interruption_reason="browser-timeout",
-                    worker_responsive=True,
-                )
-                if interrupted
-                else self.after(operation)
+        bind_handoff_action_results(
+            state, plan, handoff, packet["assignment_id"]
+        )
+        return state
+
+    def _initial_state(
+        self, plan: dict, packet: dict, *, lead_owned: bool = False
+    ) -> dict:
+        resource = self.resource()
+        if lead_owned:
+            resource["session_aliases"] = [
+                alias
+                for alias in resource["session_aliases"]
+                if alias["agent_id"] == LEAD_ID
+            ]
+        setup = {
+            "lead_agent_id": LEAD_ID,
+            "lead": qh.build_agent_identity(LEAD_ID, "lead"),
+            "browser_resources": [resource],
+            "assignments": [{
+                "assignment_id": packet["assignment_id"],
+                "name": packet["name"],
+                "title": packet["title"],
+                "roster_slot": packet["roster_slot"],
+                "task_label": packet["task_label"],
+                "role": packet["roles"][0],
+                "browser_resource_id": RESOURCE_ID,
+                "authentication_state_id": "auth-a",
+                "mutation_keys": ["record-a"],
+                "namespace_keys": ["qa-run"],
+                "depends_on_assignment_ids": [],
+                "execution_wave": 0,
+            }],
+        }
+        bootstrap = (
+            qh.build_browser_bootstrap_decision(
+                run_id=plan["run_id"],
+                plan_digest=qh.document_digest(plan),
+                observation={
+                    "coordination": {
+                        "checked_before_allocation": True,
+                        "mid_turn_coordinate_handoff": False,
+                        "same_turn_resume": False,
+                        "collaboration_channel": True,
+                        "evidence_ids": ["delegation-capability-probe"],
+                    },
+                    "allocations": [],
+                },
             )
-            document = qh.seal_artifact({
-                "schema_version": qh.SCHEMA_VERSION,
-                "kind": "orchestration-state",
-                "run_id": plan["run_id"],
-                "plan_digest": qh.document_digest(plan),
-                "lead_agent_id": LEAD_ID,
-                "browser_resources": [self.resource()],
-                "assignment_locks": [self.assignment()],
-                "authorizations": [],
-                "claim_history": self.claim_history(
-                    specialist_readiness=(
-                        readiness["call_id"],
-                        readiness_after["content_digest"],
-                    )
-                ),
-                "attempt_lineages": [
-                    self.lineage(
-                        specialist_status=(
-                            "timed-out" if interrupted else "completed"
-                        )
-                    )
-                ],
-                "browser_calls": [
-                    {"before": readiness, "after": readiness_after},
-                    {"before": operation, "after": operation_after},
-                ],
-                "blockers": [],
-            })
-        return document
+            if lead_owned
+            else bootstrap_decision(plan, setup)
+        )
+        return qh.build_initial_orchestration_state(
+            plan,
+            setup,
+            {packet["assignment_id"]: packet},
+            bootstrap,
+        )
+
+    def _complete_action(
+        self, state: dict, action: dict, handoff: dict
+    ) -> dict:
+        checkpoint = next(
+            (
+                result
+                for execution in handoff["executions"]
+                if execution["case_id"] == action["case_id"]
+                for result in execution["checkpoint_results"]
+                if result["checkpoint_id"] == action["checkpoint_id"]
+            ),
+            None,
+        )
+        evidence_ids = [] if checkpoint is None else sorted(checkpoint["evidence_ids"])
+        observed = action["expected"]
+        if checkpoint is not None and checkpoint["status"] == "fail":
+            observed = {
+                "predicate": action["expected"]["predicate"],
+                "value": not action["expected"]["value"],
+            }
+        result = {
+            "call_id": state["browser_calls"][-1]["before"]["call_id"],
+            "executor_agent_id": state["browser_calls"][-1]["before"][
+                "executor_agent_id"
+            ],
+            "executor_role": state["browser_calls"][-1]["before"]["executor_role"],
+            "executor": state["browser_calls"][-1]["before"]["executor"],
+            "status": "completed",
+            "mutation_outcome": (
+                "applied" if action["mutation_intent"] else "not-applicable"
+            ),
+            "observed": observed,
+            "evidence_ids": evidence_ids,
+        }
+        if action["operation_kind"] == "accessibility-readiness":
+            result["accessibility"] = self.accessibility(
+                owner=state["browser_calls"][-1]["before"]["owner_agent_id"]
+            )
+        return qh.complete_browser_call(state, result)
 
     def _ordinary_handoff(self, packet: dict) -> dict:
         handoff = passing_handoff(
@@ -107,7 +178,7 @@ class LeadTakeoverHandoffTests(
         handoff["packet_digest"] = packet["content_digest"]
         handoff["attempt_lineage_id"] = packet["attempt_lineage_id"]
         handoff["cleanup"]["artifacts"] = [{
-            "artifact_id": "cleanup-context",
+            "artifact_id": f"{packet['attempt_lineage_id']}-cleanup",
             "kind": "application-draft",
             "ownership": "current-run",
             "disposition": "discarded",
@@ -116,39 +187,96 @@ class LeadTakeoverHandoffTests(
         return handoff
 
     def _orchestration_state(self, plan: dict, packet: dict) -> dict:
-        with mock.patch.multiple(
-            orchestration_fixtures,
-            RUN_ID=plan["run_id"],
-            ASSIGNMENT_ID=packet["assignment_id"],
-            LINEAGE_ID=packet["attempt_lineage_id"],
-        ):
-            claims, calls = (
-                recovery_fixtures.AggregateAndFallbackTests.fallback_calls(
-                    self
-                )
+        projection = passing_handoff(
+            "functional", "checkout.rapid-submit.desktop", "lead"
+        )
+        state = self._initial_state(plan, packet)
+        claim_id = "claim-specialist"
+        for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+            state = qh.advance_browser_claim(
+                state,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id=claim_id,
             )
-            document = qh.seal_artifact({
-                "schema_version": qh.SCHEMA_VERSION,
-                "kind": "orchestration-state",
-                "run_id": plan["run_id"],
-                "plan_digest": qh.document_digest(plan),
-                "lead_agent_id": LEAD_ID,
-                "browser_resources": [self.resource()],
-                "assignment_locks": [self.assignment()],
-                "authorizations": [],
-                "claim_history": claims,
-                "attempt_lineages": [
-                    self.lineage(
-                        with_lead=True, specialist_status="interrupted"
-                    )
-                ],
-                "browser_calls": calls,
-                "blockers": [],
-            })
-        return qh.validate_orchestration_state(document)
+        state = renew_attachment_lease(state, packet["assignment_id"])
+        readiness = packet["execution_queue"]["actions"][0]
+        state = qh.start_browser_call(
+            state, plan, packet, readiness["action_id"],
+            evaluated_at=LEASE_EVALUATED_AT,
+        )
+        state = qh.transition_to_lead_fallback(
+            state,
+            {
+                "assignment_id": packet["assignment_id"],
+                "failed_call_id": state["browser_calls"][-1]["before"]["call_id"],
+                "lead_claim_id": "claim-lead",
+                "lead_readiness_call_id": "lead-readiness",
+                "status": "interrupted",
+                "interruption_reason": "ownership-conflict",
+                "worker_responsive": True,
+                "observed": {"predicate": "accessible", "value": False},
+                "evidence_ids": [],
+                "evaluated_at": LEASE_EVALUATED_AT,
+                "attachment_lease": lead_attachment_lease_observation(
+                    state, packet["assignment_id"]
+                ),
+            },
+        )
+        state = self._complete_action(state, readiness, projection)
+        for action in packet["execution_queue"]["actions"][1:]:
+            state = qh.start_browser_call(
+                state, plan, packet, action["action_id"],
+                evaluated_at=LEASE_EVALUATED_AT,
+            )
+            state = self._complete_action(state, action, projection)
+        for event_type in ("release-requested", "release-confirmed"):
+            state = qh.advance_browser_claim(
+                state,
+                plan=plan,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id="claim-lead",
+            )
+        return state
+
+    def _lead_owned_degraded_state(self, plan: dict, packet: dict) -> dict:
+        """Execute the exact queue in one Lead-first degraded lineage."""
+
+        projection = passing_handoff(
+            "functional", "checkout.rapid-submit.desktop", "lead"
+        )
+        state = self._initial_state(plan, packet, lead_owned=True)
+        claim_id = "claim-lead-owned"
+        for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+            state = qh.advance_browser_claim(
+                state,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id=claim_id,
+            )
+        state = renew_attachment_lease(state, packet["assignment_id"])
+        for action in packet["execution_queue"]["actions"]:
+            state = qh.start_browser_call(
+                state,
+                plan,
+                packet,
+                action["action_id"],
+                evaluated_at=LEASE_EVALUATED_AT,
+            )
+            state = self._complete_action(state, action, projection)
+        for event_type in ("release-requested", "release-confirmed"):
+            state = qh.advance_browser_claim(
+                state,
+                plan=plan,
+                event_type=event_type,
+                assignment_id=packet["assignment_id"],
+                claim_id=claim_id,
+            )
+        return state
 
     def _lead_handoff(
-        self, packet: dict, orchestration_state: dict
+        self, plan: dict, packet: dict, orchestration_state: dict
     ) -> dict:
         handoff = passing_handoff(
             "functional", "checkout.rapid-submit.desktop", "lead"
@@ -161,8 +289,14 @@ class LeadTakeoverHandoffTests(
             "reasoning_effort": "medium",
             "roles": ["functional"],
         }
+        terminal = qh.validate_handoff_terminal_segment(
+            orchestration_state,
+            attempt_lineage_id=packet["attempt_lineage_id"],
+            assignment_id=packet["assignment_id"],
+            source_agent_id=LEAD_ID,
+        )
         execution = handoff["executions"][0]
-        execution["segment_id"] = "segment-lead"
+        execution["segment_id"] = terminal["segment_id"]
         execution["evidence"].extend([
             {
                 "evidence_id": "ev-lead-console",
@@ -178,25 +312,19 @@ class LeadTakeoverHandoffTests(
             },
         ])
         handoff["cleanup"]["artifacts"] = [{
-            "artifact_id": "cleanup-context",
+            "artifact_id": terminal["cleanup_artifact_id"],
             "kind": "application-draft",
             "ownership": "current-run",
             "disposition": "discarded",
             "evidence_ids": ["ev-lead-cleanup"],
         }]
-        handoff["execution_authority"] = {
-            "assignment_id": packet["assignment_id"],
-            "attempt_lineage_id": packet["attempt_lineage_id"],
-            "executor_agent_id": LEAD_ID,
-            "executor_role": "lead",
-            "segment_id": "segment-lead",
-            "browser_resource_id": RESOURCE_ID,
-            "claim_id": "claim-lead",
-            "lease_generation": 2,
-            "handoff_tip_id": "handoff-tip",
-            "cleanup_artifact_id": "cleanup-context",
-            "orchestration_state_digest": orchestration_state["content_digest"],
-        }
+        handoff["execution_authority"] = terminal
+        bind_handoff_action_results(
+            orchestration_state,
+            plan,
+            handoff,
+            packet["assignment_id"],
+        )
         return handoff
 
     def test_recovered_lead_tip_is_the_only_merged_product_result(self) -> None:
@@ -208,7 +336,7 @@ class LeadTakeoverHandoffTests(
         qh.validate_plan(plan)
         packet = qh.build_agent_packets(plan)["packets"][0]
         orchestration_state = self._orchestration_state(plan, packet)
-        handoff = self._lead_handoff(packet, orchestration_state)
+        handoff = self._lead_handoff(plan, packet, orchestration_state)
         receipt = qh.build_handoff_validation_receipt(
             plan, handoff, orchestration_state=orchestration_state
         )
@@ -237,7 +365,7 @@ class LeadTakeoverHandoffTests(
         self.assertEqual(1, len(row["executions"]))
         execution = row["executions"][0]
         self.assertEqual(
-            (LEAD_ID, packet["assignment_id"], "segment-lead"),
+            (LEAD_ID, packet["assignment_id"], "claim-lead-lead"),
             (
                 execution["source_agent"],
                 execution["source_assignment_id"],
@@ -248,7 +376,7 @@ class LeadTakeoverHandoffTests(
         self.assertEqual(1, len(ledger["sources"]))
         self.assertEqual(1, len(ledger["cleanup"]))
         self.assertEqual(
-            ["cleanup-context"],
+            [f"{packet['attempt_lineage_id']}-cleanup"],
             [
                 item["artifact_id"]
                 for item in ledger["cleanup"][0]["artifacts"]
@@ -281,6 +409,22 @@ class LeadTakeoverHandoffTests(
         self.assertEqual(
             "invoked", report["orchestration"]["agents"][0]["status"]
         )
+        agent_summary = report["orchestration"]["agents"][0]
+        self.assertEqual("Theo", agent_summary["assigned_actor"]["name"])
+        self.assertEqual(
+            qh.build_agent_identity(LEAD_ID, "lead"),
+            {
+                field: agent_summary["actual_executors"][0][field]
+                for field in ("agent_id", "name", "title", "role")
+            },
+        )
+        self.assertEqual(
+            [(LEAD_ID, "Quinn", "QA Lead")],
+            [
+                (actor["agent_id"], actor["name"], actor["title"])
+                for actor in report["orchestration"]["actors"]
+            ],
+        )
 
         with self.assertRaises(qh.HarnessError) as caught:
             qh.merge_run(
@@ -297,6 +441,144 @@ class LeadTakeoverHandoffTests(
             "DUPLICATE_HANDOFF_LINEAGE", caught.exception.error_code
         )
 
+    def test_lead_owned_degraded_handoff_preserves_assignment_and_executor(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        refresh_plan_intake(plan)
+        qh.validate_plan(plan)
+        packet = qh.build_agent_packets(plan)["packets"][0]
+        state = self._lead_owned_degraded_state(plan, packet)
+        lineage = state["attempt_lineages"][0]
+        self.assertEqual(1, len(lineage["segments"]))
+        self.assertEqual(
+            (LEAD_ID, "lead", "completed"),
+            tuple(
+                lineage["segments"][0][field]
+                for field in ("executor_agent_id", "role", "status")
+            ),
+        )
+
+        handoff = self._lead_handoff(plan, packet, state)
+        receipt = qh.build_handoff_validation_receipt(
+            plan, handoff, orchestration_state=state
+        )
+        ledger = qh.merge_run(
+            plan,
+            [("lead-owned.json", handoff)],
+            None,
+            {packet["attempt_lineage_id"]: receipt},
+            orchestration_state=state,
+        )
+
+        self.assertEqual(LEAD_ID, handoff["source"]["agent_id"])
+        self.assertEqual(
+            lineage["segments"][0]["segment_id"],
+            handoff["executions"][0]["segment_id"],
+        )
+        self.assertEqual(packet["assignment_id"], receipt["assignment_id"])
+        self.assertEqual(LEAD_ID, receipt["source_agent_id"])
+        self.assertEqual(packet["assignment_id"], ledger["sources"][0]["assignment_id"])
+        self.assertEqual(LEAD_ID, ledger["sources"][0]["agent_id"])
+
+        ordinary = copy.deepcopy(handoff)
+        ordinary.pop("execution_authority")
+        ordinary["executions"][0].pop("segment_id")
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_handoff(ordinary, plan, orchestration_state=state)
+
+    def test_mutation_free_lead_owned_handoff_needs_no_artifact_inventory(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        terminal_operation = plan["workflows"][0]["steps"][-1]["execution"][0]
+        terminal_operation.update(
+            {
+                "action": "assert-visible",
+                "expected": {"predicate": "visible", "value": True},
+                "mutation": "none",
+            }
+        )
+        refresh_plan_intake(plan)
+        qh.validate_plan(plan)
+        packet = qh.build_agent_packets(plan)["packets"][0]
+        state = self._lead_owned_degraded_state(plan, packet)
+        handoff = self._lead_handoff(plan, packet, state)
+        completed_without_inventory = copy.deepcopy(handoff)
+        completed_without_inventory["cleanup"]["artifacts"] = []
+        qh.validate_handoff(
+            completed_without_inventory, plan, orchestration_state=state
+        )
+        handoff["cleanup"] = {
+            "status": "not-required",
+            "evidence": [],
+            "artifacts": [],
+            "notes": "The exact compiled queue contains no persistent mutation intent.",
+        }
+
+        validated = qh.validate_handoff(
+            handoff, plan, orchestration_state=state
+        )
+        receipt = qh.build_handoff_validation_receipt(
+            plan, handoff, orchestration_state=state
+        )
+        ledger = qh.merge_run(
+            plan,
+            [("lead-owned-read-only.json", handoff)],
+            None,
+            {packet["attempt_lineage_id"]: receipt},
+            orchestration_state=state,
+        )
+
+        self.assertEqual("not-required", validated["cleanup"]["status"])
+        self.assertEqual([], ledger["cleanup"][0]["artifacts"])
+        self.assertEqual(
+            state["attempt_lineages"][0]["cleanup_artifact_id"],
+            ledger["cleanup"][0]["cleanup_artifact_id"],
+        )
+
+    def test_mutating_takeover_still_requires_cleanup_and_lineage_inventory(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        refresh_plan_intake(plan)
+        qh.validate_plan(plan)
+        packet = qh.build_agent_packets(plan)["packets"][0]
+        state = self._orchestration_state(plan, packet)
+        self.assertEqual(
+            ["specialist", "lead"],
+            [segment["role"] for segment in state["attempt_lineages"][0]["segments"]],
+        )
+        handoff = self._lead_handoff(plan, packet, state)
+
+        not_required = copy.deepcopy(handoff)
+        not_required["cleanup"] = {
+            "status": "not-required",
+            "evidence": [],
+            "artifacts": [],
+            "notes": "Incorrectly claims the mutating queue created no cleanup duty.",
+        }
+        with self.assertRaises(qh.HarnessError) as missing_cleanup:
+            qh.validate_handoff(not_required, plan, orchestration_state=state)
+        self.assertEqual(
+            "not-required cleanup is allowed only for a mutation-free execution queue",
+            missing_cleanup.exception.message,
+        )
+        self.assertEqual("$.cleanup.status", missing_cleanup.exception.path)
+
+        missing_identity = copy.deepcopy(handoff)
+        missing_identity["cleanup"]["artifacts"] = []
+        with self.assertRaises(qh.HarnessError) as missing_inventory:
+            qh.validate_handoff(missing_identity, plan, orchestration_state=state)
+        self.assertEqual(
+            "takeover cleanup does not contain its stable lineage artifact identity",
+            missing_inventory.exception.message,
+        )
+        self.assertEqual("$.cleanup.artifacts", missing_inventory.exception.path)
+
     def test_ordinary_handoff_binds_latest_segment_tip_and_cleanup_identity(self) -> None:
         plan = plan_fixture(mode="off")
         plan["contract"]["completion_tier"] = "focused"
@@ -305,10 +587,10 @@ class LeadTakeoverHandoffTests(
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
         packet = qh.build_agent_packets(plan)["packets"][0]
-        orchestration_state = qh.validate_orchestration_state(
-            self._specialist_orchestration_state(plan, packet)
-        )
         handoff = self._ordinary_handoff(packet)
+        orchestration_state = qh.validate_orchestration_state(
+            self._specialist_orchestration_state(plan, packet, handoff)
+        )
 
         qh.validate_handoff(
             handoff, plan, orchestration_state=orchestration_state
@@ -325,11 +607,23 @@ class LeadTakeoverHandoffTests(
         )
 
         authority = ledger["sources"][0]["lineage_authority"]
-        self.assertEqual("handoff-tip", authority["handoff_tip_id"])
-        self.assertEqual("cleanup-context", authority["cleanup_artifact_id"])
+        self.assertEqual(
+            f"{packet['attempt_lineage_id']}-handoff",
+            authority["handoff_tip_id"],
+        )
+        self.assertEqual(
+            f"{packet['attempt_lineage_id']}-cleanup",
+            authority["cleanup_artifact_id"],
+        )
         self.assertEqual(packet["attempt_lineage_id"], ledger["cleanup"][0]["attempt_lineage_id"])
-        self.assertEqual("handoff-tip", ledger["cleanup"][0]["handoff_tip_id"])
-        self.assertEqual("cleanup-context", ledger["cleanup"][0]["cleanup_artifact_id"])
+        self.assertEqual(
+            f"{packet['attempt_lineage_id']}-handoff",
+            ledger["cleanup"][0]["handoff_tip_id"],
+        )
+        self.assertEqual(
+            f"{packet['attempt_lineage_id']}-cleanup",
+            ledger["cleanup"][0]["cleanup_artifact_id"],
+        )
 
     def test_stale_or_timed_out_specialist_handoff_is_not_accepted(self) -> None:
         plan = plan_fixture(mode="off")
@@ -348,7 +642,7 @@ class LeadTakeoverHandoffTests(
             )
 
         timed_out_state = self._specialist_orchestration_state(
-            plan, packet, interrupted=True
+            plan, packet, ordinary, interrupted=True
         )
         with self.assertRaises(qh.HarnessError):
             qh.validate_handoff(
@@ -364,7 +658,7 @@ class LeadTakeoverHandoffTests(
         qh.validate_plan(plan)
         packet = qh.build_agent_packets(plan)["packets"][0]
         orchestration_state = self._orchestration_state(plan, packet)
-        handoff = self._lead_handoff(packet, orchestration_state)
+        handoff = self._lead_handoff(plan, packet, orchestration_state)
 
         with tempfile.TemporaryDirectory() as temporary:
             run_dir = qh.initialize_run_layout(

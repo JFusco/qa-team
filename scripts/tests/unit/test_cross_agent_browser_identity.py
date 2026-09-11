@@ -2,6 +2,7 @@
 """Cross-agent browser alias and explicit Lead fallback regression coverage."""
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import tempfile
@@ -11,9 +12,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from qa_harness_lib.core import HarnessError
-from qa_harness_lib.orchestration import validate_browser_resources, validate_orchestration_state
+from qa_harness_lib.core import HarnessError, atomic_write_json, build_agent_identity
+from qa_harness_lib.orchestration import (
+    attachment_lease_input_path,
+    validate_browser_resources,
+    validate_orchestration_state,
+)
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
+from scripts.tests.unit.harness_browser_fixtures import (
+    LEASE_EVALUATED_AT,
+    attachment_lease_observation,
+    lead_attachment_lease_observation,
+    readable_probe,
+)
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 
 
@@ -30,6 +41,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             "resource_id": "browser-a",
             "browser_id": "chrome-joe-5e0c73cc",
             "tab_id": "tab-01",
+            "tab_id_source": "provider-tab-id",
             "browser_identity": dict(IDENTITY),
             "session_aliases": [
                 {"agent_id": "lead", "session_browser_id": "2"},
@@ -44,9 +56,13 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         value = {
             "assignment_id": "functional-a",
             "agent_id": "functional-a",
+            "name": "Theo",
+            "title": "Functional QA Specialist",
+            "role": "functional",
             "browser_identity": dict(IDENTITY),
             "session_browser_id": "1",
             "tab_id": "tab-01",
+            "tab_id_source": "provider-tab-id",
         }
         value.update(overrides)
         return value
@@ -66,6 +82,8 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 str(workspace),
                 "--run-id",
                 plan["run_id"],
+                "--as-of",
+                "2026-09-10T14:00:00Z",
             )[0],
         )
         run_dir = workspace / ".qa" / "runs" / plan["run_id"]
@@ -78,6 +96,30 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 "--run-dir",
                 str(run_dir),
             )[0],
+        )
+        setup = write_json(
+            run_dir / "orchestration" / "setup.json",
+            {
+                "lead_agent_id": "lead",
+                "lead": build_agent_identity("lead", "lead"),
+                "browser_resources": [self.resource()],
+                "assignments": [
+                    {
+                        "assignment_id": "functional-a",
+                        "name": "Theo",
+                        "title": "Functional QA Specialist",
+                        "roster_slot": 1,
+                        "task_label": "theo_functional_qa_specialist",
+                        "role": "functional",
+                        "browser_resource_id": "browser-a",
+                        "authentication_state_id": "auth-a",
+                        "mutation_keys": ["record-a"],
+                        "namespace_keys": ["qa-run"],
+                        "depends_on_assignment_ids": [],
+                        "execution_wave": 0,
+                    }
+                ],
+            },
         )
         preflight = write_json(
             workspace / "browser-bootstrap.json",
@@ -99,6 +141,32 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                         "binding_status": "live",
                         "cleanup_status": "not-required",
                         "evidence_ids": ["live-binding-proof"],
+                        "attachment_verification": {
+                            "verification_method": "get-tab",
+                            "status": "attached",
+                            "specialist": build_agent_identity(
+                                "functional-a", "functional"
+                            ),
+                            "browser_resource_id": "browser-a",
+                            "browser_id": "chrome-joe-5e0c73cc",
+                            "browser_identity": dict(IDENTITY),
+                            "session_browser_id": "1",
+                            "provider_tab_id": "tab-01",
+                            "tab_id_source": "provider-tab-id",
+                            "observed_at": LEASE_EVALUATED_AT,
+                            "readable_probe": readable_probe(),
+                            "evidence": [
+                                {
+                                    "evidence_id": "live-binding-proof",
+                                    "kind": "ui",
+                                    "summary": (
+                                        "The specialist attached to the exact configured "
+                                        "browser tab with getTab."
+                                    ),
+                                    "redaction_status": "reviewed-safe",
+                                }
+                            ],
+                        },
                     }
                 ],
             },
@@ -113,24 +181,6 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             str(preflight),
         )
         self.assertEqual(0, code, errors)
-        setup = write_json(
-            workspace / "setup.json",
-            {
-                "lead_agent_id": "lead",
-                "browser_resources": [self.resource()],
-                "assignments": [
-                    {
-                        "assignment_id": "functional-a",
-                        "browser_resource_id": "browser-a",
-                        "authentication_state_id": "auth-a",
-                        "mutation_keys": ["record-a"],
-                        "namespace_keys": ["qa-run"],
-                        "depends_on_assignment_ids": [],
-                        "execution_wave": 0,
-                    }
-                ],
-            },
-        )
         code, _, errors = run_cli(
             "orchestration-init",
             "--plan",
@@ -206,6 +256,23 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             validate_browser_resources([self.resource(), duplicate])
 
+    def test_v10_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
+        candidates = []
+        for field in ("browser_identity", "session_aliases"):
+            candidate = self.resource()
+            candidate.pop(field)
+            candidates.append(candidate)
+        partial = self.resource()
+        partial["browser_identity"].pop("extension_instance_id")
+        candidates.append(partial)
+        empty_aliases = self.resource()
+        empty_aliases["session_aliases"] = []
+        candidates.append(empty_aliases)
+        for candidate in candidates:
+            with self.subTest(candidate=candidate):
+                with self.assertRaises(HarnessError):
+                    validate_browser_resources([copy.deepcopy(candidate)])
+
     def test_ineligible_open_readiness_transitions_to_fenced_lead_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
@@ -224,42 +291,53 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                     "claim-specialist",
                 )
                 self.assertEqual(0, code, errors)
-            readiness = write_json(
-                workspace / "specialist-readiness.json",
-                {
-                    "assignment_id": "functional-a",
-                    "call_id": "specialist-readiness",
-                    "operation": "Read the specialist-local accessibility tree.",
-                    "operation_kind": "accessibility-readiness",
-                    "mutation_intent": False,
-                    "timeout_ms": 30000,
-                    "repeatability": "repeat-safe",
-                    "intended_effect": "Prove specialist access.",
-                    "expected_state": "The application tab is readable.",
-                },
+            packet = json.loads(
+                (run_dir / "packets" / "functional-a" / "packet.json").read_text()
             )
+            state = json.loads((run_dir / "orchestration" / "state.json").read_text())
+            lease_input = attachment_lease_input_path(
+                run_dir, state, "functional-a"
+            )
+            atomic_write_json(
+                lease_input,
+                attachment_lease_observation(state, "functional-a"),
+            )
+            code, _, errors = run_cli(
+                "browser-attachment-lease", "--run-dir", str(run_dir),
+                "--input", str(lease_input), "--evaluated-at", LEASE_EVALUATED_AT,
+            )
+            self.assertEqual(0, code, errors)
+            readiness = packet["execution_queue"]["actions"][0]
             code, output, errors = run_cli(
                 "browser-call-start",
                 "--run-dir",
                 str(run_dir),
-                "--input",
-                str(readiness),
+                "--action-id",
+                readiness["action_id"],
+                "--evaluated-at",
+                LEASE_EVALUATED_AT,
             )
             self.assertEqual(0, code, errors)
+            readiness_call_id = output[0]["call_id"]
             specialist_before_path = Path(output[0]["before_sidecar"])
             specialist_before_bytes = specialist_before_path.read_bytes()
+            state = json.loads((run_dir / "orchestration" / "state.json").read_text())
             fallback = write_json(
                 workspace / "fallback.json",
                 {
                     "assignment_id": "functional-a",
-                    "failed_call_id": "specialist-readiness",
+                    "failed_call_id": readiness_call_id,
                     "lead_claim_id": "claim-lead",
                     "lead_readiness_call_id": "lead-readiness",
                     "status": "interrupted",
                     "interruption_reason": "ownership-conflict",
                     "worker_responsive": True,
-                    "resulting_state": "The specialist-local numeric alias did not select the stable browser instance.",
+                    "observed": {"predicate": "accessible", "value": False},
                     "evidence_ids": [],
+                    "evaluated_at": LEASE_EVALUATED_AT,
+                    "attachment_lease": lead_attachment_lease_observation(
+                        state, "functional-a"
+                    ),
                 },
             )
             code, output, errors = run_cli(
@@ -291,10 +369,12 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                 workspace / "lead-result.json",
                 {
                     "call_id": "lead-readiness",
+                    "executor_agent_id": "lead",
+                    "executor_role": "lead",
+                    "executor": build_agent_identity("lead", "lead"),
                     "status": "completed",
                     "mutation_outcome": "not-applicable",
-                    "state_class": "ordinary",
-                    "resulting_state": "The Lead selected the same stable browser instance through local alias 2.",
+                    "observed": {"predicate": "accessible", "value": True},
                     "evidence_ids": [],
                     "accessibility": {
                         "browser_id": "chrome-joe-5e0c73cc",

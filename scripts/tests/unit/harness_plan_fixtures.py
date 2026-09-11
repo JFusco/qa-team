@@ -7,6 +7,56 @@ import copy
 
 import qa_harness as qh
 
+
+def _bind_workflow_sources(plan: dict, intake: dict) -> dict:
+    """Bind workflow source descriptors into the sealed intake authority."""
+
+    descriptors = {
+        (item["source"]["kind"], item["source"]["reference"])
+        for workflow in plan["workflows"]
+        for group in (
+            workflow["prerequisites"],
+            workflow["steps"],
+            workflow["transitions"],
+        )
+        for item in group
+        if item["source"]["kind"] in {"requirement", "user-instruction"}
+    }
+    value = copy.deepcopy(intake)
+    value.pop("content_digest", None)
+    value["discovery_boundary"]["requirement_sources"] = [
+        {"kind": kind, "reference": reference}
+        for kind, reference in sorted(descriptors)
+    ]
+    return qh.seal_artifact(value)
+
+
+def refresh_plan_knowledge(plan: dict) -> dict:
+    """Overwrite fixture knowledge edges with the harness risk/scope projection."""
+
+    by_role: dict[str, list[dict]] = {}
+    for assignment in plan["agent_assignments"]:
+        roles = assignment.get("roles", [])
+        if len(roles) == 1:
+            by_role.setdefault(roles[0], []).append(assignment)
+    for role, assignments in by_role.items():
+        for roster_slot, assignment in enumerate(
+            sorted(assignments, key=lambda item: item["agent_id"]), start=1
+        ):
+            identity = qh.build_assignment_identity(
+                assignment["agent_id"], role, roster_slot
+            )
+            assignment.update(
+                {
+                    field: identity[field]
+                    for field in ("name", "title", "roster_slot", "task_label")
+                }
+            )
+    projected = qh.project_knowledge_dependencies(plan)
+    plan["agent_assignments"] = projected["agent_assignments"]
+    return plan
+
+
 def refresh_plan_intake(plan: dict, *, signals: list[str] | None = None) -> dict:
     """Rebind the default no-interview intake after a fixture changes its contract."""
 
@@ -41,8 +91,8 @@ def refresh_plan_intake(plan: dict, *, signals: list[str] | None = None) -> dict
         assessment["reasons"] = [
             "The fixture routes this role." if required else "The fixture does not route this role."
         ]
-    contract["intake"] = qh.seal_artifact(intake)
-    return plan
+    contract["intake"] = _bind_workflow_sources(plan, intake)
+    return refresh_plan_knowledge(plan)
 
 def plan_fixture(*, mode: str = "auto") -> dict:
     ticketing: dict = {
@@ -66,7 +116,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 },
             }
         )
-    return {
+    plan = {
         "schema_version": qh.SCHEMA_VERSION,
         "kind": "plan",
         "run_id": "checkout-run-001",
@@ -196,18 +246,51 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                         "step_id": "open-checkout",
                         "action": "Open checkout.",
                         "expected_state": "Checkout displays the synthetic cart.",
+                        "execution": [
+                            {
+                                "operation_id": "open-checkout-page",
+                                "action": "navigate",
+                                "target": {"kind": "url", "value": "/checkout"},
+                                "parameters": {},
+                                "expected": {"predicate": "url-equals", "value": "/checkout"},
+                                "mutation": "none",
+                                "timeout_ms": 30000,
+                            }
+                        ],
                         "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
                     },
                     {
                         "step_id": "review-payment",
                         "action": "Review the payment step.",
                         "expected_state": "A valid synthetic payment can proceed.",
+                        "execution": [
+                            {
+                                "operation_id": "inspect-payment-step",
+                                "action": "assert-visible",
+                                "target": {"kind": "role", "role": "heading", "name": "Payment", "exact": True},
+                                "parameters": {},
+                                "expected": {"predicate": "visible", "value": True},
+                                "mutation": "none",
+                                "timeout_ms": 10000,
+                            }
+                        ],
                         "source": {"kind": "requirement", "reference": "checkout-test-requirement"},
                     },
                     {
                         "step_id": "submit-order",
                         "action": "Submit the order.",
                         "expected_state": "Exactly one synthetic order is created.",
+                        "execution": [
+                            {
+                                "operation_id": "submit-synthetic-order",
+                                "action": "click",
+                                "target": {"kind": "role", "role": "button", "name": "Place order", "exact": True},
+                                "parameters": {},
+                                "expected": {"predicate": "mutation-applied", "value": True},
+                                "mutation": "create",
+                                "timeout_ms": 30000,
+                            }
+                        ],
                         "source": {"kind": "requirement", "reference": "one-order-per-submit"},
                     },
                 ],
@@ -341,6 +424,10 @@ def plan_fixture(*, mode: str = "auto") -> dict:
             },
         ],
     }
+    plan["contract"]["intake"] = _bind_workflow_sources(
+        plan, plan["contract"]["intake"]
+    )
+    return refresh_plan_knowledge(plan)
 
 def remediation_plan_fixture() -> dict:
     plan = plan_fixture()

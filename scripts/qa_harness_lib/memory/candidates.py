@@ -1,7 +1,8 @@
 """Derive safe, content-bound candidates from one completed canonical run."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import copy
+from datetime import datetime, timedelta
 from itertools import combinations
 from typing import Any, Mapping, Sequence
 
@@ -17,9 +18,21 @@ from ..core import (
     seal_artifact,
 )
 from .artifacts import validate_console_observations, validate_memory_artifact
-from .constants import DEFAULT_RETENTION_DAYS, MEMORY_SCHEMA_VERSION
+from .constants import (
+    DEFAULT_RETENTION_DAYS,
+    MEMORY_SCHEMA_VERSION,
+)
+from .promotion_policy import (
+    promotion_basis_requires_review,
+    workflow_promotion_basis,
+)
 from .records import record_selectors
-from .security import reject_forbidden_memory_data, timestamp_value, validate_memory_namespace
+from .security import (
+    reject_forbidden_memory_data,
+    timestamp_value,
+    validate_memory_namespace,
+    validate_timestamp,
+)
 
 
 def _all_execution_times(ledger: Mapping[str, Any] | None, observations: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -128,8 +141,8 @@ def _latest_relevant_time(rows: Sequence[Mapping[str, Any]], case_ids: set[str])
     return max(values, key=timestamp_value)
 
 
-def _reject_future_times(values: Sequence[str]) -> None:
-    ceiling = datetime.now(timezone.utc).timestamp() + 300
+def _reject_future_times(values: Sequence[str], evaluated_at: str) -> None:
+    ceiling = timestamp_value(evaluated_at) + 300
     if any(timestamp_value(value) > ceiling for value in values):
         fail("memory source timestamp is materially in the future", "ledger:$.coverage")
 
@@ -137,7 +150,7 @@ def _reject_future_times(values: Sequence[str]) -> None:
 def _make_candidate(
     *, run_id: str, kind: str, subject_key: str, payload: dict[str, Any], selectors: dict[str, list[str]],
     observed_at: str, authority: dict[str, str], evidence_ids: list[str], confidence: str,
-    status: str, eligible: bool, policy: str, reason: str,
+    status: str, eligible: bool, promotion_basis: str, reason: str,
 ) -> dict[str, Any]:
     memory_id = digest("qam", {"memory_kind": kind, "subject_key": subject_key})
     observation = seal_artifact({
@@ -155,11 +168,16 @@ def _make_candidate(
     candidate = seal_artifact({
         "candidate_id": digest("qamc", {"memory_id": memory_id, "observation_id": observation["observation_id"]}),
         "memory_id": memory_id, "memory_kind": kind, "reason": reason,
-        "promotion_eligible": eligible, "promotion_policy": policy, "record": record,
+        "promotion_eligible": eligible,
+        "promotion_policy": "guarded-hybrid",
+        "promotion_basis": promotion_basis,
+        "review_required": promotion_basis_requires_review(promotion_basis),
+        "record": record,
     })
     validate_memory_artifact(seal_artifact({
         "schema_version": MEMORY_SCHEMA_VERSION, "kind": "memory-candidates", "run_id": run_id,
         "namespace": {"namespace_id": "validation-only", "application": "validation-only", "environment_class": "test", "tenant": None},
+        "evaluated_at": observed_at,
         "plan_digest": authority["plan"], "source_digest": document_digest(authority),
         "authority_digests": authority, "candidates": [candidate],
     }), "memory-candidates")
@@ -173,15 +191,13 @@ def _workflow_candidates(
     for workflow in plan.get("workflows", []):
         workflow_id = workflow["workflow_id"]
         cases = [case for case in plan.get("coverage", []) if case["workflow_id"] == workflow_id]
+        promotion_basis = workflow_promotion_basis(
+            plan, workflow, browser_observed=False
+        )
+        source_backed = promotion_basis == "source-backed-workflow"
         observed_at = _latest_relevant_time(
             ledger.get("coverage", []), {case["case_id"] for case in cases}
         )
-        source_kinds = {
-            item["source"]["kind"]
-            for group in (workflow.get("prerequisites", []), workflow.get("steps", []), workflow.get("transitions", []))
-            for item in group
-        }
-        authoritative = bool(source_kinds) and source_kinds <= {"requirement", "user-instruction"}
         selectors = record_selectors(
             "workflow", workflow_ids=[workflow_id], case_ids=[case["case_id"] for case in cases],
             scope_ids=[case["scope_id"] for case in cases], module_ids=[case["module_id"] for case in cases if case.get("module_id")],
@@ -190,10 +206,14 @@ def _workflow_candidates(
         output.append(_make_candidate(
             run_id=plan["run_id"], kind="workflow", subject_key=workflow_id,
             payload={"workflow": workflow}, selectors=selectors, observed_at=observed_at,
-            authority=authority, evidence_ids=[], confidence="high" if authoritative else "medium",
-            status="active" if authoritative else "candidate", eligible=True,
-            policy="auto" if authoritative else "explicit",
-            reason="source-backed workflow structure" if authoritative else "observed workflow requires Lead approval",
+            authority=authority, evidence_ids=[], confidence="medium",
+            status="active" if source_backed else "candidate", eligible=True,
+            promotion_basis=promotion_basis,
+            reason=(
+                "workflow structure is bound to sealed intake sources"
+                if source_backed
+                else "workflow source authority is incomplete or unbound"
+            ),
         ))
     return output
 
@@ -265,7 +285,7 @@ def _observed_workflow_candidates(
                     for evidence in item["evidence_ids"]
                 ],
                 confidence="medium", status="candidate", eligible=True,
-                policy="explicit",
+                promotion_basis="browser-observed-workflow",
                 reason=(
                     "browser-observed checkpoint reachability requires explicit review"
                 ),
@@ -293,7 +313,7 @@ def _checkpoint_reachability(
                     "checkpoint_id": result["checkpoint_id"],
                     "workflow_step_id": checkpoint["workflow_step_id"],
                     "status": result["status"],
-                    "observed": canonical_text(result["observed"])[:240],
+                    "action_results": copy.deepcopy(result["action_results"]),
                     "evidence_ids": sorted(result["evidence_ids"]),
                     "source": {
                         "kind": "browser-observation",
@@ -306,6 +326,19 @@ def _checkpoint_reachability(
             item["case_id"], item["attempt_id"], item["checkpoint_id"]
         ),
     )
+
+
+def has_browser_observed_workflow_candidate(
+    plan: Mapping[str, Any], ledger: Mapping[str, Any]
+) -> bool:
+    """Use the candidate reducer's exact reachability predicate."""
+
+    cases = {
+        case["case_id"]: case
+        for case in plan.get("coverage", [])
+        if case.get("workflow_id")
+    }
+    return bool(_checkpoint_reachability(ledger, cases))
 
 
 def _finding_candidates(plan: dict[str, Any], ledger: Mapping[str, Any], observed_at: str, authority: dict[str, str]) -> list[dict[str, Any]]:
@@ -338,7 +371,7 @@ def _finding_candidates(plan: dict[str, Any], ledger: Mapping[str, Any], observe
             observed_at=finding_time, authority=authority,
             evidence_ids=[item["evidence_id"] for item in finding.get("evidence", []) if item.get("evidence_id")],
             confidence=finding.get("confidence", "medium"), status="active" if eligible else "quarantined",
-            eligible=eligible, policy="auto", reason="Lead-reviewed validated defect history" if eligible else "finding did not pass finality and sensitivity gates",
+            eligible=eligible, promotion_basis="source-backed-fact", reason="Lead-reviewed validated defect history" if eligible else "finding did not pass finality and sensitivity gates",
         ))
     return output
 
@@ -375,7 +408,7 @@ def _flake_candidates(plan: dict[str, Any], ledger: Mapping[str, Any], observed_
                 module_ids=[case["module_id"]] if case.get("module_id") else [], workflow_ids=[case["workflow_id"]],
                 browser_profiles=[case["variants"]["browser_profile"]], personas=[case["variants"]["persona"]]),
             observed_at=case_time, authority=authority, evidence_ids=[], confidence="medium",
-            status="candidate", eligible=True, policy="auto", reason="finalized per-case outcome aggregate",
+            status="candidate", eligible=True, promotion_basis="safe-aggregate", reason="finalized per-case outcome aggregate",
         ))
     return output
 
@@ -422,7 +455,7 @@ def _edge_candidates(plan: dict[str, Any], ledger: Mapping[str, Any], observed_a
                 for item in finding.get("evidence", [])
                 if item.get("evidence_id")
             }),
-            confidence="high", status="active", eligible=True, policy="auto",
+            confidence="high", status="active", eligible=True, promotion_basis="safe-aggregate",
             reason="two cases share Lead-validated root-cause evidence",
         ))
     return output
@@ -469,7 +502,7 @@ def _statistical_edge_candidates(
             ), payload=payload,
             selectors=record_selectors("regression-edge", case_ids=[left, right]),
             observed_at=edge_time, authority=authority, evidence_ids=[],
-            confidence="medium", status="candidate", eligible=True, policy="auto",
+            confidence="medium", status="candidate", eligible=True, promotion_basis="safe-aggregate",
             reason="joint failure metric; activation requires three distinct finalized runs",
         ))
     return output
@@ -515,7 +548,7 @@ def _console_candidates(
                 state_ids=[payload["state_id"]], action_ids=payload["action_ids"], checkpoint_ids=payload["checkpoint_ids"]),
             observed_at=latest["observed_at"], authority=authority,
             evidence_ids=sorted({evidence for item in group for evidence in item["evidence_ids"]}), confidence="medium",
-            status="candidate", eligible=True, policy="explicit", reason="safe console-pattern metric; activation requires three clean runs and approval metadata",
+            status="candidate", eligible=True, promotion_basis="known-console-rule", reason="safe console-pattern metric; activation requires three clean runs and approval metadata",
         ))
     return output
 
@@ -524,6 +557,8 @@ def derive_memory_candidates(
     plan: Mapping[str, Any], namespace: Mapping[str, Any], ledger: Mapping[str, Any] | None = None,
     handoffs: Any = None, triage: Mapping[str, Any] | None = None, report: Mapping[str, Any] | None = None,
     observations: Sequence[Mapping[str, Any]] = (),
+    *,
+    evaluated_at: str | None = None,
 ) -> dict[str, Any]:
     """Derive deterministic, sanitized candidates from one completed run."""
     plan_value = dict(expect_object(plan, "plan:$"))
@@ -557,7 +592,9 @@ def derive_memory_candidates(
     if not times:
         fail("completed memory sources have no observation timestamp", "ledger:$.coverage")
     observed_at = max(times, key=timestamp_value)
-    _reject_future_times(times)
+    decision_time = evaluated_at or observed_at
+    validate_timestamp(decision_time, "evaluated_at")
+    _reject_future_times(times, decision_time)
     authority = {"plan": document_digest(plan_value)}
     for name, value in (("ledger", ledger), ("handoffs", handoffs), ("triage", triage), ("report", report)):
         if value is not None:
@@ -576,6 +613,7 @@ def derive_memory_candidates(
     artifact = seal_artifact({
         "schema_version": MEMORY_SCHEMA_VERSION, "kind": "memory-candidates", "run_id": plan_value["run_id"],
         "namespace": descriptor,
+        "evaluated_at": decision_time,
         "plan_digest": authority["plan"], "source_digest": document_digest(authority),
         "authority_digests": authority, "candidates": candidates,
     })

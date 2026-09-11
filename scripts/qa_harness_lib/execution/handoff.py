@@ -33,16 +33,23 @@ from ..core import (
     has_secret,
     seal_artifact,
     validate_cleanup,
-    validate_evidence,
     validate_top,
     verify_artifact_seal,
 )
-from .capture import validate_capture_index, validate_evidence_capture_reference, validate_finding_identity
+from .capture import validate_capture_index, validate_finding_identity
+from .handoff_execution import (
+    execution_proof_index,
+    validate_checkpoint_execution_projection,
+    validate_execution_case_projection,
+    validate_execution_evidence,
+)
 from ..cms.catalog import resolve_cms_profile
 from ..cms.execution import validate_cms_cleanup, validate_cms_execution_trace
+from ..planning.execution import build_assignment_execution_queue
 from ..planning.routing import assignment_intake_projection
 from ..orchestration.contract import validate_orchestration_state
 from ..orchestration.lineage import (
+    derive_handoff_execution_proof,
     validate_handoff_terminal_segment,
     validate_lead_takeover_authority,
 )
@@ -79,11 +86,19 @@ def _prepare_handoff(
             "findings",
             "cleanup",
         },
-        optional={"capture_indexes", "execution_authority"},
+        optional={
+            "capture_indexes",
+            "execution_authority",
+            "peer_insights_digest",
+        },
     )
     if handoff["run_id"] != plan["run_id"]:
         fail("run_id does not match plan", f"{path}.run_id")
     expect_digest(handoff["packet_digest"], f"{path}.packet_digest")
+    if "peer_insights_digest" in handoff:
+        expect_digest(
+            handoff["peer_insights_digest"], f"{path}.peer_insights_digest"
+        )
     expect_stable_id(
         handoff["attempt_lineage_id"], f"{path}.attempt_lineage_id"
     )
@@ -185,6 +200,24 @@ def _prepare_handoff(
             f"{path}.source.reasoning_effort",
         )
     assigned_case_ids = set(intake_projection["case_ids"])
+    cleanup_inventory_required = terminal_authority is not None and any(
+        action["mutation_intent"]
+        for action in build_assignment_execution_queue(
+            plan, assignment_id, intake_projection["case_ids"]
+        )["actions"]
+    )
+    execution_proof = (
+        derive_handoff_execution_proof(
+            orchestration_state,
+            plan,
+            attempt_lineage_id=handoff["attempt_lineage_id"],
+            assignment_id=assignment_id,
+            source_agent_id=source_agent_id,
+            path=f"{path}.orchestration_authority.execution_proof",
+        )
+        if orchestration_state is not None
+        else None
+    )
 
     return handoff, {
         "case_ids": case_ids,
@@ -208,24 +241,21 @@ def _prepare_handoff(
             else None
         ),
         "terminal_authority": terminal_authority,
+        "execution_proof": execution_proof,
+        "cleanup_inventory_required": cleanup_inventory_required,
     }
 
 
 def _validate_executions(
     handoff: dict[str, Any], plan: dict[str, Any], path: str, context: dict[str, Any]
 ) -> tuple[dict[str, dict[str, Any]], set[str], list[dict[str, Any]]]:
-    case_ids = context["case_ids"]
-    profiles = context["profiles"]
-    personas = context["personas"]
-    coverage_by_id = context["coverage_by_id"]
-    capture_mode = context["capture_mode"]
-    capture_indexes = context["capture_indexes"]
-    assigned_case_ids = context["assigned_case_ids"]
-    source_roles = context["source_roles"]
+    execution_proof = context["execution_proof"]
+    proof_by_checkpoint, proof_case_ids = execution_proof_index(execution_proof)
     executions = expect_list(handoff["executions"], f"{path}.executions")
     attempt_ids: set[str] = set()
     evidence_ids: set[str] = set()
     attempts_by_id: dict[str, dict[str, Any]] = {}
+    execution_case_ids: set[str] = set()
     cms_traces: list[dict[str, Any]] = []
     for index, raw in enumerate(executions):
         item_path = f"{path}.executions[{index}]"
@@ -263,30 +293,36 @@ def _validate_executions(
             fail("duplicate attempt_id within handoff", f"{item_path}.attempt_id")
         attempt_ids.add(attempt_id)
         execution_case_id = expect_stable_id(execution["case_id"], f"{item_path}.case_id")
-        if execution_case_id not in case_ids:
+        if execution_proof is not None and execution_case_id in execution_case_ids:
+            fail(
+                "execution-proof handoff permits exactly one attempt per case",
+                f"{item_path}.case_id",
+            )
+        execution_case_ids.add(execution_case_id)
+        if execution_case_id not in context["case_ids"]:
             fail("unknown case_id", f"{item_path}.case_id")
-        if execution_case_id not in assigned_case_ids:
+        if execution_case_id not in context["assigned_case_ids"]:
             fail("execution case is not assigned to the source agent", f"{item_path}.case_id")
-        planned_owner = coverage_by_id[execution_case_id]["owner"]
-        if planned_owner not in source_roles:
+        planned_owner = context["coverage_by_id"][execution_case_id]["owner"]
+        if planned_owner not in context["source_roles"]:
             fail(
                 "execution planned case owner must be declared by the source agent",
                 f"{item_path}.case_id",
                 details={
                     "case_id": execution_case_id,
                     "owner": planned_owner,
-                    "source_roles": source_roles,
+                    "source_roles": context["source_roles"],
                 },
             )
         status = expect_enum(execution["status"], f"{item_path}.status", STATUS_VALUES)
         observed_at = expect_string(execution["observed_at"], f"{item_path}.observed_at")
         if not RFC3339_RE.fullmatch(observed_at):
             fail("expected an RFC 3339 timestamp", f"{item_path}.observed_at")
-        if expect_stable_id(execution["browser_profile"], f"{item_path}.browser_profile") not in profiles:
+        if expect_stable_id(execution["browser_profile"], f"{item_path}.browser_profile") not in context["profiles"]:
             fail("unknown browser_profile", f"{item_path}.browser_profile")
-        if expect_stable_id(execution["persona"], f"{item_path}.persona") not in personas:
+        if expect_stable_id(execution["persona"], f"{item_path}.persona") not in context["personas"]:
             fail("unknown persona", f"{item_path}.persona")
-        planned_variants = coverage_by_id[execution_case_id]["variants"]
+        planned_variants = context["coverage_by_id"][execution_case_id]["variants"]
         if execution["browser_profile"] != planned_variants["browser_profile"]:
             fail(
                 "execution browser_profile must match the planned case variant",
@@ -299,70 +335,16 @@ def _validate_executions(
                 f"{item_path}.persona",
                 details={"expected": planned_variants["persona"]},
             )
-        bound_capture_digests = set(
-            expect_string_list(
-                execution.get("capture_index_digests", []),
-                f"{item_path}.capture_index_digests",
-                nonempty=capture_mode == "required",
-            )
+        execution_evidence, execution_evidence_ids = validate_execution_evidence(
+            execution,
+            execution_case_id,
+            status,
+            item_path,
+            context,
+            evidence_ids,
         )
-        unknown_capture_indexes = sorted(bound_capture_digests - set(capture_indexes))
-        if unknown_capture_indexes:
-            fail(
-                "execution references an unknown capture index",
-                f"{item_path}.capture_index_digests",
-                details=unknown_capture_indexes,
-            )
-        for capture_digest in bound_capture_digests:
-            capture_index = capture_indexes[capture_digest]
-            if (
-                capture_index["case_id"] != execution_case_id
-                or capture_index["browser_profile_id"] != execution["browser_profile"]
-                or capture_index["persona_id"] != execution["persona"]
-            ):
-                fail("execution capture index context does not match the execution", f"{item_path}.capture_index_digests")
-        execution_evidence_ids: set[str] = set()
-        execution_evidence: dict[str, dict[str, Any]] = {}
-        observed_capture_refs: set[tuple[str, str]] = set()
-        for evidence_index, raw_evidence in enumerate(expect_list(execution["evidence"], f"{item_path}.evidence")):
-            evidence_path = f"{item_path}.evidence[{evidence_index}]"
-            evidence = validate_evidence(raw_evidence, evidence_path)
-            evidence_id = evidence["evidence_id"]
-            if evidence_id in evidence_ids:
-                fail("duplicate evidence_id within handoff", f"{item_path}.evidence[{evidence_index}].evidence_id")
-            evidence_ids.add(evidence_id)
-            execution_evidence_ids.add(evidence_id)
-            execution_evidence[evidence_id] = evidence
-            capture_ref = validate_evidence_capture_reference(
-                evidence,
-                capture_indexes,
-                bound_capture_digests,
-                evidence_path,
-            )
-            if capture_ref is not None:
-                if capture_ref in observed_capture_refs:
-                    fail("a Playwright checkpoint may be bound to only one evidence record", evidence_path)
-                observed_capture_refs.add(capture_ref)
 
-        expected_capture_refs = {
-            (capture_digest, capture["checkpoint_id"])
-            for capture_digest in bound_capture_digests
-            for capture in capture_indexes[capture_digest]["captures"]
-            if capture["status"] == "succeeded"
-        }
-        if observed_capture_refs != expected_capture_refs:
-            fail(
-                "execution screenshot evidence must bind every successful Playwright checkpoint",
-                f"{item_path}.evidence",
-                details={
-                    "expected": sorted([list(item) for item in expected_capture_refs]),
-                    "received": sorted([list(item) for item in observed_capture_refs]),
-                },
-            )
-        if capture_mode == "required" and not expected_capture_refs and status != "blocked":
-            fail("a screenshot-required execution without a successful capture must be blocked", item_path)
-
-        planned_case = coverage_by_id[execution_case_id]
+        planned_case = context["coverage_by_id"][execution_case_id]
         planned_checkpoints = planned_case["checkpoints"]
         checkpoint_results = expect_list(
             execution["checkpoint_results"], f"{item_path}.checkpoint_results", nonempty=True
@@ -376,13 +358,19 @@ def _validate_executions(
         workflow = next(item for item in plan["workflows"] if item["workflow_id"] == planned_case["workflow_id"])
         workflow_steps = {item["step_id"]: item for item in workflow["steps"]}
         checkpoint_statuses: list[str] = []
+        projected_action_results: list[dict[str, Any]] = []
         for checkpoint_index, raw_result in enumerate(checkpoint_results):
             result_path = f"{item_path}.checkpoint_results[{checkpoint_index}]"
             result = expect_object(raw_result, result_path)
             expect_keys(
                 result,
                 result_path,
-                required={"checkpoint_id", "status", "observed", "evidence_ids"},
+                required={
+                    "checkpoint_id",
+                    "status",
+                    "action_results",
+                    "evidence_ids",
+                },
                 optional={"reason"},
             )
             expected_checkpoint = planned_checkpoints[checkpoint_index]
@@ -397,7 +385,6 @@ def _validate_executions(
                 result["status"], f"{result_path}.status", CHECKPOINT_STATUS_VALUES
             )
             checkpoint_statuses.append(checkpoint_status)
-            expect_string(result["observed"], f"{result_path}.observed")
             result_evidence_ids = expect_id_list(
                 result["evidence_ids"],
                 f"{result_path}.evidence_ids",
@@ -420,6 +407,38 @@ def _validate_executions(
                     "a checkpoint with an unknown expectation cannot pass or fail",
                     f"{result_path}.status",
                 )
+            projected_action_results.extend(
+                validate_checkpoint_execution_projection(
+                    execution_proof,
+                    proof_by_checkpoint,
+                    case_id=execution_case_id,
+                    checkpoint_id=checkpoint_id,
+                    checkpoint_status=checkpoint_status,
+                    action_results=result["action_results"],
+                    evidence_ids=result_evidence_ids,
+                    source_kind=step["source"]["kind"],
+                    path=result_path,
+                )
+            )
+        projected_sequences = [
+            result["sequence"] for result in projected_action_results
+        ]
+        projected_action_ids = [
+            result["action_id"] for result in projected_action_results
+        ]
+        projected_result_ids = [
+            result["result_id"] for result in projected_action_results
+        ]
+        if (
+            projected_sequences != sorted(projected_sequences)
+            or len(projected_sequences) != len(set(projected_sequences))
+            or len(projected_action_ids) != len(set(projected_action_ids))
+            or len(projected_result_ids) != len(set(projected_result_ids))
+        ):
+            fail(
+                "execution checkpoint action results must preserve one unique browser queue order",
+                f"{item_path}.checkpoint_results",
+            )
         derived_status = derive_checkpoint_disposition(checkpoint_statuses)
         if derived_status == "not-run":
             derived_status = "blocked"
@@ -446,8 +465,10 @@ def _validate_executions(
             cms_traces.append(cms_trace)
         attempts_by_id[attempt_id] = execution
 
+    validate_execution_case_projection(
+        execution_proof, execution_case_ids, proof_case_ids, path
+    )
     return attempts_by_id, evidence_ids, cms_traces
-
 
 def _validate_findings(
     handoff: dict[str, Any], plan: dict[str, Any], path: str,
@@ -672,6 +693,7 @@ def _validate_findings(
         )
 
 
+
 def validate_handoff(
     value: Any,
     plan: dict[str, Any],
@@ -684,6 +706,7 @@ def validate_handoff(
             orchestration_state,
             "orchestration-state:$",
             expected_plan_digest=document_digest(plan),
+            expected_plan=plan,
         )
         if orchestration_state is not None
         else None
@@ -694,9 +717,18 @@ def validate_handoff(
     attempts, evidence_ids, cms_traces = _validate_executions(handoff, plan, path, context)
     cleanup = validate_cleanup(handoff["cleanup"], f"{path}.cleanup", used_evidence_ids=evidence_ids)
     cleanup_artifact_id = context["cleanup_artifact_id"]
-    if cleanup_artifact_id is not None and cleanup_artifact_id not in {
-        artifact["artifact_id"] for artifact in cleanup["artifacts"]
-    }:
+    if cleanup["status"] == "not-required" and context["cleanup_inventory_required"]:
+        fail(
+            "not-required cleanup is allowed only for a mutation-free execution queue",
+            f"{path}.cleanup.status",
+        )
+    if (
+        context["cleanup_inventory_required"]
+        and cleanup_artifact_id is not None
+        and cleanup_artifact_id not in {
+            artifact["artifact_id"] for artifact in cleanup["artifacts"]
+        }
+    ):
         fail(
             "takeover cleanup does not contain its stable lineage artifact identity",
             f"{path}.cleanup.artifacts",

@@ -62,7 +62,7 @@ class MemoryAdversarialReviewTests(unittest.TestCase):
                     memory_record("workflow", plan, suffix="ranking-b"),
                 ],
             )
-            query_path = make_query(root, memory_dir)
+            query_path = make_query(root, memory_dir, plan=plan)
             results_path = root / "results.json"
             results = retrieve(query_path, memory_dir, results_path)
             self.assertEqual(2, len(results["matches"]))
@@ -93,7 +93,7 @@ class MemoryAdversarialReviewTests(unittest.TestCase):
                 memory_dir,
                 records=[memory_record("workflow", run["plan_value"])],
             )
-            query_path = make_query(root, memory_dir)
+            query_path = make_query(root, memory_dir, plan=run["plan_value"])
             results_path = root / "results.json"
             retrieve(query_path, memory_dir, results_path)
             selection_path = root / "selection.json"
@@ -164,6 +164,8 @@ class MemoryAdversarialReviewTests(unittest.TestCase):
                 str(approval_path),
                 "--expected-catalog-digest",
                 initialized["catalog_digest"],
+                "--evaluated-at",
+                candidates["evaluated_at"],
                 "--out",
                 str(output),
             )

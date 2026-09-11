@@ -1,23 +1,32 @@
 """Attempt-lineage consolidation and bounded browser recovery policy."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping
 
 from ..core import (
+    SCHEMA_VERSION,
+    document_digest,
     expect_bool,
     expect_digest,
     expect_enum,
+    expect_id_list,
     expect_int,
     expect_keys,
     expect_list,
     expect_object,
     expect_stable_id,
     fail,
+    seal_artifact,
+    validate_action_observation,
+    verify_artifact_seal,
 )
+from ..planning.execution import build_assignment_execution_queue
 from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
 
 __all__ = [
+    "derive_handoff_execution_proof",
     "validate_attempt_lineages",
+    "validate_execution_proof",
     "validate_handoff_terminal_segment",
     "validate_lead_takeover_authority",
     "validate_recovery_policy",
@@ -25,6 +34,8 @@ __all__ = [
 
 
 SEGMENT_STATUSES = {"active", "completed", "timed-out", "interrupted", "blocked"}
+CALL_STATUSES = {"completed", "error", "timed-out", "interrupted"}
+EXPECTATION_OUTCOMES = {"matched", "mismatched"}
 
 
 def _validate_segment(raw: Any, path: str) -> dict[str, Any]:
@@ -64,9 +75,16 @@ def _validate_lineage(raw: Any, path: str) -> dict[str, Any]:
             "specialist_agent_id",
             "lead_agent_id",
             "browser_resource_id",
+            "knowledge_wave",
+            "knowledge_depends_on_assignment_ids",
             "segments",
         },
-        optional={"handoff_tip_id", "cleanup_artifact_id"},
+        optional={
+            "handoff_tip_id",
+            "cleanup_artifact_id",
+            "peer_insights_digest",
+            "peer_insights_accepted_state_digest",
+        },
     )
     for field in (
         "attempt_lineage_id",
@@ -82,6 +100,32 @@ def _validate_lineage(raw: Any, path: str) -> dict[str, Any]:
         expect_stable_id(lineage["handoff_tip_id"], f"{path}.handoff_tip_id")
     if "cleanup_artifact_id" in lineage:
         expect_stable_id(lineage["cleanup_artifact_id"], f"{path}.cleanup_artifact_id")
+    knowledge_wave = expect_int(
+        lineage["knowledge_wave"], f"{path}.knowledge_wave", minimum=0
+    )
+    knowledge_dependencies = expect_id_list(
+        lineage["knowledge_depends_on_assignment_ids"],
+        f"{path}.knowledge_depends_on_assignment_ids",
+    )
+    if knowledge_dependencies != sorted(knowledge_dependencies):
+        fail(
+            "knowledge dependencies must be sorted deterministically",
+            f"{path}.knowledge_depends_on_assignment_ids",
+        )
+    peer_fields = {
+        "peer_insights_digest",
+        "peer_insights_accepted_state_digest",
+    }
+    present_peer_fields = peer_fields & set(lineage)
+    if knowledge_dependencies:
+        if knowledge_wave < 1:
+            fail("knowledge-dependent lineage must be in a later wave", f"{path}.knowledge_wave")
+        if present_peer_fields != peer_fields:
+            fail("knowledge-dependent lineage requires an exact peer-insights binding", path)
+        for field in sorted(peer_fields):
+            expect_digest(lineage[field], f"{path}.{field}")
+    elif present_peer_fields:
+        fail("independent lineage cannot carry peer-insights authority", path)
     segments = [
         _validate_segment(raw_segment, f"{path}.segments[{index}]")
         for index, raw_segment in enumerate(expect_list(lineage["segments"], f"{path}.segments", nonempty=True))
@@ -224,11 +268,8 @@ def validate_handoff_terminal_segment(
     if not operational:
         fail("handoff requires a completed product operation", path)
     terminal = operational[-1]["after"]
-    if terminal["status"] != "completed" or terminal["state_class"] in {
-        "access-interruption",
-        "authorized-intermediate",
-    }:
-        fail("handoff requires a terminal successful latest call result", path)
+    if terminal["state_class"] == "authorized-intermediate":
+        fail("handoff cannot terminate at an authorized intermediate state", path)
     return {
         "assignment_id": lineage["assignment_id"],
         "attempt_lineage_id": attempt_lineage_id,
@@ -242,6 +283,214 @@ def validate_handoff_terminal_segment(
         "cleanup_artifact_id": lineage["cleanup_artifact_id"],
         "orchestration_state_digest": orchestration_state["content_digest"],
     }
+
+
+def validate_execution_proof(
+    value: Any, path: str = "browser-execution-proof:$"
+) -> dict[str, Any]:
+    """Validate the sealed projection joining compiled actions to browser results."""
+
+    proof = expect_object(value, path)
+    expect_keys(
+        proof,
+        path,
+        required={
+            "schema_version",
+            "kind",
+            "run_id",
+            "plan_digest",
+            "assignment_id",
+            "attempt_lineage_id",
+            "executor_agent_id",
+            "segment_id",
+            "execution_queue_digest",
+            "action_results",
+            "content_digest",
+        },
+    )
+    if (
+        proof["schema_version"] != SCHEMA_VERSION
+        or proof["kind"] != "browser-execution-proof"
+    ):
+        fail("execution proof must use the current browser QA schema", path)
+    for field in (
+        "run_id",
+        "assignment_id",
+        "attempt_lineage_id",
+        "executor_agent_id",
+        "segment_id",
+    ):
+        expect_stable_id(proof[field], f"{path}.{field}")
+    for field in ("plan_digest", "execution_queue_digest", "content_digest"):
+        expect_digest(proof[field], f"{path}.{field}")
+    rows = expect_list(
+        proof["action_results"], f"{path}.action_results", nonempty=True
+    )
+    action_ids: set[str] = set()
+    result_ids: set[str] = set()
+    for index, raw in enumerate(rows):
+        item_path = f"{path}.action_results[{index}]"
+        row = expect_object(raw, item_path)
+        expect_keys(
+            row,
+            item_path,
+            required={
+                "sequence",
+                "case_id",
+                "checkpoint_id",
+                "action_id",
+                "action_digest",
+                "result_id",
+                "result_digest",
+                "status",
+                "expectation_outcome",
+                "observed",
+                "evidence_ids",
+            },
+        )
+        if (
+            expect_int(row["sequence"], f"{item_path}.sequence", minimum=1)
+            != index + 1
+        ):
+            fail(
+                "execution proof action sequence must be contiguous",
+                f"{item_path}.sequence",
+            )
+        for field in ("case_id", "checkpoint_id", "action_id", "result_id"):
+            expect_stable_id(row[field], f"{item_path}.{field}")
+        for field in ("action_digest", "result_digest"):
+            expect_digest(row[field], f"{item_path}.{field}")
+        expect_enum(row["status"], f"{item_path}.status", CALL_STATUSES)
+        expect_enum(
+            row["expectation_outcome"],
+            f"{item_path}.expectation_outcome",
+            EXPECTATION_OUTCOMES,
+        )
+        validate_action_observation(row["observed"], f"{item_path}.observed")
+        evidence_ids = expect_id_list(
+            row["evidence_ids"], f"{item_path}.evidence_ids"
+        )
+        if evidence_ids != sorted(evidence_ids):
+            fail(
+                "execution proof evidence IDs must be sorted",
+                f"{item_path}.evidence_ids",
+            )
+        if row["action_id"] in action_ids:
+            fail(
+                "execution proof action IDs must be unique",
+                f"{item_path}.action_id",
+            )
+        if row["result_id"] in result_ids:
+            fail(
+                "execution proof result IDs must be unique",
+                f"{item_path}.result_id",
+            )
+        action_ids.add(row["action_id"])
+        result_ids.add(row["result_id"])
+    verify_artifact_seal(proof, path)
+    return proof
+
+
+def derive_handoff_execution_proof(
+    orchestration_state: dict[str, Any],
+    plan: Mapping[str, Any],
+    *,
+    attempt_lineage_id: str,
+    assignment_id: str,
+    source_agent_id: str,
+    path: str = "handoff_execution_proof",
+) -> dict[str, Any]:
+    """Derive exact queue/action/result authority for one released handoff tip."""
+
+    terminal = validate_handoff_terminal_segment(
+        orchestration_state,
+        attempt_lineage_id=attempt_lineage_id,
+        assignment_id=assignment_id,
+        source_agent_id=source_agent_id,
+        path=path,
+    )
+    lock = next(
+        (
+            item
+            for item in orchestration_state["assignment_locks"]
+            if item["assignment_id"] == assignment_id
+        ),
+        None,
+    )
+    if lock is None:
+        fail("execution proof references an unknown assignment lock", path)
+    queue = build_assignment_execution_queue(plan, assignment_id, lock["case_ids"])
+    if lock["execution_queue_digest"] != queue["content_digest"]:
+        fail("execution proof assignment queue digest is stale", path)
+    calls = [
+        pair
+        for pair in orchestration_state["browser_calls"]
+        if pair["before"]["attempt_lineage_id"] == attempt_lineage_id
+        and pair["before"]["assignment_id"] == assignment_id
+        and pair["before"]["resource_id"] == terminal["browser_resource_id"]
+        and pair["before"]["owner_agent_id"] == terminal["executor_agent_id"]
+        and pair["before"]["claim_id"] == terminal["claim_id"]
+        and pair["before"]["lease_generation"] == terminal["lease_generation"]
+    ]
+    if any("execution_action" not in pair["before"] for pair in calls):
+        fail(
+            "handoff execution proof requires only packet-compiled browser calls",
+            path,
+        )
+    if (
+        len(calls) != len(queue["actions"])
+        or [pair["before"]["execution_action"] for pair in calls]
+        != queue["actions"]
+        or any(pair.get("after") is None for pair in calls)
+    ):
+        fail(
+            "handoff execution proof requires the exact closed canonical queue",
+            path,
+            details={
+                "expected_action_count": len(queue["actions"]),
+                "received_action_count": len(calls),
+            },
+        )
+    action_results = []
+    for sequence, pair in enumerate(calls, start=1):
+        before = pair["before"]
+        after = pair["after"]
+        action = before["execution_action"]
+        if after.get("expectation_outcome") not in EXPECTATION_OUTCOMES:
+            fail(
+                "handoff execution proof requires a derived expectation outcome",
+                f"{path}.action_results[{sequence - 1}]",
+            )
+        action_results.append(
+            {
+                "sequence": sequence,
+                "case_id": action["case_id"],
+                "checkpoint_id": action["checkpoint_id"],
+                "action_id": action["action_id"],
+                "action_digest": action["content_digest"],
+                "result_id": after["call_id"],
+                "result_digest": after["content_digest"],
+                "status": after["status"],
+                "expectation_outcome": after["expectation_outcome"],
+                "observed": dict(after["observed"]),
+                "evidence_ids": sorted(after["evidence_ids"]),
+            }
+        )
+    proof = seal_artifact(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "kind": "browser-execution-proof",
+            "run_id": orchestration_state["run_id"],
+            "plan_digest": document_digest(dict(plan)),
+            "assignment_id": assignment_id,
+            "attempt_lineage_id": attempt_lineage_id,
+            "executor_agent_id": source_agent_id,
+            "segment_id": terminal["segment_id"],
+            "execution_queue_digest": queue["content_digest"],
+            "action_results": action_results,
+        }
+    )
+    return validate_execution_proof(proof, path)
 
 
 def validate_lead_takeover_authority(
@@ -398,6 +647,26 @@ def validate_recovery_policy(
                 )
             last_segment_position = segment_position
             previous = ordered[index - 1] if index else None
+            fallback_id = before.get("lead_fallback_of_call_id")
+            if fallback_id is not None:
+                prior_before = None if previous is None else previous["before"]
+                prior_after = None if previous is None else previous["after"]
+                if (
+                    prior_before is None
+                    or prior_after is None
+                    or fallback_id != prior_before["call_id"]
+                    or prior_before["operation_kind"] != "accessibility-readiness"
+                    or prior_after["state_class"] != "access-interruption"
+                    or before["operation_kind"] != "accessibility-readiness"
+                    or any(field in before for field in ("replay_of_call_id", "reconciles_call_id"))
+                    or prior_before.get("execution_action") != before.get("execution_action")
+                    or prior_before.get("execution_queue_digest")
+                    != before.get("execution_queue_digest")
+                ):
+                    fail(
+                        "Lead fallback readiness must exactly retry the immediately preceding interrupted compiled readiness action",
+                        f"{path}.{lineage_id}[{index}].before.lead_fallback_of_call_id",
+                    )
             recovery_used_before_current = recovery_count == 1
             if before["operation_kind"] == "access-recovery":
                 recovery_count += 1

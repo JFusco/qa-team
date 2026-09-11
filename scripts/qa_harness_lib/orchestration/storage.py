@@ -29,6 +29,7 @@ __all__ = [
 
 RUN_DIRECTORY_NAMES = (
     "packets",
+    "learning",
     "orchestration",
     "observations",
     "handoffs",

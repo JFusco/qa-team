@@ -9,6 +9,7 @@ from ..core import (
     EXIT_MERGE_CONFLICT,
     EXIT_VALIDATION,
     HarnessError,
+    canonical_json,
     document_digest,
     expect_bool,
     expect_digest,
@@ -23,6 +24,10 @@ from ..core import (
 )
 from .handoff import validate_handoff
 from ..planning.routing import validate_agent_packet
+from ..orchestration.lineage import (
+    derive_handoff_execution_proof,
+    validate_execution_proof,
+)
 
 VALIDATION_SCHEMA_VERSION = "browser-qa-validation/v1"
 
@@ -152,21 +157,31 @@ def build_handoff_validation_receipt(
         handoff, plan, "handoff:$", orchestration_state=orchestration_state
     )
     source_agent_id = validated["source"]["agent_id"]
-    return seal_artifact(
-        {
-            "schema_version": VALIDATION_SCHEMA_VERSION,
-            "ok": True,
-            "exit_code": 0,
-            "run_id": validated["run_id"],
-            "assignment_id": handoff_assignment_id(validated),
-            "attempt_lineage_id": validated["attempt_lineage_id"],
-            "source_agent_id": source_agent_id,
-            "skill_version": SKILL_VERSION,
-            "plan_digest": document_digest(plan),
-            "packet_digest": validated["packet_digest"],
-            "handoff_digest": document_digest(validated),
-        }
-    )
+    receipt = {
+        "schema_version": VALIDATION_SCHEMA_VERSION,
+        "ok": True,
+        "exit_code": 0,
+        "run_id": validated["run_id"],
+        "assignment_id": handoff_assignment_id(validated),
+        "attempt_lineage_id": validated["attempt_lineage_id"],
+        "source_agent_id": source_agent_id,
+        "skill_version": SKILL_VERSION,
+        "plan_digest": document_digest(plan),
+        "packet_digest": validated["packet_digest"],
+        "handoff_digest": document_digest(validated),
+    }
+    if orchestration_state is not None:
+        receipt["execution_proof"] = derive_handoff_execution_proof(
+            orchestration_state,
+            plan,
+            attempt_lineage_id=validated["attempt_lineage_id"],
+            assignment_id=handoff_assignment_id(validated),
+            source_agent_id=source_agent_id,
+            path="handoff:$.execution_proof",
+        )
+    if "peer_insights_digest" in validated:
+        receipt["peer_insights_digest"] = validated["peer_insights_digest"]
+    return seal_artifact(receipt)
 
 
 def validate_handoff_validation_receipt(
@@ -193,6 +208,7 @@ def validate_handoff_validation_receipt(
             "attempt_lineage_id", "source_agent_id", "skill_version",
             "plan_digest", "packet_digest", "handoff_digest", "content_digest",
         },
+        optional={"peer_insights_digest", "execution_proof"},
     )
     if receipt["schema_version"] != VALIDATION_SCHEMA_VERSION:
         fail(f"schema_version must be {VALIDATION_SCHEMA_VERSION}", f"{path}.schema_version")
@@ -213,16 +229,69 @@ def validate_handoff_validation_receipt(
         "packet_digest": validated["packet_digest"],
         "handoff_digest": document_digest(validated),
     }
+    proof = None
+    if "execution_proof" in receipt:
+        proof = validate_execution_proof(
+            receipt["execution_proof"], f"{path}.execution_proof"
+        )
+        proof_bindings = {
+            "run_id": validated["run_id"],
+            "plan_digest": document_digest(plan),
+            "assignment_id": handoff_assignment_id(validated),
+            "attempt_lineage_id": validated["attempt_lineage_id"],
+            "executor_agent_id": validated["source"]["agent_id"],
+        }
+        for field, expected_value in proof_bindings.items():
+            if proof[field] != expected_value:
+                fail(
+                    f"execution proof {field} does not match handoff authority",
+                    f"{path}.execution_proof.{field}",
+                )
+    if orchestration_state is not None:
+        if proof is None:
+            fail(
+                "orchestration-bound validation receipt requires execution proof",
+                f"{path}.execution_proof",
+            )
+        derived_proof = derive_handoff_execution_proof(
+            orchestration_state,
+            plan,
+            attempt_lineage_id=validated["attempt_lineage_id"],
+            assignment_id=handoff_assignment_id(validated),
+            source_agent_id=validated["source"]["agent_id"],
+            path=f"{path}.execution_proof",
+        )
+        if canonical_json(proof) != canonical_json(derived_proof):
+            fail(
+                "validation receipt execution proof does not match orchestration results",
+                f"{path}.execution_proof",
+            )
+    if "peer_insights_digest" in validated:
+        expected["peer_insights_digest"] = validated["peer_insights_digest"]
+    elif "peer_insights_digest" in receipt:
+        fail(
+            "validation receipt cannot claim peer insights absent from its handoff",
+            f"{path}.peer_insights_digest",
+        )
     for field, expected_value in expected.items():
-        if receipt[field] != expected_value:
+        if receipt.get(field) != expected_value:
             fail(
                 f"validation receipt {field} does not match its authority",
                 f"{path}.{field}",
-                details={"expected": expected_value, "received": receipt[field]},
+                details={"expected": expected_value, "received": receipt.get(field)},
             )
     for field in ("assignment_id", "attempt_lineage_id", "source_agent_id"):
         expect_stable_id(receipt[field], f"{path}.{field}")
-    for field in ("plan_digest", "packet_digest", "handoff_digest"):
+    for field in (
+        "plan_digest",
+        "packet_digest",
+        "handoff_digest",
+        *(
+            ("peer_insights_digest",)
+            if "peer_insights_digest" in receipt
+            else ()
+        ),
+    ):
         expect_digest(receipt[field], f"{path}.{field}")
     verify_artifact_seal(receipt, path)
     return receipt
@@ -282,6 +351,15 @@ def validated_handoff_tips(
             "packet_digest": handoff["packet_digest"],
             "specialist_receipt_digest": receipt["content_digest"],
             "lead_status": "passed",
+            **(
+                {
+                    "execution_proof_digest": receipt["execution_proof"][
+                        "content_digest"
+                    ]
+                }
+                if "execution_proof" in receipt
+                else {}
+            ),
         }
     unexpected = sorted(set(validation_receipts) - set(lineage_ids))
     if unexpected:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused tests for run-wide anomalies and one-reply developer handoff."""
+"""Focused tests for run-wide anomalies and typed developer handoff."""
 from __future__ import annotations
 
 import copy
@@ -30,6 +30,10 @@ from qa_harness_lib.execution.report_context import (
     summarize_runtime_observations,
 )
 from qa_harness_lib.tickets.manifest import gate_reasons
+from qa_harness_lib.tickets.action_review import (
+    ACTION_SELECTION_INPUT_SCHEMA_VERSION,
+    build_action_selection_from_input,
+)
 from qa_harness_lib.tickets.rendering import render_developer_action_board
 from qa_harness_lib.tickets.screenshots import (
     build_screenshot_outcomes,
@@ -39,7 +43,6 @@ from qa_harness_lib.tickets.screenshots import (
 )
 from qa_harness_lib.tickets.summary import (
     build_developer_action_review,
-    parse_action_selection,
     summarize_ticket_handoff,
     validate_action_review,
     validate_action_selection,
@@ -234,7 +237,8 @@ class ObservationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
             code, _, errors = run_cli(
-                "init-run", "--workspace-root", str(workspace), "--run-id", "run-1"
+                "init-run", "--workspace-root", str(workspace), "--run-id", "run-1",
+                "--as-of", "2026-09-10T14:00:00Z"
             )
             self.assertEqual(0, code, errors)
             plan_path = workspace / ".qa" / "runs" / "run-1" / "plan.json"
@@ -339,6 +343,8 @@ class ObservationTests(unittest.TestCase):
                 str(workspace),
                 "--run-id",
                 "run-1",
+                "--as-of",
+                "2026-09-10T14:00:00Z",
             )
             self.assertEqual(0, code, errors)
             run_dir = workspace / ".qa" / "runs" / "run-1"
@@ -681,26 +687,35 @@ class DeveloperActionTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             validate_action_review(missing_path)
 
-    def test_one_reply_is_bound_disjoint_and_defers_unmentioned_items(self) -> None:
+    def test_typed_selection_is_bound_disjoint_and_defers_unmentioned_items(self) -> None:
         review = self.build_review()
-        selection = parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
+        base = {
+            "schema_version": ACTION_SELECTION_INPUT_SCHEMA_VERSION,
+            "kind": "action-selection-input",
+            "review_id": review["review_id"],
+        }
+        selection = build_action_selection_from_input(
+            review, {**base, "file": ["Q1"], "fix": []}
         )
         validate_action_selection(selection, review)
         self.assertEqual(["Q1"], selection["file"])
         self.assertEqual([], selection["fix"])
         self.assertEqual([], selection["deferred_by_user"])
 
-        none = parse_action_selection(review, f"QA ACTION {review['review_id']}: NONE")
+        none = build_action_selection_from_input(
+            review, {**base, "file": [], "fix": []}
+        )
         self.assertEqual(["Q1"], none["deferred_by_user"])
         self.assertEqual("deferred-by-user", none["bindings"][0]["action"])
         with self.assertRaises(HarnessError):
-            parse_action_selection(
-                review,
-                f"QA ACTION {review['review_id']}: FILE Q1; FIX Q1",
+            build_action_selection_from_input(
+                review, {**base, "file": ["Q1"], "fix": ["Q1"]}
             )
         with self.assertRaises(HarnessError):
-            parse_action_selection(review, "QA ACTION rv-deadbeefdead: FILE Q1")
+            build_action_selection_from_input(
+                review,
+                {**base, "review_id": "rv-deadbeefdead", "file": ["Q1"], "fix": []},
+            )
 
     def test_review_id_changes_when_the_ticket_payload_changes(self) -> None:
         first = self.build_review()
@@ -718,8 +733,15 @@ class DeveloperActionTests(unittest.TestCase):
             "qa_harness_lib.tickets.action_review.validate_manifest"
         ):
             review = build_developer_action_review(plan, ledger, manifest)
-            selection = parse_action_selection(
-                review, f"QA ACTION {review['review_id']}: FILE Q1"
+            selection = build_action_selection_from_input(
+                review,
+                {
+                    "schema_version": ACTION_SELECTION_INPUT_SCHEMA_VERSION,
+                    "kind": "action-selection-input",
+                    "review_id": review["review_id"],
+                    "file": ["Q1"],
+                    "fix": [],
+                },
             )
             changed = copy.deepcopy(manifest)
             changed["target"]["repo"] = "different-app"

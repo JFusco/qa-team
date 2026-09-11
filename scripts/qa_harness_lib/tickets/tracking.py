@@ -237,8 +237,7 @@ def _validate_tracker_match(
         expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
     if "screenshot_evidence_notes" in match:
         expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
-    configured_capture = plan["contract"]["capture"]["screenshots"]
-    capture_mode = "off" if configured_capture == "not-required" else configured_capture
+    capture_mode = plan["contract"]["capture"]["screenshots"]
     capture_required = capture_mode == "required"
     if capture_required and screenshot_validation == "not-required":
         fail(

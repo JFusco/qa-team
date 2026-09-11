@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,9 @@ import qa_harness as qh
 import qa_harness_lib.cli as cli_module
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
+
+
+AS_OF = "2026-09-05T12:00:00Z"
 
 
 def run_cli(*arguments: str) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]]]:
@@ -47,8 +51,54 @@ def cli_json_bytes(value: Any) -> bytes:
     )
 
 
-def initialize_run_for_plan(workspace: Path, plan: dict[str, Any]) -> Path:
-    return qh.initialize_run_layout(workspace, plan["run_id"])["run_dir"]
+def initialize_run_for_plan(
+    workspace: Path,
+    plan: dict[str, Any],
+    *,
+    as_of: str = AS_OF,
+) -> Path:
+    workspace.mkdir(parents=True, exist_ok=True)
+    code, output, error = run_cli(
+        "init-run",
+        "--workspace-root",
+        str(workspace),
+        "--run-id",
+        plan["run_id"],
+        "--as-of",
+        as_of,
+    )
+    if code != qh.EXIT_OK:
+        raise AssertionError(error)
+    return Path(output[-1]["run_dir"])
+
+
+def enable_learning_workspace(workspace: Path, *, mode: str = "read-write") -> Path:
+    workspace.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["git", "init", "--quiet", str(workspace)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    (workspace / ".gitignore").write_text(".qa/\n", encoding="utf-8")
+    code, output, error = run_cli(
+        "memory-enable",
+        "--workspace-root",
+        str(workspace),
+        "--mode",
+        mode,
+        "--namespace-id",
+        "checkout-staging",
+        "--application",
+        "storefront",
+        "--environment-class",
+        "staging",
+        "--tenant",
+        "shop-staging",
+    )
+    if code != qh.EXIT_OK:
+        raise AssertionError(error)
+    return Path(output[-1]["memory_dir"])
 
 
 def read_physical_packets(run_dir: Path) -> list[dict[str, Any]]:
@@ -79,6 +129,8 @@ class MemoryCliSurfaceTests(unittest.TestCase):
                 "memory",
                 "--namespace-id",
                 "shop-staging",
+                "--as-of",
+                "2026-09-05T12:00:00Z",
                 "--out",
                 "query.json",
             ],
@@ -113,6 +165,8 @@ class MemoryCliSurfaceTests(unittest.TestCase):
                 "manifest.json",
                 "--report",
                 "report.json",
+                "--evaluated-at",
+                AS_OF,
                 "--out",
                 "candidates.json",
             ],
@@ -133,6 +187,8 @@ class MemoryCliSurfaceTests(unittest.TestCase):
                 "report.json",
                 "--approval-file",
                 "approvals.json",
+                "--evaluated-at",
+                AS_OF,
                 "--out",
                 "promotion.json",
             ],
@@ -159,6 +215,8 @@ class MemoryCliSurfaceTests(unittest.TestCase):
                 "memory",
                 "--namespace-id",
                 "shop-staging",
+                "--as-of",
+                "2026-09-05T12:00:00Z",
                 "--out",
                 "pruned.json",
             ],
@@ -173,12 +231,15 @@ class MemoryCliSurfaceTests(unittest.TestCase):
         )
         self.assertEqual("shop-staging", candidate_args.namespace_id)
         self.assertEqual(Path("memory"), candidate_args.memory_dir)
-        prune_args = parser.parse_args(
-            [*(["memory-prune", *commands["memory-prune"]]), "--as-of", "2026-09-05T12:00:00Z"]
+        self.assertEqual(AS_OF, candidate_args.evaluated_at)
+        promotion_args = parser.parse_args(
+            ["memory-promote", *commands["memory-promote"]]
         )
+        self.assertEqual(AS_OF, promotion_args.evaluated_at)
+        prune_args = parser.parse_args(["memory-prune", *commands["memory-prune"]])
         self.assertEqual("2026-09-05T12:00:00Z", prune_args.as_of)
 
-    def test_memory_artifact_kinds_are_public_template_and_validation_choices(self) -> None:
+    def test_memory_artifacts_are_validation_only_cli_choices(self) -> None:
         parser = qh.build_parser()
         kinds = (
             "memory-query",
@@ -191,14 +252,15 @@ class MemoryCliSurfaceTests(unittest.TestCase):
         )
         for kind in kinds:
             with self.subTest(kind=kind):
-                template = parser.parse_args(["template", "--kind", kind])
                 validate = parser.parse_args(
                     ["validate", "--kind", kind, "--input", "artifact.json"]
                 )
-                self.assertEqual(kind, template.kind)
                 self.assertEqual(kind, validate.kind)
+                with self.assertRaises(qh.HarnessError) as caught:
+                    parser.parse_args(["template", "--kind", kind])
+                self.assertEqual(qh.EXIT_USAGE, caught.exception.exit_code)
 
-    def test_existing_packet_commands_are_byte_equivalent_when_memory_is_omitted(self) -> None:
+    def test_off_learning_preserves_ordinary_packet_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             plan = plan_fixture(mode="draft")
@@ -237,6 +299,8 @@ class MemoryCliSurfaceTests(unittest.TestCase):
                 "mapper-packet",
                 "--intake",
                 str(intake_path),
+                "--run-dir",
+                str(run_dir),
                 "--out",
                 str(mapper_path),
             )

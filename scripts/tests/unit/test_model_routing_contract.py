@@ -62,7 +62,7 @@ def escalate_first_assignment(plan: dict, block: dict | None = None) -> dict:
             "escalation_of": block["block_id"],
         }
     )
-    return plan
+    return qh.project_knowledge_dependencies(plan)
 
 
 class ModelRoutingContractTests(unittest.TestCase):
@@ -100,6 +100,13 @@ class ModelRoutingContractTests(unittest.TestCase):
             plan_fixture(mode="off")["agent_assignments"][0]["case_ids"],
             assignment["case_ids"],
         )
+        dependencies = {
+            item["agent_id"]: item["knowledge_depends_on_assignment_ids"]
+            for item in updated["agent_assignments"]
+        }
+        self.assertEqual([], dependencies["functional-terra"])
+        self.assertEqual(["functional-terra"], dependencies["regression-a"])
+        self.assertEqual(["functional-terra"], dependencies["ux-accessibility-a"])
 
     def test_picker_visibility_or_browser_failures_cannot_authorize_terra(self) -> None:
         picker_only = self.rejection_event()
@@ -126,6 +133,8 @@ class ModelRoutingContractTests(unittest.TestCase):
                     str(workspace),
                     "--run-id",
                     plan["run_id"],
+                    "--as-of",
+                    "2026-09-10T14:00:00Z",
                 )[0],
             )
             run_dir = workspace / ".qa" / "runs" / plan["run_id"]
@@ -297,7 +306,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         second_case = "checkout.regression.desktop"
         block = capability_block(
             block_id="combined-mini-capability-block",
-            roles=["functional", "regression"],
+            roles=["functional"],
             case_ids=[first_case, second_case],
         )
         plan = self._coalesced_plan()
@@ -310,6 +319,7 @@ class ModelRoutingContractTests(unittest.TestCase):
                 "escalation_of": block["block_id"],
             }
         )
+        plan = qh.project_knowledge_dependencies(plan)
         qh.validate_plan(plan)
         first = qh.build_agent_packets(plan)
 
@@ -327,6 +337,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         self.assertNotEqual(first_packet["content_digest"], second_packet["content_digest"])
         projection_fields = set(first_packet) - {
             "plan_digest",
+            "execution_queue",
             "context_digest",
             "content_digest",
         }
@@ -338,20 +349,26 @@ class ModelRoutingContractTests(unittest.TestCase):
     @staticmethod
     def _coalesced_plan() -> dict:
         plan = plan_fixture()
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"][1]["owner"] = "functional"
         plan["agent_assignments"] = [
             {
                 "agent_id": "functional-regression-a",
+                "name": "Theo",
+                "title": "Functional QA Specialist",
                 "model": "gpt-5.6-luna",
                 "reasoning_effort": "low",
-                "roles": ["functional", "regression"],
+                "roles": ["functional"],
                 "case_ids": [
                     "checkout.rapid-submit.desktop",
                     "checkout.regression.desktop",
                 ],
+                "knowledge_depends_on_assignment_ids": [],
             },
             plan["agent_assignments"][2],
         ]
-        return plan
+        refresh_plan_intake(plan)
+        return qh.project_knowledge_dependencies(plan)
 
     @staticmethod
     def _discovery_context(*, agent_id: str, model: str, effort: str) -> dict:

@@ -55,8 +55,7 @@ __all__ = [
 
 
 def capture_mode(plan: dict[str, Any]) -> str:
-    mode = plan["contract"]["capture"]["screenshots"]
-    return "off" if mode == "not-required" else mode
+    return plan["contract"]["capture"]["screenshots"]
 
 
 def _qualifying_screenshot_ids(finding: dict[str, Any]) -> set[str]:

@@ -128,6 +128,13 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertTrue({"regression", "ux-accessibility", "cms-authoring"}.issubset(skipped))
         self.assertFalse(any(reason.startswith("role ") for reason in report["incomplete_reasons"]))
         agent = report["orchestration"]["agents"][0]
+        self.assertEqual(
+            ("Theo", "Functional QA Specialist"),
+            (agent["name"], agent["title"]),
+        )
+        self.assertEqual("theo_functional_qa_specialist", agent["task_label"])
+        self.assertEqual(agent["assigned_actor"]["agent_id"], agent["agent_id"])
+        self.assertEqual("specialist", agent["actual_executors"][0]["execution_role"])
         self.assertGreater(agent["context_bytes"], 0)
         self.assertTrue(agent["context_digest"].startswith("qap-v1-"))
 
@@ -145,6 +152,52 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertEqual(
             "select-developer-actions",
             report["tickets"]["next_action"]["kind"],
+        )
+
+    def test_final_report_names_an_invoked_mapper_separately(self) -> None:
+        plan = copy.deepcopy(self.plan)
+        plan["contract"]["discovery"] = {
+            "policy": "risk-triggered",
+            "status": "performed",
+            "reasons": ["The workflow required browser discovery."],
+            "agent_id": "workflow-mapper",
+            "model": "gpt-5.6-luna",
+            "reasoning_effort": "low",
+            "observed_at": "2026-09-02T15:00:00Z",
+            "browser_profile": "chrome-desktop",
+            "persona": "buyer",
+            "evidence": [{
+                "evidence_id": "mapper-navigation",
+                "kind": "ui",
+                "summary": "The Mapper observed the workflow boundary.",
+                "redaction_status": "reviewed-safe",
+            }],
+            "unknowns": [],
+            "cleanup": {
+                "status": "completed",
+                "evidence": [],
+                "artifacts": [],
+                "notes": "No discovery mutation remained.",
+            },
+        }
+        refresh_plan_intake(plan)
+        ledger = merge_run_fixture(
+            plan,
+            [("functional.json", self.handoff), *self.supporting],
+            self.triage,
+        )
+        report, _ = qh.finalize_run(
+            plan, ledger, qh.build_manifest(plan, ledger, scan_fixture(plan)),
+            None, scan_fixture(plan),
+        )
+        mapper = next(
+            actor
+            for actor in report["orchestration"]["actors"]
+            if actor["role"] == "mapper"
+        )
+        self.assertEqual(
+            ("Maya", "Workflow Mapper", "workflow-discovery"),
+            (mapper["name"], mapper["title"], mapper["invocation"]),
         )
 
     def test_final_report_keeps_product_and_orchestration_verdicts_independent(self) -> None:

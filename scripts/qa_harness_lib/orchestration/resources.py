@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..core import (
+    expect_digest,
     expect_enum,
     expect_id_list,
     expect_int,
@@ -15,18 +16,24 @@ from ..core import (
     expect_string,
     expect_string_list,
     fail,
+    validate_agent_identity,
+    validate_assignment_identity,
 )
 
 __all__ = [
+    "TAB_ID_SOURCES",
     "browser_session_alias",
     "derive_assignment_lock_keys",
+    "validate_browser_identity",
     "validate_browser_identity_observation",
     "validate_browser_resources",
     "validate_serialization_locks",
 ]
 
+TAB_ID_SOURCES = {"provider-tab-id", "adapter-tab-id"}
 
-def _validate_browser_identity(value: Any, path: str) -> dict[str, str]:
+
+def validate_browser_identity(value: Any, path: str) -> dict[str, str]:
     identity = expect_object(value, path)
     expect_keys(
         identity,
@@ -44,12 +51,10 @@ def _validate_browser_identity(value: Any, path: str) -> dict[str, str]:
 
 def browser_session_alias(
     resource: dict[str, Any], agent_id: str, path: str = "browser_resource"
-) -> str | None:
+) -> str:
     """Resolve an executor-local CUA browser alias for one stable resource."""
 
-    aliases = resource.get("session_aliases")
-    if aliases is None:
-        return None
+    aliases = resource["session_aliases"]
     matches = [item["session_browser_id"] for item in aliases if item["agent_id"] == agent_id]
     if len(matches) != 1:
         fail("stable browser resource has no unique session alias for the executor", path)
@@ -67,20 +72,38 @@ def validate_browser_identity_observation(
         path,
         required={
             "assignment_id",
+            "name",
+            "title",
+            "role",
             "agent_id",
             "browser_identity",
             "session_browser_id",
             "tab_id",
+            "tab_id_source",
         },
     )
     expect_stable_id(observation["assignment_id"], f"{path}.assignment_id")
-    expect_stable_id(observation["agent_id"], f"{path}.agent_id")
-    identity = _validate_browser_identity(observation["browser_identity"], f"{path}.browser_identity")
-    if identity != resource.get("browser_identity"):
+    agent_id = expect_stable_id(observation["agent_id"], f"{path}.agent_id")
+    validate_agent_identity(
+        {
+            "agent_id": agent_id,
+            "name": observation["name"],
+            "title": observation["title"],
+            "role": observation["role"],
+        },
+        f"{path}.identity",
+        expected_agent_id=agent_id,
+    )
+    identity = validate_browser_identity(observation["browser_identity"], f"{path}.browser_identity")
+    if identity != resource["browser_identity"]:
         fail("browser identity observation names a different browser instance", f"{path}.browser_identity")
     expect_string(observation["session_browser_id"], f"{path}.session_browser_id")
     if expect_string(observation["tab_id"], f"{path}.tab_id") != resource["tab_id"]:
         fail("browser identity observation is missing the claimed provider tab", f"{path}.tab_id")
+    if expect_enum(
+        observation["tab_id_source"], f"{path}.tab_id_source", TAB_ID_SOURCES
+    ) != resource["tab_id_source"]:
+        fail("browser identity observation changed the canonical tab-id source", f"{path}.tab_id_source")
     return observation
 
 
@@ -118,56 +141,64 @@ def validate_browser_resources(
                 "resource_id",
                 "browser_id",
                 "tab_id",
+                "tab_id_source",
+                "browser_identity",
+                "session_aliases",
                 "authentication_state_id",
                 "allowed_origins",
                 "capture_capability",
             },
-            optional={"browser_identity", "session_aliases"},
         )
         resource_id = expect_stable_id(resource["resource_id"], f"{item_path}.resource_id")
         if resource_id in resources:
             fail("duplicate browser resource_id", f"{item_path}.resource_id")
         browser_id = expect_string(resource["browser_id"], f"{item_path}.browser_id")
         tab_id = expect_string(resource["tab_id"], f"{item_path}.tab_id")
-        has_identity = "browser_identity" in resource or "session_aliases" in resource
-        if has_identity and not {"browser_identity", "session_aliases"}.issubset(resource):
-            fail("browser_identity and session_aliases must be declared together", item_path)
-        if has_identity:
-            identity = _validate_browser_identity(resource["browser_identity"], f"{item_path}.browser_identity")
-            coordinate = (
-                identity["browser_family"],
-                identity["profile_name"],
-                identity["extension_instance_id"],
-                tab_id,
+        expect_enum(
+            resource["tab_id_source"], f"{item_path}.tab_id_source", TAB_ID_SOURCES
+        )
+        identity = validate_browser_identity(
+            resource["browser_identity"], f"{item_path}.browser_identity"
+        )
+        coordinate = (
+            identity["browser_family"],
+            identity["profile_name"],
+            identity["extension_instance_id"],
+            tab_id,
+        )
+        aliases: list[dict[str, str]] = []
+        seen_agents: set[str] = set()
+        for alias_index, raw_alias in enumerate(
+            expect_list(
+                resource["session_aliases"],
+                f"{item_path}.session_aliases",
+                nonempty=True,
             )
-            aliases: list[dict[str, str]] = []
-            seen_agents: set[str] = set()
-            for alias_index, raw_alias in enumerate(
-                expect_list(resource["session_aliases"], f"{item_path}.session_aliases", nonempty=True)
-            ):
-                alias_path = f"{item_path}.session_aliases[{alias_index}]"
-                alias = expect_object(raw_alias, alias_path)
-                expect_keys(alias, alias_path, required={"agent_id", "session_browser_id"})
-                agent_id = expect_stable_id(alias["agent_id"], f"{alias_path}.agent_id")
-                if agent_id in seen_agents:
-                    fail("each executor may have only one session-local browser alias", alias_path)
-                seen_agents.add(agent_id)
-                aliases.append(
-                    {
-                        "agent_id": agent_id,
-                        "session_browser_id": expect_string(
-                            alias["session_browser_id"], f"{alias_path}.session_browser_id"
-                        ),
-                    }
+        ):
+            alias_path = f"{item_path}.session_aliases[{alias_index}]"
+            alias = expect_object(raw_alias, alias_path)
+            expect_keys(alias, alias_path, required={"agent_id", "session_browser_id"})
+            agent_id = expect_stable_id(alias["agent_id"], f"{alias_path}.agent_id")
+            if agent_id in seen_agents:
+                fail("each executor may have only one session-local browser alias", alias_path)
+            seen_agents.add(agent_id)
+            aliases.append(
+                {
+                    "agent_id": agent_id,
+                    "session_browser_id": expect_string(
+                        alias["session_browser_id"], f"{alias_path}.session_browser_id"
+                    ),
+                }
+            )
+            alias_coordinate = (agent_id, aliases[-1]["session_browser_id"], tab_id)
+            if alias_coordinate in alias_coordinates:
+                fail(
+                    "an executor-local browser alias and tab may identify only one resource",
+                    alias_path,
                 )
-                alias_coordinate = (agent_id, aliases[-1]["session_browser_id"], tab_id)
-                if alias_coordinate in alias_coordinates:
-                    fail("an executor-local browser alias and tab may identify only one resource", alias_path)
-                alias_coordinates.add(alias_coordinate)
-            resource["browser_identity"] = identity
-            resource["session_aliases"] = aliases
-        else:
-            coordinate = (browser_id, tab_id)
+            alias_coordinates.add(alias_coordinate)
+        resource["browser_identity"] = identity
+        resource["session_aliases"] = aliases
         if coordinate in coordinates:
             fail("stable browser identity and tab must identify exactly one resource", item_path)
         coordinates.add(coordinate)
@@ -219,17 +250,50 @@ def _validate_assignment(
         path,
         required={
             "assignment_id",
+            "name",
+            "title",
+            "roster_slot",
+            "task_label",
+            "role",
             "attempt_lineage_id",
+            "case_ids",
+            "packet_digest",
+            "execution_queue_digest",
             "browser_resource_id",
             "authentication_state_id",
             "mutation_keys",
             "namespace_keys",
             "depends_on_assignment_ids",
             "execution_wave",
+            "knowledge_depends_on_assignment_ids",
+            "knowledge_wave",
         },
     )
-    expect_stable_id(assignment["assignment_id"], f"{path}.assignment_id")
+    assignment_id = expect_stable_id(
+        assignment["assignment_id"], f"{path}.assignment_id"
+    )
+    validate_assignment_identity(
+        {
+            "agent_id": assignment_id,
+            "name": assignment["name"],
+            "title": assignment["title"],
+            "role": assignment["role"],
+            "roster_slot": assignment["roster_slot"],
+            "task_label": assignment["task_label"],
+        },
+        f"{path}.identity",
+        expected_agent_id=assignment_id,
+        expected_role=assignment["role"],
+        expected_roster_slot=assignment["roster_slot"],
+    )
     expect_stable_id(assignment["attempt_lineage_id"], f"{path}.attempt_lineage_id")
+    case_ids = expect_id_list(assignment["case_ids"], f"{path}.case_ids", nonempty=True)
+    if case_ids != sorted(case_ids):
+        fail("assignment case IDs must be sorted", f"{path}.case_ids")
+    expect_digest(assignment["packet_digest"], f"{path}.packet_digest")
+    expect_digest(
+        assignment["execution_queue_digest"], f"{path}.execution_queue_digest"
+    )
     resource_id = expect_stable_id(
         assignment["browser_resource_id"], f"{path}.browser_resource_id"
     )
@@ -250,7 +314,72 @@ def _validate_assignment(
         assignment["depends_on_assignment_ids"], f"{path}.depends_on_assignment_ids"
     )
     expect_int(assignment["execution_wave"], f"{path}.execution_wave", minimum=0)
+    knowledge_dependencies = expect_id_list(
+        assignment["knowledge_depends_on_assignment_ids"],
+        f"{path}.knowledge_depends_on_assignment_ids",
+    )
+    if knowledge_dependencies != sorted(knowledge_dependencies):
+        fail(
+            "knowledge dependencies must be sorted deterministically",
+            f"{path}.knowledge_depends_on_assignment_ids",
+        )
+    expect_int(assignment["knowledge_wave"], f"{path}.knowledge_wave", minimum=0)
     return assignment
+
+
+def _validate_knowledge_waves(
+    assignments: list[dict[str, Any]], path: str
+) -> None:
+    """Recompute the knowledge DAG without coupling it to resource-lock waves."""
+
+    by_id = {item["assignment_id"]: item for item in assignments}
+    visiting: list[str] = []
+    resolved: dict[str, int] = {}
+
+    def resolve(assignment_id: str) -> int:
+        if assignment_id in resolved:
+            return resolved[assignment_id]
+        assignment = by_id[assignment_id]
+        dependency_path = (
+            f"{path}.{assignment_id}.knowledge_depends_on_assignment_ids"
+        )
+        if assignment_id in visiting:
+            cycle_start = visiting.index(assignment_id)
+            fail(
+                "knowledge dependencies must be acyclic",
+                dependency_path,
+                details=visiting[cycle_start:] + [assignment_id],
+            )
+        if assignment_id in assignment["knowledge_depends_on_assignment_ids"]:
+            fail("an assignment cannot depend on its own knowledge", dependency_path)
+        unknown = sorted(
+            set(assignment["knowledge_depends_on_assignment_ids"]) - set(by_id)
+        )
+        if unknown:
+            fail(
+                "knowledge dependency references an unknown assignment",
+                dependency_path,
+                details=unknown,
+            )
+        visiting.append(assignment_id)
+        dependency_waves = [
+            resolve(item)
+            for item in assignment["knowledge_depends_on_assignment_ids"]
+        ]
+        visiting.pop()
+        wave = max(dependency_waves) + 1 if dependency_waves else 0
+        resolved[assignment_id] = wave
+        return wave
+
+    for assignment_id in sorted(by_id):
+        expected = resolve(assignment_id)
+        received = by_id[assignment_id]["knowledge_wave"]
+        if received != expected:
+            fail(
+                "knowledge_wave is not the deterministic dependency wave",
+                f"{path}.{assignment_id}.knowledge_wave",
+                details={"expected": expected, "received": received},
+            )
 
 
 def validate_serialization_locks(
@@ -293,6 +422,7 @@ def validate_serialization_locks(
                     "dependent assignments must run in a later execution wave",
                     f"{path}.{assignment['assignment_id']}.execution_wave",
                 )
+    _validate_knowledge_waves(assignments, path)
     held_by_wave: dict[int, dict[str, str]] = {}
     for assignment in sorted(assignments, key=lambda item: (item["execution_wave"], item["assignment_id"])):
         wave = assignment["execution_wave"]

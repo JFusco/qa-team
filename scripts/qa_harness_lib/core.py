@@ -51,6 +51,7 @@ __all__ = [
     "JsonArgumentParser",
     "MODEL_REASONING_EFFORTS",
     "PLAYWRIGHT_VERSION",
+    "QA_AGENT_ROSTER",
     "PR_STATUS_VALUES",
     "PR_TEMPLATE_VERSION",
     "PUBLISH_BOUNDARY_VALUES",
@@ -80,6 +81,8 @@ __all__ = [
     "TRIAGE_VALUES",
     "UNSAFE_SHELL_INTERPOLATION_RE",
     "atomic_write_json",
+    "build_agent_identity",
+    "build_assignment_identity",
     "canonical_json",
     "canonical_text",
     "canonical_ticket_target",
@@ -111,6 +114,9 @@ __all__ = [
     "tracking_key",
     "unique_sorted",
     "validate_cleanup",
+    "validate_agent_identity",
+    "validate_action_observation",
+    "validate_assignment_identity",
     "validate_capture_binding",
     "validate_evidence",
     "validate_expectation_source",
@@ -136,6 +142,7 @@ from .constants import (
     FINAL_FAIL,
     FINAL_INCOMPLETE,
     ROLES,
+    QA_AGENT_ROSTER,
     ROLE_VALUES,
     SPECIALIST_ROLE_VALUES,
     STATUS_VALUES,
@@ -361,11 +368,121 @@ def expect_enum(value: Any, path: str, choices: set[str]) -> str:
     return string
 
 
+def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
+    """Validate one canonical expected or observed browser predicate/value."""
+    observation = expect_object(value, path)
+    expect_keys(observation, path, required={"predicate", "value"})
+    predicate = expect_enum(
+        observation["predicate"], f"{path}.predicate",
+        {
+            "accessible", "visible", "hidden", "enabled", "text-equals", "value-equals",
+            "url-equals", "count-equals", "mutation-applied", "mutation-absent",
+        },
+    )
+    observed = observation["value"]
+    if predicate in {
+        "accessible", "visible", "hidden", "enabled", "mutation-applied", "mutation-absent",
+    }:
+        expect_bool(observed, f"{path}.value")
+    elif predicate == "count-equals":
+        expect_int(observed, f"{path}.value", minimum=0)
+    elif predicate == "value-equals":
+        expect_string(observed, f"{path}.value", nonempty=False)
+    else:
+        expect_string(observed, f"{path}.value")
+    return observation
+
+
 def expect_stable_id(value: Any, path: str) -> str:
     string = expect_string(value, path)
     if not STABLE_ID_RE.fullmatch(string):
         fail("expected a lowercase stable identifier", path)
     return string
+
+
+def build_agent_identity(agent_id: Any, role: Any) -> dict[str, str]:
+    """Project one logical harness actor from the fixed role-based roster."""
+    stable_agent_id = expect_stable_id(agent_id, "agent_identity.agent_id")
+    roster_role = expect_enum(role, "agent_identity.role", set(QA_AGENT_ROSTER))
+    return {
+        "agent_id": stable_agent_id,
+        "name": QA_AGENT_ROSTER[roster_role]["name"],
+        "title": QA_AGENT_ROSTER[roster_role]["title"],
+        "role": roster_role,
+    }
+
+
+def validate_agent_identity(
+    value: Any,
+    path: str,
+    *,
+    expected_agent_id: str | None = None,
+    expected_role: str | None = None,
+) -> dict[str, str]:
+    """Require an exact, unambiguous logical identity from the fixed roster."""
+    identity = expect_object(value, path)
+    expect_keys(identity, path, required={"agent_id", "name", "title", "role"})
+    agent_id = expect_stable_id(identity["agent_id"], f"{path}.agent_id")
+    role = expect_enum(identity["role"], f"{path}.role", set(QA_AGENT_ROSTER))
+    if expected_agent_id is not None and agent_id != expected_agent_id:
+        fail("agent identity does not match its logical agent", f"{path}.agent_id")
+    if expected_role is not None and role != expected_role:
+        fail("agent identity does not match its logical role", f"{path}.role")
+    expected = build_agent_identity(agent_id, role)
+    if identity != expected:
+        fail(
+            "agent name and title must match the fixed QA roster",
+            path,
+            details={"expected": expected, "received": identity},
+        )
+    return identity
+
+
+def build_assignment_identity(
+    agent_id: Any, role: Any, roster_slot: Any
+) -> dict[str, str | int]:
+    """Project a unique task identity for one fixed-roster assignment slot."""
+    identity = build_agent_identity(agent_id, role)
+    slot = expect_int(roster_slot, "assignment_identity.roster_slot", minimum=1)
+    base_label = QA_AGENT_ROSTER[identity["role"]]["task_label"]
+    return {
+        **identity,
+        "roster_slot": slot,
+        "task_label": base_label if slot == 1 else f"{base_label}_{slot}",
+    }
+
+
+def validate_assignment_identity(
+    value: Any,
+    path: str,
+    *,
+    expected_agent_id: str | None = None,
+    expected_role: str | None = None,
+    expected_roster_slot: int | None = None,
+) -> dict[str, str | int]:
+    """Require an exact fixed-roster identity and deterministic task slot label."""
+    identity = expect_object(value, path)
+    expect_keys(
+        identity, path,
+        required={"agent_id", "name", "title", "role", "roster_slot", "task_label"},
+    )
+    roster_slot = expect_int(identity["roster_slot"], f"{path}.roster_slot", minimum=1)
+    if expected_roster_slot is not None and roster_slot != expected_roster_slot:
+        fail("assignment identity does not match its roster slot", f"{path}.roster_slot")
+    expected = build_assignment_identity(identity["agent_id"], identity["role"], roster_slot)
+    validate_agent_identity(
+        {key: identity[key] for key in ("agent_id", "name", "title", "role")},
+        path,
+        expected_agent_id=expected_agent_id,
+        expected_role=expected_role,
+    )
+    if identity != expected:
+        fail(
+            "assignment task label must match its fixed QA roster slot",
+            path,
+            details={"expected": expected, "received": identity},
+        )
+    return identity
 
 
 def expect_string_list(value: Any, path: str, *, nonempty: bool = False) -> list[str]:

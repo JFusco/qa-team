@@ -1,7 +1,8 @@
-"""Public constants for browser-QA memory v1."""
+"""Public constants for the browser-QA learning-loop v2 contract."""
 
-MEMORY_SCHEMA_VERSION = "browser-qa-memory/v1"
-OBSERVATION_SCHEMA_VERSION = "browser-qa-observation/v1"
+MEMORY_SCHEMA_VERSION = "browser-qa-memory/v2"
+# Console observations now participate in the same clean-break learning contract.
+OBSERVATION_SCHEMA_VERSION = MEMORY_SCHEMA_VERSION
 
 ARTIFACT_KINDS = {
     "memory-catalog",
@@ -12,6 +13,17 @@ ARTIFACT_KINDS = {
     "memory-promotion",
     "console-observations",
 }
+LEARNING_ARTIFACT_KINDS = {
+    "learning-session",
+    "memory-plan-impact",
+    "memory-feedback",
+    "peer-insights",
+    "console-annotations",
+    "memory-review-queue",
+    "memory-review-approval",
+    "memory-review-receipt",
+    "learning-report",
+}
 MEMORY_KINDS = {
     "workflow",
     "finding-history",
@@ -19,18 +31,49 @@ MEMORY_KINDS = {
     "regression-edge",
     "known-console-noise",
 }
+# Console rules always require an exact Lead decision. Workflow review is
+# determined by the structured promotion basis: only an exact source binding
+# to the sealed intake can bypass review; observed or unverified workflows hold.
+REVIEW_REQUIRED_MEMORY_KINDS = frozenset({"known-console-noise"})
 MEMORY_RECORD_STATUSES = {"active", "candidate", "quarantined", "superseded"}
-MEMORY_RESULT_STATUSES = {"matched", "no-memory"}
+MEMORY_RESULT_STATUSES = {
+    "matched",
+    "matched-with-omissions",
+    "empty-catalog",
+    "incompatible",
+    "expired",
+    "weak-relevance",
+}
+MEMORY_SELECTION_STATUSES = {"matched", "no-memory"}
 MEMORY_AUDIENCES = {"specialist", "lead-only"}
-MEMORY_PROMOTION_STATUSES = {"promoted", "held", "noop"}
-PROMOTION_POLICIES = {"auto", "explicit"}
+MEMORY_PROMOTION_STATUSES = {
+    "activated",
+    "updated-active",
+    "aggregated-pending",
+    "quarantined",
+    "held",
+    "noop",
+}
+PROMOTION_POLICIES = {"guarded-hybrid"}
 ENVIRONMENT_CLASSES = {"local", "development", "test", "staging", "production"}
+LEARNING_MODES = {"off", "read-only", "read-write"}
+LEARNING_STATUSES = {"disabled", "complete", "partial", "blocked"}
+MEMORY_USE_OUTCOMES = {"applied", "consulted-no-change", "not-exercised"}
+MEMORY_VALIDATION_OUTCOMES = {"confirmed", "contradicted", "not-evaluated"}
+MEMORY_IMPACT_OUTCOMES = {
+    "added-case",
+    "raised-risk",
+    "prioritized-order",
+    "focused-retest",
+    "annotation-only",
+    "none",
+}
 
-SPECIALIST_MEMORY_SCORE_THRESHOLD = 7500
-LEAD_MEMORY_SCORE_THRESHOLD = 5500
 DEFAULT_MEMORY_LIMIT = 40
 DEFAULT_MEMORY_PER_KIND_LIMIT = 10
 DEFAULT_MEMORY_MAX_BYTES = 65_536
+DEFAULT_MAPPER_FALLBACK_LIMIT = 5
+SPECIALIST_PACKET_MAX_BYTES = 24_576
 MIN_MEMORY_MAX_BYTES = 2_048
 MAX_MEMORY_PER_KIND_LIMIT = 10
 MAX_MEMORY_LIMIT = 40
@@ -62,6 +105,18 @@ SELECTOR_FIELDS = (
     "checkpoint_ids",
     "terms",
 )
+
+EXACT_SELECTOR_FIELDS = frozenset({
+    "finding_keys",
+    "case_ids",
+    "checkpoint_ids",
+    "action_ids",
+    "workflow_ids",
+    "scope_ids",
+    "state_ids",
+})
+CONTEXT_SELECTOR_FIELDS = frozenset({"module_ids", "route_patterns", "terms"})
+MAPPER_FALLBACK_FIELDS = frozenset({"browser_profiles", "personas"})
 
 CONFIDENCE_SCORE = {"confirmed": 800, "high": 600, "medium": 300, "low": 0}
 SELECTOR_SCORE = {

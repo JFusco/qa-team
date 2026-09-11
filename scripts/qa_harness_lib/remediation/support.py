@@ -1,11 +1,49 @@
 """Shared remediation decision and retry-lifecycle primitives."""
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
 
 from ..core import EXIT_MERGE_CONFLICT, HarnessError, digest, fail
 
-__all__ = ["latest_fix_handoffs", "remediation_decision", "validate_retry_lifecycle"]
+TERMINAL_DECISION_OPTIONS = frozenset(
+    {
+        "abandon-patch",
+        "hold",
+        "keep-draft",
+        "keep-private-hold",
+        "keep-ticket-only",
+        "stop-remediation",
+        "suppress-finding",
+    }
+)
+
+__all__ = [
+    "TERMINAL_DECISION_OPTIONS",
+    "latest_fix_handoffs",
+    "remediation_decision",
+    "terminal_decision_cluster_ids",
+    "validate_retry_lifecycle",
+]
+
+
+def terminal_decision_cluster_ids(
+    remediation_plan: Mapping[str, Any],
+    decision_queue: Mapping[str, Any],
+    answers: Mapping[str, Mapping[str, Any]],
+) -> set[str]:
+    """Return clusters closed by an explicitly selected terminal decision."""
+
+    finding_keys = {
+        decision["finding_key"]
+        for decision in decision_queue["decisions"]
+        if (answers.get(decision["decision_id"]) or {}).get("selected_option")
+        in TERMINAL_DECISION_OPTIONS
+    }
+    return {
+        cluster["cluster_id"]
+        for cluster in remediation_plan["clusters"]
+        if finding_keys.intersection(cluster["finding_keys"])
+    }
 
 
 def remediation_decision(blocker: str, finding: dict[str, Any], tracking: str) -> dict[str, Any]:

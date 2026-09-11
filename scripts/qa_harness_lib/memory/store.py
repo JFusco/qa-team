@@ -28,7 +28,7 @@ from .security import validate_memory_namespace
 
 try:
     import fcntl
-except ImportError:  # pragma: no cover - Windows fallback remains CAS guarded.
+except ImportError:  # pragma: no cover - exercised through an explicit test double.
     fcntl = None
 
 
@@ -91,18 +91,35 @@ class MemoryStore:
             self._assert_managed_path_safe(path, label)
 
     @contextmanager
-    def lock(self) -> Iterator[None]:
+    def lock(self, *, required: bool = False) -> Iterator[None]:
+        if fcntl is None:
+            if required:
+                raise HarnessError(
+                    EXIT_VALIDATION,
+                    "MEMORY_LOCK_UNAVAILABLE",
+                    "catalog mutation requires an interprocess file lock",
+                )
+            yield
+            return
         self._assert_storage_tree_safe()
         self.directory.mkdir(parents=True, exist_ok=True)
         self._assert_storage_tree_safe()
         with self.lock_path.open("a+b") as handle:
-            if fcntl is not None:
+            try:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            except (AttributeError, OSError) as exc:
+                if required:
+                    raise HarnessError(
+                        EXIT_VALIDATION,
+                        "MEMORY_LOCK_UNAVAILABLE",
+                        "catalog mutation requires an interprocess file lock",
+                    ) from exc
+                yield
+                return
             try:
                 yield
             finally:
-                if fcntl is not None:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
     def _load_unlocked(self) -> dict[str, Any]:
         self._assert_storage_tree_safe()
@@ -123,7 +140,7 @@ class MemoryStore:
     def initialize(self) -> dict[str, Any]:
         if self.expected_namespace is None:
             raise HarnessError(EXIT_VALIDATION, "MEMORY_NAMESPACE_REQUIRED", "initialization requires the full namespace descriptor")
-        with self.lock():
+        with self.lock(required=True):
             if self.catalog_path.exists():
                 catalog = self._load_unlocked()
                 self._ensure_storage_tree()
@@ -207,7 +224,7 @@ class MemoryStore:
         transform: Callable[[dict[str, Any]], dict[str, Any]],
         expected_catalog_digest: str | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        with self.lock():
+        with self.lock(required=True):
             before = self._load_unlocked()
             if expected_catalog_digest is not None and before["content_digest"] != expected_catalog_digest:
                 raise HarnessError(
@@ -362,7 +379,14 @@ class MemoryStore:
                     )
                 memory_ids = sorted({
                     item["memory_id"]
-                    for name in ("promoted", "held", "noop")
+                    for name in (
+                        "activated",
+                        "updated-active",
+                        "aggregated-pending",
+                        "quarantined",
+                        "held",
+                        "noop",
+                    )
                     for item in receipt[name]
                 })
                 if memory_id is not None and memory_id not in memory_ids:

@@ -1,10 +1,14 @@
 """Browser-call sidecars, authorized intermediate states, and live claim gates."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 from ..core import (
+    SPECIALIST_ROLE_VALUES,
+    RFC3339_RE,
+    canonical_json,
     canonical_text,
     expect_bool,
     expect_digest,
@@ -17,6 +21,8 @@ from ..core import (
     expect_stable_id,
     expect_string,
     fail,
+    validate_agent_identity,
+    validate_action_observation,
     validate_top,
     verify_artifact_seal,
 )
@@ -60,6 +66,39 @@ RECOVERY_STEP_SEQUENCES = {
 CALL_STATUSES = {"completed", "error", "timed-out", "interrupted"}
 MUTATION_OUTCOMES = {"applied", "not-applied", "unknown", "not-applicable"}
 STATE_CLASSES = {"ordinary", "terminal", "authorized-intermediate", "access-interruption"}
+EXPECTATION_OUTCOMES = {"matched", "mismatched"}
+
+
+def _call_timestamp(value: Any, path: str) -> float:
+    timestamp = expect_string(value, path)
+    if not RFC3339_RE.fullmatch(timestamp):
+        fail("expected an RFC 3339 browser-call evaluation timestamp", path)
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError:
+        fail("invalid browser-call evaluation timestamp", path)
+    if parsed.tzinfo is None:
+        fail("browser-call evaluation timestamp requires a timezone", path)
+    return parsed.timestamp()
+
+
+def _validate_executor_identity(
+    value: dict[str, Any], path: str
+) -> dict[str, str]:
+    identity = validate_agent_identity(
+        value["executor"],
+        f"{path}.executor",
+        expected_agent_id=value["executor_agent_id"],
+    )
+    technical_role = value["executor_role"]
+    if technical_role == "lead" and identity["role"] != "lead":
+        fail("Lead browser executor requires the QA Lead roster identity", f"{path}.executor")
+    if technical_role == "specialist" and identity["role"] not in SPECIALIST_ROLE_VALUES:
+        fail(
+            "specialist browser executor requires one specialist roster identity",
+            f"{path}.executor",
+        )
+    return identity
 
 
 def _origin(value: Any, path: str) -> str:
@@ -248,10 +287,14 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
             "resource_id",
             "browser_id",
             "tab_id",
+            "session_browser_id",
             "claim_id",
             "claim_event_id",
             "lease_generation",
             "owner_agent_id",
+            "executor_agent_id",
+            "executor_role",
+            "executor",
             "assignment_id",
             "attempt_lineage_id",
             "operation",
@@ -270,7 +313,11 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
             "recovery_steps",
             "authorization_id",
             "action_id",
-            "session_browser_id",
+            "execution_queue_digest",
+            "execution_action",
+            "lead_fallback_of_call_id",
+            "attachment_lease_digest",
+            "evaluated_at",
         },
     )
     for field in (
@@ -279,14 +326,25 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
         "claim_id",
         "claim_event_id",
         "owner_agent_id",
+        "executor_agent_id",
         "assignment_id",
         "attempt_lineage_id",
     ):
         expect_stable_id(before[field], f"{path}.{field}")
+    expect_enum(
+        before["executor_role"],
+        f"{path}.executor_role",
+        {"specialist", "lead"},
+    )
+    _validate_executor_identity(before, path)
+    if before["executor_agent_id"] != before["owner_agent_id"]:
+        fail(
+            "browser call executor must equal its fenced claim owner",
+            f"{path}.executor_agent_id",
+        )
     expect_string(before["browser_id"], f"{path}.browser_id")
     expect_string(before["tab_id"], f"{path}.tab_id")
-    if "session_browser_id" in before:
-        expect_string(before["session_browser_id"], f"{path}.session_browser_id")
+    expect_string(before["session_browser_id"], f"{path}.session_browser_id")
     expect_int(before["sequence"], f"{path}.sequence", minimum=1)
     expect_int(before["lease_generation"], f"{path}.lease_generation", minimum=1)
     expect_string(before["operation"], f"{path}.operation")
@@ -310,6 +368,29 @@ def _validate_before_shape(value: Any, path: str) -> dict[str, Any]:
     )
     expect_string(before["intended_effect"], f"{path}.intended_effect")
     expect_string(before["expected_state"], f"{path}.expected_state")
+    if "execution_action" in before:
+        from ..planning.execution import validate_execution_action
+        action = validate_execution_action(before["execution_action"], f"{path}.execution_action")
+        expect_digest(
+            before.get("attachment_lease_digest"),
+            f"{path}.attachment_lease_digest",
+        )
+        _call_timestamp(before.get("evaluated_at"), f"{path}.evaluated_at")
+        expect_digest(before.get("execution_queue_digest"), f"{path}.execution_queue_digest")
+        if (
+            action["assignment_id"] != before["assignment_id"]
+            or action["operation_kind"] != operation_kind
+            or action["mutation_intent"] != mutation_intent
+            or action["timeout_ms"] != timeout_ms
+            or action["repeatability"] != before["repeatability"]
+            or action["action"] != before["operation"]
+            or action["action_id"] != before["intended_effect"]
+            or canonical_json(action["expected"]) != before["expected_state"]
+        ):
+            fail("browser before sidecar differs from its compiled execution action", path)
+    elif "execution_queue_digest" in before:
+        fail("execution queue digest requires its compiled action", f"{path}.execution_queue_digest")
+    if "lead_fallback_of_call_id" in before: expect_stable_id(before["lead_fallback_of_call_id"], f"{path}.lead_fallback_of_call_id")
     if "replay_of_call_id" in before:
         expect_stable_id(before["replay_of_call_id"], f"{path}.replay_of_call_id")
     if "reconciles_call_id" in before:
@@ -403,11 +484,8 @@ def validate_browser_call_before(
     if before["browser_id"] != resource["browser_id"] or before["tab_id"] != resource["tab_id"]:
         fail("browser call coordinates do not match the browser resource", path)
     expected_alias = browser_session_alias(resource, before["owner_agent_id"], path)
-    if expected_alias is not None:
-        if before.get("session_browser_id") != expected_alias:
-            fail("browser call uses the wrong executor-local browser alias", f"{path}.session_browser_id")
-    elif "session_browser_id" in before:
-        fail("legacy browser resources cannot use a session alias", f"{path}.session_browser_id")
+    if before["session_browser_id"] != expected_alias:
+        fail("browser call uses the wrong executor-local browser alias", f"{path}.session_browser_id")
     claim, _ = _claim_for_call(before, claim_state, path)
     if require_current_claim:
         current = claim_state["resources"].get(before["resource_id"])
@@ -439,10 +517,14 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
             "resource_id",
             "browser_id",
             "tab_id",
+            "session_browser_id",
             "claim_id",
             "claim_event_id",
             "lease_generation",
             "owner_agent_id",
+            "executor_agent_id",
+            "executor_role",
+            "executor",
             "assignment_id",
             "attempt_lineage_id",
             "before_digest",
@@ -460,7 +542,10 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
             "authorized_intermediate",
             "access_recovered",
             "reconciled_mutation_outcome",
-            "session_browser_id",
+            "observed",
+            "expectation_outcome",
+            "attachment_lease_digest",
+            "evaluated_at",
         },
     )
     for field in (
@@ -469,14 +554,26 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
         "claim_id",
         "claim_event_id",
         "owner_agent_id",
+        "executor_agent_id",
         "assignment_id",
         "attempt_lineage_id",
     ):
         expect_stable_id(after[field], f"{path}.{field}")
+    expect_enum(
+        after["executor_role"],
+        f"{path}.executor_role",
+        {"specialist", "lead"},
+    )
+    _validate_executor_identity(after, path)
     expect_string(after["browser_id"], f"{path}.browser_id")
     expect_string(after["tab_id"], f"{path}.tab_id")
-    if "session_browser_id" in after:
-        expect_string(after["session_browser_id"], f"{path}.session_browser_id")
+    expect_string(after["session_browser_id"], f"{path}.session_browser_id")
+    if "attachment_lease_digest" in after:
+        expect_digest(
+            after["attachment_lease_digest"], f"{path}.attachment_lease_digest"
+        )
+    if "evaluated_at" in after:
+        _call_timestamp(after["evaluated_at"], f"{path}.evaluated_at")
     expect_int(after["sequence"], f"{path}.sequence", minimum=1)
     expect_int(after["lease_generation"], f"{path}.lease_generation", minimum=1)
     expect_string(after["before_digest"], f"{path}.before_digest")
@@ -484,6 +581,18 @@ def _validate_after_shape(value: Any, path: str) -> dict[str, Any]:
     expect_enum(after["mutation_outcome"], f"{path}.mutation_outcome", MUTATION_OUTCOMES)
     expect_enum(after["state_class"], f"{path}.state_class", STATE_CLASSES)
     expect_string(after["resulting_state"], f"{path}.resulting_state")
+    if "observed" in after:
+        observed = validate_action_observation(
+            after["observed"], f"{path}.observed"
+        )
+        if canonical_json(observed) != after["resulting_state"]:
+            fail("resulting_state must be derived from structured observed state", f"{path}.resulting_state")
+    if "expectation_outcome" in after:
+        expect_enum(
+            after["expectation_outcome"],
+            f"{path}.expectation_outcome",
+            EXPECTATION_OUTCOMES,
+        )
     expect_id_list(after["evidence_ids"], f"{path}.evidence_ids")
     verify_artifact_seal(after, path)
     if after["status"] != "completed" and after["state_class"] != "access-interruption":
@@ -504,114 +613,19 @@ def validate_browser_call_after(
     *,
     authorizations: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Validate exact after/before binding and state-specific proof."""
+    from .browser_after import validate_browser_call_after as validate
 
-    after = _validate_after_shape(value, path)
-    resource_map = (
-        resources
-        if isinstance(resources, dict)
-        else validate_browser_resources(resources, "browser_resources")
+    return validate(
+        value,
+        before,
+        resources,
+        path,
+        authorizations=authorizations,
+        shape_validator=_validate_after_shape,
+        accessibility_validator=validate_accessibility_snapshot,
+        intermediate_validator=validate_authorized_intermediate,
+        access_interruption_reasons=ACCESS_INTERRUPTION_REASONS,
     )
-    for field in (
-        "run_id",
-        "call_id",
-        "sequence",
-        "resource_id",
-        "browser_id",
-        "tab_id",
-        "claim_id",
-        "claim_event_id",
-        "lease_generation",
-        "owner_agent_id",
-        "assignment_id",
-        "attempt_lineage_id",
-        "session_browser_id",
-    ):
-        if after.get(field) != before.get(field):
-            fail("browser after-sidecar does not match its before-sidecar", f"{path}.{field}")
-    if after["before_digest"] != before["content_digest"]:
-        fail("after-sidecar before_digest does not match the before-sidecar", f"{path}.before_digest")
-    mutation_intent = before["mutation_intent"]
-    if not mutation_intent and after["mutation_outcome"] != "not-applicable":
-        fail("non-mutating browser calls require mutation_outcome not-applicable", f"{path}.mutation_outcome")
-    if mutation_intent and after["mutation_outcome"] == "not-applicable":
-        fail("mutating browser calls require an explicit mutation outcome", f"{path}.mutation_outcome")
-    if after["state_class"] == "access-interruption":
-        expect_enum(
-            after.get("interruption_reason"),
-            f"{path}.interruption_reason",
-            ACCESS_INTERRUPTION_REASONS,
-        )
-        expect_bool(after.get("worker_responsive"), f"{path}.worker_responsive")
-    elif "interruption_reason" in after or "worker_responsive" in after:
-        fail("interruption fields require state_class access-interruption", path)
-    resource = resource_map[before["resource_id"]]
-    if before["operation_kind"] == "accessibility-readiness":
-        if after["state_class"] != "access-interruption":
-            if after["status"] != "completed":
-                fail("accessibility readiness must complete before ownership is established", f"{path}.status")
-            validate_accessibility_snapshot(
-                after.get("accessibility"),
-                resource,
-                f"{path}.accessibility",
-                executor_agent_id=before["owner_agent_id"],
-            )
-        elif "accessibility" in after:
-            fail("failed readiness must not claim successful accessibility proof", f"{path}.accessibility")
-    elif "accessibility" in after and before["operation_kind"] != "access-recovery":
-        fail("accessibility proof is allowed only for readiness or recovery calls", f"{path}.accessibility")
-    if after["state_class"] == "authorized-intermediate":
-        intermediate = expect_object(after.get("authorized_intermediate"), f"{path}.authorized_intermediate")
-        authorization_id = expect_stable_id(
-            intermediate.get("authorization_id"), f"{path}.authorized_intermediate.authorization_id"
-        )
-        authorization = (authorizations or {}).get(authorization_id)
-        if authorization is None:
-            fail("authorized intermediate state references an unknown sealed authorization", f"{path}.authorized_intermediate")
-        validate_authorized_intermediate(intermediate, authorization, f"{path}.authorized_intermediate")
-        if before["mutation_intent"] and after["mutation_outcome"] != "not-applied":
-            fail(
-                "an authorized confirmation surface cannot claim the intended mutation was already applied",
-                f"{path}.mutation_outcome",
-            )
-    elif "authorized_intermediate" in after:
-        fail("authorized_intermediate details require matching state_class", f"{path}.authorized_intermediate")
-    reconciles_call = before.get("reconciles_call_id")
-    if before["operation_kind"] == "access-recovery":
-        recovered = expect_bool(after.get("access_recovered"), f"{path}.access_recovered")
-        if recovered:
-            if after["status"] != "completed":
-                fail("successful access recovery requires completed status", f"{path}.status")
-            validate_accessibility_snapshot(
-                after.get("accessibility"),
-                resource,
-                f"{path}.accessibility",
-                executor_agent_id=before["owner_agent_id"],
-            )
-            expect_enum(
-                after.get("reconciled_mutation_outcome"),
-                f"{path}.reconciled_mutation_outcome",
-                {"applied", "not-applied", "unknown"},
-            )
-        elif "reconciled_mutation_outcome" in after:
-            fail("failed access recovery cannot claim a reconciled mutation outcome", f"{path}.reconciled_mutation_outcome")
-    elif "access_recovered" in after:
-        fail("access recovery fields require operation_kind access-recovery", path)
-    if reconciles_call is not None and before["operation_kind"] != "access-recovery":
-        if after["status"] == "completed":
-            expect_enum(
-                after.get("reconciled_mutation_outcome"),
-                f"{path}.reconciled_mutation_outcome",
-                {"applied", "not-applied", "unknown"},
-            )
-        elif "reconciled_mutation_outcome" in after:
-            fail(
-                "failed reconciliation cannot claim a mutation outcome",
-                f"{path}.reconciled_mutation_outcome",
-            )
-    elif before["operation_kind"] != "access-recovery" and "reconciled_mutation_outcome" in after:
-        fail("reconciled mutation outcome requires reconciles_call_id", path)
-    return after
 
 
 def validate_browser_call_sidecars(
@@ -644,7 +658,13 @@ def validate_browser_call_sidecars(
         call_ids.add(before["call_id"])
         lineage = lineage_state.setdefault(
             before["attempt_lineage_id"],
-            {"sequence": 0, "after_digest": None, "open": False, "calls": {}},
+            {
+                "sequence": 0,
+                "after_digest": None,
+                "evaluated_at": None,
+                "open": False,
+                "calls": {},
+            },
         )
         if lineage["open"]:
             fail("no browser call may follow a missing after-sidecar", pair_path)
@@ -655,6 +675,19 @@ def validate_browser_call_sidecars(
             fail("the first browser call must not have a predecessor", f"{pair_path}.before.predecessor_digest")
         if expected_sequence > 1 and before.get("predecessor_digest") != lineage["after_digest"]:
             fail("browser call predecessor must match the prior after-sidecar", f"{pair_path}.before.predecessor_digest")
+        if "execution_action" in before:
+            evaluated_at = _call_timestamp(
+                before["evaluated_at"], f"{pair_path}.before.evaluated_at"
+            )
+            if (
+                lineage["evaluated_at"] is not None
+                and evaluated_at < lineage["evaluated_at"]
+            ):
+                fail(
+                    "compiled browser-call evaluated_at must be nondecreasing within its lineage",
+                    f"{pair_path}.before.evaluated_at",
+                )
+            lineage["evaluated_at"] = evaluated_at
         after = None
         if "after" in pair:
             after = validate_browser_call_after(

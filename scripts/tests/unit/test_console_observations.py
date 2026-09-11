@@ -20,6 +20,9 @@ from scripts.tests.unit.test_memory_promotion import init_memory, materialize_co
 from scripts.tests.unit.test_memory_retrieval import make_query, retrieve
 
 
+EVALUATED_AT = "2026-09-05T12:00:00Z"
+
+
 def console_observations_fixture(
     *,
     message: str = "ResizeObserver loop completed.",
@@ -69,7 +72,7 @@ def console_observations_fixture(
     }
     return qh.seal_artifact(
         {
-            "schema_version": "browser-qa-observation/v1",
+            "schema_version": qh.MEMORY_SCHEMA_VERSION,
             "kind": "console-observations",
             "run_id": run_id,
             "namespace": {
@@ -104,6 +107,22 @@ class ConsoleObservationContractTests(unittest.TestCase):
                 str(plan_path),
             )
             self.assertEqual(qh.EXIT_OK, code, error)
+
+            legacy = copy.deepcopy(console_observations_fixture())
+            legacy["schema_version"] = "browser-qa-observation/v1"
+            legacy = qh.seal_artifact(legacy)
+            legacy_path = write_json(root / "legacy-console-observations.json", legacy)
+            code, _, error = run_cli(
+                "validate",
+                "--kind",
+                "console-observations",
+                "--input",
+                str(legacy_path),
+                "--plan",
+                str(plan_path),
+            )
+            self.assertEqual(qh.EXIT_VALIDATION, code)
+            self.assertIn("version", error[-1]["error"]["message"].lower())
 
             for name, field, replacement, message in (
                 ("message", "message_template", "A changed console message.", "message digest"),
@@ -281,6 +300,8 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
             str(run["report"]),
             "--observations-dir",
             str(observations_dir),
+            "--evaluated-at",
+            EVALUATED_AT,
             "--out",
             str(output),
         )
@@ -316,6 +337,8 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
             str(run["report"]),
             "--observations-dir",
             str(observations_dir),
+            "--evaluated-at",
+            EVALUATED_AT,
             *approval_arguments,
             "--out",
             str(output),
@@ -360,7 +383,8 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
                     self.assertEqual(expected, len(console_candidates))
                     if console_candidates:
                         candidate = console_candidates[0]
-                        self.assertEqual("explicit", candidate["promotion_policy"])
+                        self.assertEqual("guarded-hybrid", candidate["promotion_policy"])
+                        self.assertTrue(candidate["review_required"])
                         self.assertTrue(candidate["promotion_eligible"])
                         self.assertEqual("candidate", candidate["record"]["status"])
                         payload = candidate["record"]["observations"][0]["payload"]
@@ -406,9 +430,7 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
                     for item in candidates["candidates"]
                     if item["memory_kind"] == "known-console-noise"
                 )
-                approval_arguments: tuple[str, ...] = ()
-                if index == 3:
-                    approval_arguments = ("--approve", candidate["candidate_id"])
+                approval_arguments = ("--approve", candidate["candidate_id"])
                 self._promote(
                     run,
                     memory_dir,
@@ -470,7 +492,7 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
             )
             self.assertIn(
                 candidate["memory_id"],
-                {item["memory_id"] for item in activated["promoted"]},
+                {item["memory_id"] for item in activated["activated"]},
             )
             catalog = json.loads(
                 (memory_dir / "checkout-staging" / "catalog.json").read_text(
@@ -523,7 +545,7 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
             incompatible_results = retrieve(
                 incompatible, memory_dir, root / "incompatible-console-results.json"
             )
-            self.assertEqual("no-memory", incompatible_results["status"])
+            self.assertEqual("incompatible", incompatible_results["status"])
 
             namespace_dir = memory_dir / "checkout-staging"
             object_path = (

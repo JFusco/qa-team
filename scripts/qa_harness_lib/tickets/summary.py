@@ -14,9 +14,9 @@ from ..core import (
 from ..execution.ledger import validate_ledger
 from .action_review import (
     ACTION_REVIEW_SCHEMA_VERSION,
+    ACTION_SELECTION_INPUT_SCHEMA_VERSION,
     ACTION_SELECTION_SCHEMA_VERSION,
     build_developer_action_review,
-    parse_action_selection,
     selected_action_for_tracking,
     validate_action_authority,
     validate_action_review,
@@ -32,7 +32,6 @@ __all__ = [
     "ACTION_REVIEW_SCHEMA_VERSION",
     "ACTION_SELECTION_SCHEMA_VERSION",
     "build_developer_action_review",
-    "parse_action_selection",
     "selected_action_for_tracking",
     "record_ticket_result",
     "summarize_ticket_completion",
@@ -273,14 +272,15 @@ def _draft_next_action(
             ),
         }
     if dispositions["drafted"] and target_label:
-        count = dispositions["drafted"]
         return "drafts-ready", {
             "kind": "authorize-auto-publishing",
             "required": True,
+            "input_schema": ACTION_SELECTION_INPUT_SCHEMA_VERSION,
+            "required_fields": ["file", "fix", "kind", "review_id", "schema_version"],
             "instruction": (
                 "No external tickets were created. Review the exact provider-specific previews. "
-                f"If they are correct, reply: \"Create these {count} "
-                f"{'ticket' if count == 1 else 'tickets'} in {target_label}.\""
+                f"Provide the typed action-selection artifact for {target_label}; free-form "
+                "authorization is not accepted."
             ),
         }
     if dispositions["drafted"]:
@@ -441,8 +441,9 @@ def summarize_ticket_handoff(
                 "kind": "select-developer-actions",
                 "required": True,
                 "instruction": (
-                    "Review the complete action board, then reply: "
-                    f"{action_review['reply_syntax']}"
+                    "Provide a typed action-selection input bound to this review ID."
                 ),
+                "selection_input_schema": action_review["selection_input_schema"],
+                "recommended_selection": action_review["recommended_selection"],
             }
     return summary

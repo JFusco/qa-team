@@ -220,7 +220,7 @@ class AggregateAndFallbackTests(
             predecessor=first_after["content_digest"],
         )
         lead_ready_after = self.after(
-            lead_ready, accessibility=self.accessibility()
+            lead_ready, accessibility=self.accessibility(owner=fixtures.LEAD_ID)
         )
         observed = self.before(
             "lead-context-state",
@@ -279,13 +279,21 @@ class AggregateAndFallbackTests(
             "run_id": fixtures.RUN_ID,
             "plan_digest": fixtures.PLAN_DIGEST,
             "lead_agent_id": fixtures.LEAD_ID,
+            "lead": {
+                "agent_id": fixtures.LEAD_ID,
+                "name": "Quinn",
+                "title": "QA Lead",
+                "role": "lead",
+            },
             "browser_resources": [self.resource()],
+            "browser_bootstrap": self.bootstrap(),
             "assignment_locks": [self.assignment()],
             "authorizations": [],
             "claim_history": claims,
             "attempt_lineages": [
                 self.lineage(with_lead=True, specialist_status="interrupted")
             ],
+            "attachment_leases": [],
             "browser_calls": calls,
             "blockers": [],
         })
@@ -320,6 +328,30 @@ class AggregateAndFallbackTests(
             "model",
             json.dumps({"document": document, "verdicts": verdicts}).lower(),
         )
+
+    def test_observed_coverage_failure_cannot_reduce_to_product_pass(self) -> None:
+        base = {
+            "findings": [],
+            "blockers": [],
+            "orchestration_incidents": [],
+        }
+        noncritical = derive_verdicts({
+            **base,
+            "coverage": [
+                {"case_id": "device-target-create", "critical": False, "status": "fail"}
+            ],
+        })
+        critical = derive_verdicts({
+            **base,
+            "coverage": [
+                {"case_id": "device-target-delete", "critical": True, "status": "fail"}
+            ],
+        })
+
+        self.assertEqual("pass-with-issues", noncritical["product_verdict"])
+        self.assertEqual("complete", noncritical["completion_status"])
+        self.assertEqual("fail", critical["product_verdict"])
+        self.assertEqual("complete", critical["completion_status"])
 
     def test_orchestration_summary_is_sealed_and_binds_last_action(self) -> None:
         state = fixtures.RecoveryAndReducerTests.reducer_state(self)

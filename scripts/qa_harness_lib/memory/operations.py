@@ -1,7 +1,8 @@
 """Catalog promotion, inspection, revocation, and expiry operations."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+import json
+from datetime import datetime, timedelta
 from typing import Any, Mapping, Sequence
 
 from ..core import (
@@ -12,7 +13,7 @@ from ..core import (
     document_digest,
     seal_artifact,
 )
-from .artifacts import validate_memory_artifact
+from .artifacts import validate_memory_artifact, validate_memory_catalog
 from .constants import DEFAULT_RETENTION_DAYS, MAX_FLAKY_RUNS, MEMORY_SCHEMA_VERSION
 from .records import aggregate_memory_payload
 from .security import timestamp_value, validate_timestamp
@@ -182,12 +183,30 @@ def _merged_record(
     return seal_artifact(record)
 
 
-def promote_memory(
-    candidates: Mapping[str, Any], memory_dir: str, approvals: Any,
-    expected_catalog_digest: str | None = None,
-) -> dict[str, Any]:
-    """Atomically merge eligible candidates; tombstones always win."""
-    artifact = validate_memory_artifact(dict(candidates), "memory-candidates")
+def plan_memory_promotion(
+    candidates: Mapping[str, Any],
+    catalog_before: Mapping[str, Any],
+    approvals: Any,
+    *,
+    evaluated_at: str | None = None,
+    source_plan: Mapping[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Purely derive one promotion receipt and its exact catalog-after snapshot."""
+
+    artifact = validate_memory_artifact(
+        dict(candidates),
+        "memory-candidates",
+        **({"plan": dict(source_plan)} if source_plan is not None else {}),
+    )
+    if source_plan is None and any(
+        candidate["promotion_basis"] == "source-backed-workflow"
+        for candidate in artifact["candidates"]
+    ):
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_PROMOTION_SOURCE_AUTHORITY_REQUIRED",
+            "automatic workflow promotion requires the exact source plan authority",
+        )
     approved, details = _approval_map(approvals)
     candidate_ids = {
         candidate["candidate_id"] for candidate in artifact["candidates"]
@@ -200,79 +219,205 @@ def promote_memory(
             "approval references a candidate absent from the exact artifact",
             details={"candidate_ids": sorted(unknown_approvals)},
         )
-    store = MemoryStore(memory_dir, artifact["namespace"])
-    holder: dict[str, Any] = {}
-    promotion_now = datetime.now(timezone.utc).timestamp()
-
-    def transform(catalog: dict[str, Any]) -> dict[str, Any]:
-        holder["before"] = {"content_digest": catalog["content_digest"], "generation": catalog["generation"]}
-        records = {item["memory_id"]: item for item in catalog["records"]}
-        tombstones = {item["memory_id"]: item for item in catalog["tombstones"]}
-        outcomes = {"promoted": [], "held": [], "noop": []}
-        changed = False
-        for candidate in artifact["candidates"]:
-            outcome = {"candidate_id": candidate["candidate_id"], "memory_id": candidate["memory_id"], "reason": "", "record_digest": None}
-            if timestamp_value(candidate["record"]["expires_at"]) <= promotion_now:
-                outcome["reason"] = "candidate record is already expired"
-                outcomes["held"].append(outcome)
-                continue
-            approval = details.get(candidate["candidate_id"])
-            if candidate["memory_kind"] == "known-console-noise" and approval:
-                valid_until = approval.get("valid_until")
-                if valid_until is not None:
-                    validate_timestamp(
-                        valid_until,
-                        f"approvals.{candidate['candidate_id']}.valid_until",
-                    )
-                    if timestamp_value(valid_until) <= promotion_now:
-                        outcome["reason"] = "known-console approval is already expired"
-                        outcomes["held"].append(outcome)
-                        continue
-            tombstone = tombstones.get(candidate["memory_id"])
-            if tombstone is not None:
-                outcome["reason"] = "record is revoked by explicit-forget tombstone"
-                outcomes["held"].append(outcome)
-                continue
-            explicit_ok = candidate["candidate_id"] in approved
-            console_metric = candidate["memory_kind"] == "known-console-noise"
-            if not candidate["promotion_eligible"] or (candidate["promotion_policy"] == "explicit" and not explicit_ok and not console_metric):
-                outcome["reason"] = "candidate requires eligibility and exact approval"
-                outcomes["held"].append(outcome)
-                continue
-            merged = _merged_record(records.get(candidate["memory_id"]), candidate["record"], approval if explicit_ok else None)
-            if candidate["memory_kind"] == "workflow" and explicit_ok and merged["status"] == "candidate":
-                merged = seal_artifact({**merged, "status": "active"})
-            if records.get(candidate["memory_id"], {}).get("content_digest") == merged["content_digest"]:
-                outcome["reason"] = "candidate observation is already present"
-                outcome["record_digest"] = merged["content_digest"]
-                outcomes["noop"].append(outcome)
-                continue
-            records[candidate["memory_id"]] = merged
-            outcome["reason"] = "activated memory" if merged["status"] == "active" else "aggregated non-retrievable candidate"
+    before = validate_memory_catalog(
+        dict(catalog_before), "catalog-before:$", namespace=artifact["namespace"]
+    )
+    decision_time = (
+        artifact["evaluated_at"] if evaluated_at is None else evaluated_at
+    )
+    validate_timestamp(decision_time, "evaluated_at")
+    promotion_now = timestamp_value(decision_time)
+    catalog = json.loads(json.dumps(before))
+    records = {item["memory_id"]: item for item in catalog["records"]}
+    tombstones = {item["memory_id"]: item for item in catalog["tombstones"]}
+    outcomes = {
+        "activated": [], "updated-active": [], "aggregated-pending": [],
+        "quarantined": [], "held": [], "noop": [],
+    }
+    changed = False
+    for candidate in artifact["candidates"]:
+        outcome = {
+            "candidate_id": candidate["candidate_id"],
+            "memory_id": candidate["memory_id"],
+            "reason": "",
+            "record_digest": None,
+        }
+        if timestamp_value(candidate["record"]["expires_at"]) <= promotion_now:
+            outcome["reason"] = "candidate record is already expired"
+            outcomes["held"].append(outcome)
+            continue
+        approval = details.get(candidate["candidate_id"])
+        if candidate["memory_kind"] == "known-console-noise" and approval:
+            valid_until = approval.get("valid_until")
+            if valid_until is not None:
+                validate_timestamp(
+                    valid_until,
+                    f"approvals.{candidate['candidate_id']}.valid_until",
+                )
+                if timestamp_value(valid_until) <= promotion_now:
+                    outcome["reason"] = "known-console approval is already expired"
+                    outcomes["held"].append(outcome)
+                    continue
+        tombstone = tombstones.get(candidate["memory_id"])
+        if tombstone is not None:
+            outcome["reason"] = "record is revoked by explicit-forget tombstone"
+            outcomes["held"].append(outcome)
+            continue
+        explicit_ok = candidate["candidate_id"] in approved
+        if not candidate["promotion_eligible"] or (
+            candidate["review_required"] and not explicit_ok
+        ):
+            outcome["reason"] = "candidate requires eligibility and exact approval"
+            outcomes["held"].append(outcome)
+            continue
+        previous = records.get(candidate["memory_id"])
+        merged = _merged_record(
+            previous, candidate["record"], approval if explicit_ok else None
+        )
+        if (
+            candidate["memory_kind"] == "workflow"
+            and explicit_ok
+            and merged["status"] == "candidate"
+        ):
+            merged = seal_artifact({**merged, "status": "active"})
+        if (
+            records.get(candidate["memory_id"], {}).get("content_digest")
+            == merged["content_digest"]
+        ):
+            outcome["reason"] = "candidate observation is already present"
             outcome["record_digest"] = merged["content_digest"]
-            outcomes["promoted"].append(outcome)
-            changed = True
-        holder["outcomes"] = outcomes
-        if not changed:
-            return catalog
-        catalog["records"] = sorted(records.values(), key=lambda item: (item["memory_kind"], item["memory_id"]))
-        catalog["tombstones"] = sorted(tombstones.values(), key=lambda item: item["memory_id"])
+            outcomes["noop"].append(outcome)
+            continue
+        records[candidate["memory_id"]] = merged
+        if merged["status"] == "quarantined":
+            bucket = "quarantined"
+            outcome["reason"] = (
+                "conflicting durable knowledge quarantined for Lead review"
+            )
+        elif merged["status"] == "active" and (
+            previous is None or previous["status"] != "active"
+        ):
+            bucket = "activated"
+            outcome["reason"] = "candidate activated"
+        elif merged["status"] == "active":
+            bucket = "updated-active"
+            outcome["reason"] = "active record updated with finalized evidence"
+        else:
+            bucket = "aggregated-pending"
+            outcome["reason"] = "support aggregated below activation gate"
+        outcome["record_digest"] = merged["content_digest"]
+        outcomes[bucket].append(outcome)
+        changed = True
+    if changed:
+        catalog["records"] = sorted(
+            records.values(), key=lambda item: (item["memory_kind"], item["memory_id"])
+        )
+        catalog["tombstones"] = sorted(
+            tombstones.values(), key=lambda item: item["memory_id"]
+        )
         catalog["generation"] += 1
-        return catalog
-
-    after, changed = store.compare_and_swap(transform, expected_catalog_digest)
-    before = holder["before"]
-    outcomes = holder.get("outcomes", {"promoted": [], "held": [], "noop": []})
+        catalog.pop("content_digest", None)
+        after = seal_artifact(catalog)
+        validate_memory_catalog(after, "catalog-after:$", namespace=artifact["namespace"])
+    else:
+        after = before
     for key in outcomes:
         outcomes[key].sort(key=lambda item: item["candidate_id"])
+    status = next(
+        (name for name in (
+            "quarantined", "activated", "updated-active", "aggregated-pending",
+            "held", "noop",
+        ) if outcomes[name]),
+        "noop",
+    )
     receipt = seal_artifact({
         "schema_version": MEMORY_SCHEMA_VERSION, "kind": "memory-promotion", "run_id": artifact["run_id"],
         "namespace": artifact["namespace"], "candidates_digest": artifact["content_digest"],
-        "catalog_before_digest": before["content_digest"], "catalog_after_digest": after["content_digest"],
-        "generation_before": before["generation"], "generation_after": after["generation"],
-        "status": "promoted" if changed else "held" if outcomes["held"] else "noop", **outcomes,
+        "evaluated_at": decision_time,
+        "catalog_before_digest": before["content_digest"],
+        "catalog_after_digest": after["content_digest"],
+        "generation_before": before["generation"],
+        "generation_after": after["generation"],
+        "status": status, **outcomes,
     })
     validated = validate_memory_artifact(receipt, "memory-promotion", candidates=artifact)
+    return validated, after
+
+
+def promote_memory(
+    candidates: Mapping[str, Any], memory_dir: str, approvals: Any,
+    expected_catalog_digest: str | None = None,
+    *,
+    evaluated_at: str | None = None,
+    catalog_before: Mapping[str, Any] | None = None,
+    source_plan: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Apply or resume one exact preplanned promotion transition."""
+
+    artifact = validate_memory_artifact(
+        dict(candidates),
+        "memory-candidates",
+        **({"plan": dict(source_plan)} if source_plan is not None else {}),
+    )
+    store = MemoryStore(memory_dir, artifact["namespace"])
+    recovering = catalog_before is not None
+    before = (
+        store.load()
+        if catalog_before is None
+        else validate_memory_catalog(
+            dict(catalog_before),
+            "catalog-before:$",
+            namespace=artifact["namespace"],
+        )
+    )
+    if (
+        expected_catalog_digest is not None
+        and before["content_digest"] != expected_catalog_digest
+    ):
+        raise HarnessError(
+            EXIT_MERGE_CONFLICT,
+            "MEMORY_CATALOG_CONFLICT",
+            "catalog snapshot differs from the expected promotion authority",
+            details={
+                "expected": expected_catalog_digest,
+                "actual": before["content_digest"],
+            },
+        )
+    validated, planned_after = plan_memory_promotion(
+        artifact,
+        before,
+        approvals,
+        evaluated_at=evaluated_at,
+        source_plan=source_plan,
+    )
+    current = store.load()
+    if current["content_digest"] == before["content_digest"]:
+        after, _ = store.compare_and_swap(
+            lambda _catalog: dict(planned_after),
+            before["content_digest"],
+        )
+    elif (
+        recovering
+        and current["content_digest"] == planned_after["content_digest"]
+    ):
+        after = current
+    else:
+        raise HarnessError(
+            EXIT_MERGE_CONFLICT,
+            "MEMORY_CATALOG_CONFLICT",
+            "catalog is neither the planned before nor after promotion snapshot",
+            details={
+                "before": before["content_digest"],
+                "after": planned_after["content_digest"],
+                "actual": current["content_digest"],
+            },
+        )
+    if after["content_digest"] != planned_after["content_digest"]:
+        raise HarnessError(
+            EXIT_MERGE_CONFLICT,
+            "MEMORY_CATALOG_CONFLICT",
+            "catalog transition did not produce the planned promotion snapshot",
+        )
     store.write_promotion_receipt(artifact["source_digest"], validated)
     return validated
 
@@ -331,7 +476,14 @@ def prune_memory(
     expected_catalog_digest: str | None = None,
 ) -> dict[str, Any]:
     """Remove expired records without permanently revoking their identities."""
-    instant = as_of or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    if as_of is None:
+        raise HarnessError(
+            EXIT_VALIDATION,
+            "MEMORY_AS_OF_REQUIRED",
+            "memory pruning requires an explicit as_of timestamp",
+            path="as_of",
+        )
+    instant = as_of
     validate_timestamp(instant, "as_of")
     cutoff = timestamp_value(instant)
     store = MemoryStore(memory_dir, namespace)

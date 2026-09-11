@@ -367,6 +367,9 @@ def derive_orchestration_verdicts(value: Any, path: str = "verdict_input") -> di
         qa_status = "complete"
     critical = [row for row in coverage if row["critical"]]
     critical_failure = any(row["status"] == "fail" for row in critical)
+    noncritical_failure = any(
+        row["status"] == "fail" and not row["critical"] for row in coverage
+    )
     blocking_finding = any(item["validated"] and item["blocking"] for item in findings)
     product_blocked = any(blocker["domain"] == "product" for blocker in blockers)
     critical_unknown = any(
@@ -379,7 +382,7 @@ def derive_orchestration_verdicts(value: Any, path: str = "verdict_input") -> di
         product_verdict = "product-blocked"
     elif critical_unknown or not observed:
         product_verdict = "not-determined"
-    elif any(item["validated"] for item in findings):
+    elif noncritical_failure or any(item["validated"] for item in findings):
         product_verdict = "pass-with-issues"
     else:
         product_verdict = "pass"

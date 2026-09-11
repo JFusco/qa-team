@@ -25,6 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    action_selection_fixture,
     attachment_results,
     capture_index_fixture,
     existing_screenshot_evidence,
@@ -75,10 +76,7 @@ class HarnessRemediationTests(unittest.TestCase):
         action_review = qh.build_developer_action_review(
             plan, ledger, ticket_manifest, scan
         )
-        action_selection = qh.parse_action_selection(
-            action_review,
-            f"QA ACTION {action_review['review_id']}: FIX Q1",
-        )
+        action_selection = action_selection_fixture(action_review, fix=("Q1",))
         ticket_actions = qh.ticket_action_digests_by_tracking(
             plan, ledger, ticket_manifest, action_review, action_selection, scan
         )
@@ -521,9 +519,7 @@ class HarnessRemediationTests(unittest.TestCase):
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
         review = qh.build_developer_action_review(self.plan, ledger, manifest, scan)
-        selection = qh.parse_action_selection(
-            review, f"QA ACTION {review['review_id']}: FILE Q1"
-        )
+        selection = action_selection_fixture(review, file=("Q1",))
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )

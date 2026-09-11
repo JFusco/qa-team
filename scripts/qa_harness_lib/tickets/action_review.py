@@ -1,4 +1,4 @@
-"""Digest-bound developer action boards and one-reply selections."""
+"""Digest-bound developer action boards and typed selections."""
 from __future__ import annotations
 
 import hashlib
@@ -31,15 +31,17 @@ from .screenshots import (
 )
 from .targets import build_action_context, validate_action_context
 
-ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v1"
+ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v2"
 ACTION_SELECTION_SCHEMA_VERSION = "browser-qa-action-selection/v1"
+ACTION_SELECTION_INPUT_SCHEMA_VERSION = "browser-qa-action-selection-input/v1"
 
 __all__ = [
     "ACTION_REVIEW_SCHEMA_VERSION",
     "ACTION_SELECTION_SCHEMA_VERSION",
+    "ACTION_SELECTION_INPUT_SCHEMA_VERSION",
+    "build_action_selection_from_input",
     "build_developer_action_review",
     "selected_action_for_tracking",
-    "parse_action_selection",
     "selected_actions_by_tracking",
     "validate_action_authority",
     "validate_action_review",
@@ -229,15 +231,15 @@ def _review_item(
     }
 
 
-def _recommended_reply(review_id: str, items: list[dict[str, Any]]) -> str:
-    file_ids = [item["action_id"] for item in items if item["recommended_action"] == "FILE"]
-    fix_ids = [item["action_id"] for item in items if item["recommended_action"] == "FIX"]
-    commands = []
-    if file_ids:
-        commands.append(f"FILE {','.join(file_ids)}")
-    if fix_ids:
-        commands.append(f"FIX {','.join(fix_ids)}")
-    return f"QA ACTION {review_id}: {'; '.join(commands) if commands else 'NONE'}"
+def _recommended_selection(items: list[dict[str, Any]]) -> dict[str, list[str]]:
+    return {
+        action.casefold(): [
+            item["action_id"]
+            for item in items
+            if item["recommended_action"] == action
+        ]
+        for action in ("FILE", "FIX")
+    }
 
 
 def build_developer_action_review(
@@ -246,7 +248,7 @@ def build_developer_action_review(
     manifest: dict[str, Any],
     scan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build a digest-bound board whose Q IDs cannot drift between replies."""
+    """Build a digest-bound board whose typed selections cannot drift."""
 
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(
@@ -271,15 +273,11 @@ def build_developer_action_review(
         "ticket_target": manifest["target"],
         "source_repository": source,
         "items": items,
+        "selection_input_schema": ACTION_SELECTION_INPUT_SCHEMA_VERSION,
+        "recommended_selection": _recommended_selection(items),
     }
     review_id = _review_id(base)
-    return seal_artifact(
-        {
-            **base,
-            "review_id": review_id,
-            "reply_syntax": _recommended_reply(review_id, items),
-        }
-    )
+    return seal_artifact({**base, "review_id": review_id})
 
 
 def _validate_review_evidence(value: Any, path: str) -> None:
@@ -401,7 +399,8 @@ def validate_action_review(
     review = expect_object(value, path)
     expect_keys(review, path, required={
         "schema_version", "kind", "run_id", "manifest_digest", "ticket_target",
-        "source_repository", "items", "review_id", "reply_syntax", "content_digest",
+        "source_repository", "items", "review_id", "selection_input_schema",
+        "recommended_selection", "content_digest",
     })
     if review["schema_version"] != ACTION_REVIEW_SCHEMA_VERSION:
         fail(f"schema_version must be {ACTION_REVIEW_SCHEMA_VERSION}", f"{path}.schema_version")
@@ -421,17 +420,25 @@ def validate_action_review(
         _validate_review_item(raw, index, f"{path}.items[{index - 1}]")
         for index, raw in enumerate(expect_list(review["items"], f"{path}.items"), start=1)
     ]
+    if review["selection_input_schema"] != ACTION_SELECTION_INPUT_SCHEMA_VERSION:
+        fail("selection input schema is not current", f"{path}.selection_input_schema")
+    recommended = expect_object(
+        review["recommended_selection"], f"{path}.recommended_selection"
+    )
+    expect_keys(recommended, f"{path}.recommended_selection", required={"file", "fix"})
+    expect_string_list(recommended["file"], f"{path}.recommended_selection.file")
+    expect_string_list(recommended["fix"], f"{path}.recommended_selection.fix")
+    if recommended != _recommended_selection(items):
+        fail("recommended selection does not match the action board", f"{path}.recommended_selection")
     review_id = expect_string(review["review_id"], f"{path}.review_id")
     if not re.fullmatch(r"rv-[0-9a-f]{12}", review_id):
         fail("invalid review_id", f"{path}.review_id")
     base = {key: review[key] for key in (
         "schema_version", "kind", "run_id", "manifest_digest", "ticket_target",
-        "source_repository", "items",
+        "source_repository", "items", "selection_input_schema", "recommended_selection",
     )}
     if review_id != _review_id(base):
         fail("review_id does not match the reviewed payload", f"{path}.review_id")
-    if review["reply_syntax"] != _recommended_reply(review_id, items):
-        fail("reply_syntax is not the deterministic recommendation", f"{path}.reply_syntax")
     verify_artifact_seal(review, path)
     authority = (plan, ledger, manifest)
     if any(item is not None for item in authority):
@@ -489,48 +496,52 @@ def _selection_from_ids(
     return seal_artifact(payload)
 
 
-def parse_action_selection(review: dict[str, Any], reply: str) -> dict[str, Any]:
-    review = validate_action_review(review, "review:$")
-    text = expect_string(reply, "reply:$").strip()
-    match = re.fullmatch(r"QA ACTION (rv-[0-9a-f]{12}): (.+)", text)
-    if not match:
-        fail("reply must use the exact QA ACTION syntax", "reply:$")
-    if match.group(1) != review["review_id"]:
-        fail("QA ACTION reply references a stale review", "reply:$.review_id")
-    file_ids: list[str] = []
-    fix_ids: list[str] = []
-    if match.group(2) != "NONE":
-        seen_commands: set[str] = set()
-        for index, fragment in enumerate(match.group(2).split(";")):
-            command_match = re.fullmatch(
-                r"(FILE|FIX) (Q[1-9][0-9]*(?:,Q[1-9][0-9]*)*)", fragment.strip()
-            )
-            if not command_match:
-                fail("QA ACTION contains an invalid command", f"reply:$.commands[{index}]")
-            command = command_match.group(1)
-            if command in seen_commands:
-                fail("QA ACTION repeats a command", f"reply:$.commands[{index}]")
-            seen_commands.add(command)
-            ids = command_match.group(2).split(",")
-            if len(ids) != len(set(ids)):
-                fail("QA ACTION repeats an item", f"reply:$.commands[{index}]")
-            if command == "FILE":
-                file_ids = ids
-            else:
-                fix_ids = ids
+def build_action_selection_from_input(
+    review: dict[str, Any], value: Any, path: str = "selection-input:$"
+) -> dict[str, Any]:
+    """Build one selection from an exact typed choice artifact."""
+
+    validated_review = validate_action_review(review, "review:$")
+    choice = expect_object(value, path)
+    expect_keys(
+        choice,
+        path,
+        required={"schema_version", "kind", "review_id", "file", "fix"},
+    )
+    if choice["schema_version"] != ACTION_SELECTION_INPUT_SCHEMA_VERSION:
+        fail(
+            f"schema_version must be {ACTION_SELECTION_INPUT_SCHEMA_VERSION}",
+            f"{path}.schema_version",
+        )
+    if choice["kind"] != "action-selection-input":
+        fail("kind must be action-selection-input", f"{path}.kind")
+    if choice["review_id"] != validated_review["review_id"]:
+        fail("action selection input references a stale review", f"{path}.review_id")
+    file_ids = expect_string_list(choice["file"], f"{path}.file")
+    fix_ids = expect_string_list(choice["fix"], f"{path}.fix")
     if set(file_ids) & set(fix_ids):
-        fail("FILE and FIX selections must be disjoint", "reply:$.commands")
-    item_map = {item["action_id"]: item for item in review["items"]}
-    for command, ids in (("FILE", file_ids), ("FIX", fix_ids)):
+        fail("FILE and FIX selections must be disjoint", path)
+    item_map = {item["action_id"]: item for item in validated_review["items"]}
+    review_order = list(item_map)
+    for action, ids in (("FILE", file_ids), ("FIX", fix_ids)):
+        if ids != [action_id for action_id in review_order if action_id in ids]:
+            fail(
+                f"{action} selections must follow action-board order",
+                f"{path}.{action.casefold()}",
+            )
+        if len(ids) != len(set(ids)):
+            fail(f"{action} selections must be unique", f"{path}.{action.casefold()}")
         for action_id in ids:
             item = item_map.get(action_id)
             if item is None:
-                fail("QA ACTION references an unknown item", "reply:$.commands", details=action_id)
-            if command not in item["available_actions"]:
-                fail(f"{command} is unavailable for {action_id}", "reply:$.commands", details=item["reason_codes"])
-    ordered_file = [item["action_id"] for item in review["items"] if item["action_id"] in file_ids]
-    ordered_fix = [item["action_id"] for item in review["items"] if item["action_id"] in fix_ids]
-    return _selection_from_ids(review, ordered_file, ordered_fix)
+                fail("action selection input references an unknown item", path, details=action_id)
+            if action not in item["available_actions"]:
+                fail(
+                    f"{action} is unavailable for {action_id}",
+                    path,
+                    details=item["reason_codes"],
+                )
+    return _selection_from_ids(validated_review, file_ids, fix_ids)
 
 
 def validate_action_selection(

@@ -19,16 +19,25 @@ from qa_harness_lib.cli.authority import load_ledger_authority
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.harness_result_fixtures import (
     handoff_fixture,
-    orchestration_state_fixture,
+    orchestration_authority_fixture,
+    supporting_handoffs,
     triage_fixture,
 )
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 
 
 class HandoffValidationProofTests(unittest.TestCase):
-    def _authority(self, workspace: Path) -> tuple[Path, dict, Path, dict, Path, Path]:
-        plan = plan_fixture()
+    def _authority(
+        self, workspace: Path, plan: dict | None = None
+    ) -> tuple[Path, dict, Path, dict, Path, Path]:
+        plan = copy.deepcopy(plan or plan_fixture())
         root = qh.initialize_run_layout(workspace, plan["run_id"])["run_dir"]
+        qh.initialize_run_learning(
+            workspace,
+            root,
+            plan["run_id"],
+            as_of="2026-09-10T14:00:00Z",
+        )
         plan_path = write_json(root / "plan.json", plan)
         code, _, stderr = run_cli(
             "agent-packets",
@@ -43,10 +52,50 @@ class HandoffValidationProofTests(unittest.TestCase):
         handoff = handoff_fixture()
         handoff["packet_digest"] = packet["content_digest"]
         handoff["attempt_lineage_id"] = packet["attempt_lineage_id"]
-        orchestration_state = orchestration_state_fixture(
-            plan, [("functional.json", handoff)]
+        state_handoffs = [("functional.json", handoff)]
+        for filename, supporting in supporting_handoffs():
+            assignment_id = supporting["source"]["agent_id"]
+            supporting_packet = json.loads(
+                (root / "packets" / assignment_id / "packet.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            supporting["packet_digest"] = supporting_packet["content_digest"]
+            supporting["attempt_lineage_id"] = supporting_packet[
+                "attempt_lineage_id"
+            ]
+            state_handoffs.append((filename, supporting))
+        orchestration_state, orchestration_setup, bootstrap_observation = (
+            orchestration_authority_fixture(
+                plan, state_handoffs
+            )
         )
-        write_json(
+        setup_path = root / "orchestration" / "setup.json"
+        qh.atomic_write_json(setup_path, orchestration_setup)
+        bootstrap_observation_path = write_json(
+            workspace / "bootstrap-observation.json", bootstrap_observation
+        )
+        code, _, stderr = run_cli(
+            "browser-bootstrap-preflight",
+            "--plan",
+            str(plan_path),
+            "--run-dir",
+            str(root),
+            "--input",
+            str(bootstrap_observation_path),
+        )
+        self.assertEqual(qh.EXIT_OK, code, stderr)
+        code, _, stderr = run_cli(
+            "orchestration-init",
+            "--plan",
+            str(plan_path),
+            "--run-dir",
+            str(root),
+            "--input",
+            str(setup_path),
+        )
+        self.assertEqual(qh.EXIT_OK, code, stderr)
+        qh.atomic_write_json(
             root / "orchestration" / "state.json", orchestration_state
         )
         handoff_path = write_json(root / "handoffs" / "functional.json", handoff)
@@ -100,17 +149,23 @@ class HandoffValidationProofTests(unittest.TestCase):
             self.assertEqual(expected_ids, {item["assignment_id"] for item in index["entries"]})
             self.assertNotIn("packets", index)
 
-    def test_successful_validation_stdout_exactly_matches_deterministic_receipt(self) -> None:
+    def test_successful_validation_persists_canonical_deterministic_receipt(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            root, plan, plan_path, handoff, handoff_path, receipt_path = self._authority(root)
+            root, plan, plan_path, handoff, handoff_path, receipt_path = (
+                self._authority(root)
+            )
             code, stdout, stderr = self._validate(
                 root, plan_path, handoff_path, receipt_path
             )
             self.assertEqual(qh.EXIT_OK, code, stderr)
             self.assertEqual(1, len(stdout))
             self.assertEqual(
-                json.dumps(stdout[0], ensure_ascii=False, sort_keys=True) + "\n",
+                json.dumps(
+                    stdout[0], ensure_ascii=False, indent=2, sort_keys=True
+                ) + "\n",
                 receipt_path.read_text(encoding="utf-8"),
             )
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
@@ -121,11 +176,213 @@ class HandoffValidationProofTests(unittest.TestCase):
             self.assertEqual(qh.document_digest(plan), receipt["plan_digest"])
             self.assertEqual(qh.document_digest(handoff), receipt["handoff_digest"])
             self.assertEqual(handoff["packet_digest"], receipt["packet_digest"])
+            self.assertEqual(
+                4, len(receipt["execution_proof"]["action_results"])
+            )
+            self.assertEqual(
+                "mismatched",
+                receipt["execution_proof"]["action_results"][-1][
+                    "expectation_outcome"
+                ],
+            )
             self.assertNotIn("timestamp", receipt)
             self.assertFalse(
                 any(str(root) in str(value) for value in receipt.values())
             )
             qh.validate_handoff_validation_receipt(receipt, plan, handoff)
+
+    def test_run_next_consumes_untouched_cli_receipt_and_rejects_noncanonical_bytes(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root, plan, plan_path, handoff, handoff_path, receipt_path = (
+                self._authority(root)
+            )
+            qh.atomic_write_json(root / "intake.json", plan["contract"]["intake"])
+            qh.atomic_write_json(plan_path, plan)
+            qh.atomic_write_json(handoff_path, handoff)
+            state_path = root / "orchestration" / "state.json"
+            qh.atomic_write_json(
+                state_path, json.loads(state_path.read_text(encoding="utf-8"))
+            )
+            code, _, stderr = self._validate(
+                root, plan_path, handoff_path, receipt_path
+            )
+            self.assertEqual(qh.EXIT_OK, code, stderr)
+            canonical_bytes = receipt_path.read_bytes()
+
+            code, stdout, stderr = run_cli(
+                "run-next",
+                "--run-dir",
+                str(root),
+                "--evaluated-at",
+                "2026-09-10T15:30:00Z",
+            )
+
+            self.assertEqual(qh.EXIT_OK, code, stderr)
+            self.assertEqual("handoff-required", stdout[0]["reason_code"])
+            self.assertEqual(canonical_bytes, receipt_path.read_bytes())
+
+            receipt = json.loads(canonical_bytes)
+            receipt_path.write_text(
+                json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            code, _, stderr = run_cli(
+                "run-next",
+                "--run-dir",
+                str(root),
+                "--evaluated-at",
+                "2026-09-10T15:30:00Z",
+            )
+
+            self.assertEqual(qh.EXIT_VALIDATION, code)
+            self.assertEqual(
+                "RUN_NEXT_AUTHORITY_ENCODING_INVALID",
+                stderr[0]["error"]["code"],
+            )
+
+    def test_handoff_status_and_evidence_must_project_exact_browser_results(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root, plan, _, handoff, _, _ = self._authority(root)
+            state = json.loads(
+                (root / "orchestration" / "state.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+
+            wrong_status = copy.deepcopy(handoff)
+            wrong_status["executions"][0]["checkpoint_results"][-1][
+                "status"
+            ] = "pass"
+            with self.assertRaisesRegex(
+                qh.HarnessError, "status does not match its exact browser"
+            ):
+                qh.validate_handoff(
+                    wrong_status, plan, orchestration_state=state
+                )
+
+            wrong_evidence = copy.deepcopy(handoff)
+            wrong_evidence["executions"][0]["checkpoint_results"][1][
+                "evidence_ids"
+            ] = ["ev-a-ui"]
+            with self.assertRaisesRegex(
+                qh.HarnessError, "evidence does not match its exact browser"
+            ):
+                qh.validate_handoff(
+                    wrong_evidence, plan, orchestration_state=state
+                )
+
+    def test_checkpoint_action_results_reject_prose_reordering_omission_and_tampering(
+        self,
+    ) -> None:
+        plan = plan_fixture()
+        plan["workflows"][0]["steps"][0]["execution"].append(
+            {
+                "operation_id": "assert-checkout-url",
+                "action": "assert-url",
+                "target": {"kind": "url", "value": "/checkout"},
+                "parameters": {},
+                "expected": {"predicate": "url-equals", "value": "/checkout"},
+                "mutation": "none",
+                "timeout_ms": 10000,
+            }
+        )
+        qh.validate_plan(plan)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root, plan, _, handoff, _, _ = self._authority(root, plan)
+            state = json.loads(
+                (root / "orchestration" / "state.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            open_result = handoff["executions"][0]["checkpoint_results"][0]
+            self.assertEqual(2, len(open_result["action_results"]))
+
+            prose = copy.deepcopy(handoff)
+            prose["executions"][0]["checkpoint_results"][0][
+                "action_results"
+            ] = "Checkout was visible."
+            with self.assertRaisesRegex(qh.HarnessError, "expected an array"):
+                qh.validate_handoff(prose, plan, orchestration_state=state)
+
+            reordered = copy.deepcopy(handoff)
+            reordered["executions"][0]["checkpoint_results"][0][
+                "action_results"
+            ].reverse()
+            with self.assertRaisesRegex(qh.HarnessError, "browser queue order"):
+                qh.validate_handoff(reordered, plan, orchestration_state=state)
+
+            missing = copy.deepcopy(handoff)
+            missing["executions"][0]["checkpoint_results"][0][
+                "action_results"
+            ].pop()
+            with self.assertRaisesRegex(
+                qh.HarnessError, "do not match persisted browser result proof"
+            ):
+                qh.validate_handoff(missing, plan, orchestration_state=state)
+
+            alterations = {
+                "action_id": "qaxa-forged-action",
+                "action_digest": "sha256:" + "1" * 64,
+                "result_id": "forged-result",
+                "result_digest": "sha256:" + "2" * 64,
+                "status": "error",
+                "expectation_outcome": "mismatched",
+                "observed": {"predicate": "url-equals", "value": "/forged"},
+                "evidence_ids": [],
+            }
+            for field, replacement in alterations.items():
+                with self.subTest(field=field):
+                    altered = copy.deepcopy(handoff)
+                    altered["executions"][0]["checkpoint_results"][0][
+                        "action_results"
+                    ][0][field] = replacement
+                    with self.assertRaisesRegex(
+                        qh.HarnessError,
+                        "do not match persisted browser result proof",
+                    ):
+                        qh.validate_handoff(
+                            altered, plan, orchestration_state=state
+                        )
+
+    def test_resealed_receipt_cannot_substitute_a_browser_result_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root, plan, plan_path, handoff, handoff_path, receipt_path = (
+                self._authority(root)
+            )
+            code, stdout, stderr = self._validate(
+                root, plan_path, handoff_path, receipt_path
+            )
+            self.assertEqual(qh.EXIT_OK, code, stderr)
+            state = json.loads(
+                (root / "orchestration" / "state.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            forged = copy.deepcopy(stdout[0])
+            forged.pop("content_digest")
+            proof = forged["execution_proof"]
+            proof.pop("content_digest")
+            proof["action_results"][-1]["result_digest"] = (
+                "sha256:" + "f" * 64
+            )
+            forged["execution_proof"] = qh.seal_artifact(proof)
+            forged = qh.seal_artifact(forged)
+
+            with self.assertRaisesRegex(
+                qh.HarnessError, "does not match orchestration results"
+            ):
+                qh.validate_handoff_validation_receipt(
+                    forged,
+                    plan,
+                    handoff,
+                    orchestration_state=state,
+                )
 
     def test_canonical_validation_requires_orchestration_state_for_ordinary_handoff(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -138,7 +395,7 @@ class HandoffValidationProofTests(unittest.TestCase):
             )
 
             self.assertEqual(qh.EXIT_VALIDATION, code)
-            self.assertIn("state.json", stderr[-1]["error"]["message"])
+            self.assertIn("orchestration state", stderr[-1]["error"]["message"])
             self.assertFalse(receipt_path.exists())
 
     def test_stable_ledger_consumers_reject_a_substitute_handoff_directory(self) -> None:
@@ -256,6 +513,14 @@ class HandoffValidationProofTests(unittest.TestCase):
             self.assertEqual(qh.document_digest(handoff), proof["handoff_digest"])
             self.assertEqual(handoff["packet_digest"], proof["packet_digest"])
             self.assertEqual(receipt["content_digest"], proof["specialist_receipt_digest"])
+            self.assertEqual(
+                receipt["execution_proof"],
+                ledger["sources"][0]["execution_proof"],
+            )
+            self.assertEqual(
+                receipt["execution_proof"]["content_digest"],
+                proof["execution_proof_digest"],
+            )
             qh.validate_ledger(ledger, plan)
 
     def test_forged_valid_looking_receipt_cannot_bypass_lead_revalidation(self) -> None:

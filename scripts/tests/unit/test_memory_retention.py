@@ -22,6 +22,7 @@ from scripts.tests.unit.test_memory_promotion import (
     derive_candidates,
     init_memory,
     materialize_completed_run,
+    promotion_evaluated_at,
 )
 
 
@@ -51,6 +52,8 @@ def promote(
         str(run["triage"]),
         "--report",
         str(run["report"]),
+        "--evaluated-at",
+        promotion_evaluated_at(candidates_path),
     ]
     if expected_catalog_digest is not None:
         arguments.extend(["--expected-catalog-digest", expected_catalog_digest])
@@ -103,6 +106,8 @@ class MemoryConcurrencyAndRetentionTests(unittest.TestCase):
                 str(run["triage"]),
                 "--report",
                 str(run["report"]),
+                "--evaluated-at",
+                promotion_evaluated_at(candidates_path),
                 "--expected-catalog-digest",
                 initialized["catalog_digest"],
             ]

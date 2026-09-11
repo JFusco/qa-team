@@ -32,6 +32,7 @@ from ..orchestration import (
     validate_orchestration_state,
     validate_orchestration_summary,
 )
+from ..orchestration.storage import validate_run_layout
 from ..planning.intake import validate_intake
 from ..execution.ledger import load_handoffs, validate_canonical_ledger
 from ..planning.plan import validate_plan
@@ -286,11 +287,14 @@ def validate_artifact(args: Any) -> Any:
             "USAGE_ERROR",
             "--receipt-out is valid only with --kind handoff",
         )
-    if args.run_dir is not None and args.kind != "handoff":
+    if args.run_dir is not None and args.kind not in {
+        "handoff",
+        "orchestration-state",
+    }:
         raise HarnessError(
             EXIT_USAGE,
             "USAGE_ERROR",
-            "--run-dir is valid only with --kind handoff",
+            "--run-dir is valid only with --kind handoff or orchestration-state",
         )
     if args.previous_intake is not None and args.kind != "intake":
         raise HarnessError(
@@ -341,7 +345,22 @@ def validate_artifact(args: Any) -> Any:
         )
         return value
     if args.kind == "orchestration-state":
-        validate_orchestration_state(value)
+        require_arguments(args, ("plan", "run_dir"), args.kind)
+        supplied_plan = validate_plan(read_json(args.plan), "plan:$")
+        run_dir = args.run_dir.resolve()
+        validate_run_layout(run_dir.parents[2], run_dir.name)
+        canonical_plan_path = run_dir / "plan.json"
+        if canonical_plan_path.is_symlink():
+            fail("canonical run plan must not be a symlink", str(canonical_plan_path))
+        plan = validate_plan(read_json(canonical_plan_path), "canonical-plan:$")
+        if document_digest(supplied_plan) != document_digest(plan):
+            fail("supplied plan does not match the canonical run plan", "plan:$")
+        validate_orchestration_state(
+            value,
+            allow_open_final=True,
+            expected_plan_digest=document_digest(plan),
+            expected_plan=plan,
+        )
         return value
     if args.kind == "orchestration-summary":
         validate_orchestration_summary(value, expected_run_id=args.run_id)
