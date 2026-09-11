@@ -163,6 +163,7 @@ The repository uses semantic-release as a private, non-NPM delivery mechanism. Q
 
 ## Decisions
 
+- 2026-09-11 — Every orchestration-setup reader must accept the sealed `parallel_browser_execution` field before bootstrap, not only the state initializer. The COS canary caught and fixed this reader mismatch; capability-negative CUA still routes only the affected lane through Lead-owned degraded execution.
 - 2026-09-11 — QA identities are role-only and browser scheduling/state are assignment-local and concurrency-safe. Repository support is delivered, but durable specialist resume remains partial until the public CUA runtime exposes opaque resume and confirmed revoke/transfer primitives. See [Role-only identities and resumable parallel browser ownership](../journal/2026-09-11-role-only-resumable-browser-ownership.md).
 - 2026-09-11 — Cross-run memory is a v11/v3 harness lifecycle: persisted recall, packet delivery, evidence-derived feedback, guarded retention, review, and diagnosis are authoritative; prose cannot claim learning, and legacy runs are ignored. See [Observable QA learning loop](../journal/2026-09-11-observable-qa-learning-loop.md).
 - 2026-09-06 — Repository history stays in the wiki skill; implementation structure is Graphify's code-only AST map. See [Knowledge graph and wiki automation](./graph-wiki-subsystem.md).

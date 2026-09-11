@@ -235,7 +235,7 @@ def browser_bootstrap_preflight(args: Any, emit: Emit) -> int:
         setup,
         "orchestration-setup:$",
         required={"lead_agent_id", "lead", "browser_resources", "assignments"},
-        optional={"authorizations"},
+        optional={"authorizations", "parallel_browser_execution"},
     )
     plan = validate_plan(read_json(args.plan), "plan:$")
     _require_plan_run(plan, run_id)

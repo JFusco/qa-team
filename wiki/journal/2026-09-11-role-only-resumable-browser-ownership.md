@@ -26,6 +26,16 @@ Non-authoritative monotonic spans and matched benchmark summaries now measure sc
 - The two focused verification commands run for this record passed 80 tests: 35 orchestration/binding/worker/benchmark/architecture tests and 45 identity/memory/run-next tests.
 - [Performance evidence](../../references/performance-telemetry.md) records the COS envelopes as 1,121, 1,013, 1,121, 2,399, and 346 seconds. It also records the 853-second memory wait and 528 seconds spent in the two slow normalization actions. These measurements support the diagnosis that delegation and serial interaction mattered, but locked-machine time, harness development, debugging, and an incomplete CRUD retry prevent treating the historical duration bands as service levels.
 
+## Post-implementation COS canary
+
+The first live v11 canary on `http://localhost:3109/settings/device-targets` caught a setup-reader mismatch before product mutation: `build_initial_orchestration_state` accepted the sealed `parallel_browser_execution` field, while both the preflight CLI and `run-next` bootstrap reader rejected it as unknown. The readers now accept the same optional field, and focused bootstrap/run-next coverage persists and verifies the `auto` value.
+
+The real CUA capability probe remained negative for durable resume/revoke, so the device-target lane correctly ran as `lead-owned-degraded`. The initial sealed product queue also assumed a hyphenated slug/detail redirect; live behavior uses an underscore slug and returns to the catalog. That attempt was stopped as a plan-oracle miss and its temporary target was removed before a corrected Lead-owned CRUD check continued.
+
+The corrected product check created a uniquely named zero-variant target, edited its name and breakpoint, reopened the immutable underscore-slug route to verify persistence, and deleted the target with Tablet selected as the no-op replacement. Both current-run records were removed and the catalog returned to the original Mobile, Tablet, and Desktop rows. No application-origin console errors were observed; repeated listener errors were attributable to the browser-extension baseline.
+
+The product check also confirmed an accessibility finding: the delete dialog leaves initial focus on the background trigger and allows Tab focus to escape to background controls while the modal remains open. The finding remains a provider-neutral draft under the ignored run artifacts; no external ticket was filed.
+
 ## Why delivery remains partial
 
 A real CUA canary re-listed and reclaimed the exact same Chrome tab by browser, profile, provider-tab identity, title, and URL in a second worker turn, then repeated a fresh read-only accessibility liveness check. That demonstrates turn-to-turn discovery and reattachment, not durable runtime ownership.

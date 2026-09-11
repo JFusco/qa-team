@@ -264,6 +264,7 @@ class BrowserBootstrapCliTests(unittest.TestCase):
             {
                 "lead_agent_id": "lead",
                 "lead": build_agent_identity("lead", "lead"),
+                "parallel_browser_execution": "auto",
                 "browser_resources": [
                     {
                         "resource_id": "browser-a",
@@ -377,6 +378,7 @@ class BrowserBootstrapCliTests(unittest.TestCase):
                     "attachment_verification"
                 ],
             )
+            self.assertEqual("auto", state["parallel_browser_execution"])
 
             missing = copy.deepcopy(state)
             missing.pop("content_digest")

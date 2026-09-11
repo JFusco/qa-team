@@ -110,7 +110,7 @@ def orchestration_start_action(
         setup,
         "orchestration-setup:$",
         required={"lead_agent_id", "lead", "browser_resources", "assignments"},
-        optional={"authorizations"},
+        optional={"authorizations", "parallel_browser_execution"},
     )
     resources = validate_browser_resources(
         expect_list(

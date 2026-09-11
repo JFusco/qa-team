@@ -84,6 +84,7 @@ def browser_setup(plan: dict) -> dict:
         "lead": qh.build_agent_identity("lead", "lead"),
         "browser_resources": resources,
         "assignments": assignments,
+        "parallel_browser_execution": "auto",
     }
 
 

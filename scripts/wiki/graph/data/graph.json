@@ -410,7 +410,7 @@
           "url": "https://github.com/jfusco/qa-team/issues/39"
         }
       ],
-      "bytes": 4844,
+      "bytes": 6548,
       "degree": 4,
       "x": -0.973045,
       "y": 0.230616,
@@ -763,7 +763,7 @@
       "type": "plan",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 10093,
+      "bytes": 10332,
       "degree": 4,
       "x": 0.893633,
       "y": -0.448799,
@@ -806,7 +806,7 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 10854,
+      "bytes": 10928,
       "degree": 27,
       "x": 0.939693,
       "y": -0.34202,
@@ -844,7 +844,7 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 42073,
+      "bytes": 42384,
       "degree": 72,
       "x": 0.993238,
       "y": -0.116093,
