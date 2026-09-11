@@ -4,11 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from ..constants import SCHEMA_VERSION
-from ..core import (
-    document_digest,
-    expect_object,
-    fail,
-)
+from ..core import document_digest, expect_object, expect_stable_id, fail
 from ..execution.handoff_receipts import AcceptedHandoffs
 from ..execution.ledger import validate_canonical_ledger
 from ..memory.artifacts import validate_memory_artifact
@@ -18,14 +14,13 @@ from ..memory.configuration import (
     LEARNING_SESSION_RELATIVE_PATH,
 )
 from ..memory.console import load_console_authorities
-from ..memory.feedback import (
-    validate_memory_feedback,
-)
+from ..memory.feedback import validate_memory_feedback
 from ..memory.lifecycle import load_run_learning_session
 from ..memory.review import validate_learning_report
 from ..planning.plan import validate_plan
 from ..tickets.tracking import validate_triage
 from .contract import validate_orchestration_state
+from .lanes import is_pending_binding_recovery
 from .run_next_authority import (
     bind_persisted_attachment_lease_authority,
     ensure_peer,
@@ -48,6 +43,8 @@ from .run_next_contract import (
 from .run_next_execution import (
     active_assignment_action,
     assignment_projection,
+    browser_binding_open_action,
+    browser_binding_resume_action,
     claim_command,
     handoff_validation_action,
     lineage_required_actor,
@@ -61,12 +58,9 @@ from .run_next_review import (
     load_reviewed_learning_authority,
     memory_review_action,
 )
+from .scheduler import schedule_ready_assignments
 from .storage import validate_run_layout
-__all__ = [
-    "RUN_NEXT_ACTION_KINDS",
-    "reduce_run_next",
-    "validate_run_next_action",
-]
+__all__ = ["RUN_NEXT_ACTION_KINDS", "reduce_run_next", "validate_run_next_action"]
 def _finalization_argv(
     run_dir: Path, evaluated_at: str, session: dict[str, Any]
 ) -> tuple[str, list[str]]:
@@ -171,9 +165,31 @@ def _peer_or_claim_action(
             state=state,
             authorities=authorities,
         )
+    lane = next(
+        item
+        for item in state["assignment_lanes"]
+        if item["assignment_id"] == lock["assignment_id"]
+    )
+    if lane["status"] in {"reserved", "fallback-pending"}:
+        return browser_binding_open_action(
+            run_dir=run_dir,
+            run_id=run_id,
+            evaluated_at=evaluated_at,
+            state=state,
+            lock=lock,
+            packet=packets[lock["assignment_id"]],
+            authorities=authorities,
+        )
+    if is_pending_binding_recovery(lane):
+        return browser_binding_resume_action(
+            run_dir=run_dir, run_id=run_id, evaluated_at=evaluated_at,
+            state=state, lock=lock,
+            packet=packets[lock["assignment_id"]],
+            authorities=authorities,
+        )
     claim_id = f"claim-{lock['assignment_id']}"
     command, argv = claim_command(
-        run_dir, lock["assignment_id"], claim_id, "claim-requested"
+        run_dir, state, lock["assignment_id"], claim_id, "claim-requested"
     )
     paths = {
         "packet": run_dir / "packets" / lock["assignment_id"] / "packet.json",
@@ -568,11 +584,17 @@ def reduce_run_next(
     *,
     evaluated_at: str,
     expected_final_report: Mapping[str, Any] | None = None,
+    assignment_id: str | None = None,
 ) -> dict[str, Any]:
     """Load canonical run state and reduce it to one exact machine action."""
 
     resolved = Path(run_dir).expanduser().resolve()
     run_id = resolved.name
+    requested_assignment_id = (
+        None
+        if assignment_id is None
+        else expect_stable_id(assignment_id, "assignment_id")
+    )
     validate_run_layout(resolved.parents[2], run_id)
     authorities: dict[str, tuple[Path, Mapping[str, Any]]] = {}
     session_path = resolved / LEARNING_SESSION_RELATIVE_PATH
@@ -586,6 +608,11 @@ def reduce_run_next(
         authorities=authorities,
     )
     if preplan_action is not None:
+        if requested_assignment_id is not None:
+            fail(
+                "assignment-scoped run-next requires initialized orchestration",
+                "assignment_id",
+            )
         return preplan_action
     plan_path = resolved / "plan.json"
     plan = validate_plan(read_regular(plan_path), "plan:$")
@@ -621,6 +648,11 @@ def reduce_run_next(
     )
     state_path = resolved / "orchestration" / "state.json"
     if not state_path.exists():
+        if requested_assignment_id is not None:
+            fail(
+                "assignment-scoped run-next requires initialized orchestration",
+                "assignment_id",
+            )
         return orchestration_start_action(
             run_dir=resolved,
             run_id=run_id,
@@ -639,6 +671,34 @@ def reduce_run_next(
     bind_persisted_bootstrap_authority(resolved, plan, state, authorities)
     authorities["orchestration-state"] = (state_path, state)
     locks = {item["assignment_id"]: item for item in state["assignment_locks"]}
+    lanes = {
+        item["assignment_id"]: item for item in state["assignment_lanes"]
+    }
+    if requested_assignment_id is not None and requested_assignment_id not in locks:
+        fail(
+            "assignment-scoped run-next references an unknown assignment",
+            "assignment_id",
+            details=requested_assignment_id,
+        )
+    if (
+        requested_assignment_id is not None
+        and lanes[requested_assignment_id]["status"] == "pending"
+    ):
+        fail(
+            "assignment-scoped run-next requires a scheduler reservation",
+            "assignment_id",
+            details=requested_assignment_id,
+        )
+    if requested_assignment_id is None and schedule_ready_assignments(state)[1]:
+        command, argv = command_argv(
+            "orchestration-schedule-ready", "--run-dir", str(resolved),
+            "--expected-state-digest", state["content_digest"],
+        )
+        return build_run_next_action(
+            run_id=run_id, evaluated_at=evaluated_at, action_kind="command",
+            reason_code="orchestration-schedule-required", command=command, argv=argv,
+            paths={"orchestration-state": state_path}, authorities=authorities,
+        )
     lineages = {item["assignment_id"]: item for item in state["attempt_lineages"]}
     active = sorted(
         (
@@ -648,6 +708,11 @@ def reduce_run_next(
         ),
         key=lambda item: (item["knowledge_wave"], item["assignment_id"]),
     )
+    if requested_assignment_id is not None:
+        active = [
+            item for item in active
+            if item["assignment_id"] == requested_assignment_id
+        ]
     if active:
         lock = active[0]
         lease_status, attachment_lease = bind_persisted_attachment_lease_authority(
@@ -683,6 +748,11 @@ def reduce_run_next(
         ),
         key=lambda item: (item["knowledge_wave"], item["assignment_id"]),
     )
+    if requested_assignment_id is not None:
+        ready = [
+            item for item in ready
+            if item["assignment_id"] == requested_assignment_id
+        ]
     handoffs = handoffs_by_assignment(resolved, plan, state)
     if ready:
         return _peer_or_claim_action(

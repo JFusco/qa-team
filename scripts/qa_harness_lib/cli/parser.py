@@ -299,6 +299,12 @@ def _add_orchestration_parsers(sub: Any) -> None:
     orchestration_init_parser.add_argument("--plan", type=Path, required=True)
     orchestration_init_parser.add_argument("--run-dir", type=Path, required=True)
     add_common_input(orchestration_init_parser)
+    schedule_parser = sub.add_parser(
+        "orchestration-schedule-ready",
+        help="atomically reserve the maximal conflict-free set of ready assignments",
+    )
+    schedule_parser.add_argument("--run-dir", type=Path, required=True)
+    schedule_parser.add_argument("--expected-state-digest", required=True)
     claim_parser = sub.add_parser(
         "browser-claim-event",
         help="advance one explicit browser claim or release handshake transition",
@@ -317,12 +323,31 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     claim_parser.add_argument("--assignment-id", required=True)
     claim_parser.add_argument("--claim-id", required=True)
+    claim_parser.add_argument("--expected-lane-revision", type=int)
+    claim_parser.add_argument("--expected-lane-digest")
     alias_parser = sub.add_parser(
         "browser-alias-bind",
         help="bind one executor-local CUA browser alias to a stable browser identity",
     )
     alias_parser.add_argument("--run-dir", type=Path, required=True)
     add_common_input(alias_parser)
+    alias_parser.add_argument("--expected-state-digest")
+    binding_attest_parser = sub.add_parser(
+        "browser-binding-attest",
+        help="append a provider browser-binding attestation under assignment lane CAS",
+    )
+    binding_attest_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(binding_attest_parser)
+    binding_attest_parser.add_argument("--expected-lane-revision", type=int)
+    binding_attest_parser.add_argument("--expected-lane-digest")
+    binding_revoke_parser = sub.add_parser(
+        "browser-binding-revoke",
+        help="confirm provider revocation before clearing an assignment binding",
+    )
+    binding_revoke_parser.add_argument("--run-dir", type=Path, required=True)
+    add_common_input(binding_revoke_parser)
+    binding_revoke_parser.add_argument("--expected-lane-revision", type=int)
+    binding_revoke_parser.add_argument("--expected-lane-digest")
     lease_parser = sub.add_parser(
         "browser-attachment-lease",
         help="seal a short-lived exact adapter-reported live-tab attachment lease",
@@ -330,6 +355,8 @@ def _add_orchestration_parsers(sub: Any) -> None:
     lease_parser.add_argument("--run-dir", type=Path, required=True)
     lease_parser.add_argument("--evaluated-at", required=True)
     add_common_input(lease_parser)
+    lease_parser.add_argument("--expected-lane-revision", type=int)
+    lease_parser.add_argument("--expected-lane-digest")
     start_parser = sub.add_parser(
         "browser-call-start",
         help="start the next exact packet-compiled browser action",
@@ -337,18 +364,24 @@ def _add_orchestration_parsers(sub: Any) -> None:
     start_parser.add_argument("--run-dir", type=Path, required=True)
     start_parser.add_argument("--action-id", required=True)
     start_parser.add_argument("--evaluated-at", required=True)
+    start_parser.add_argument("--expected-lane-revision", type=int)
+    start_parser.add_argument("--expected-lane-digest")
     complete_parser = sub.add_parser(
         "browser-call-complete",
         help="seal and persist one structured result immediately after browser execution",
     )
     complete_parser.add_argument("--run-dir", type=Path, required=True)
     add_common_input(complete_parser)
+    complete_parser.add_argument("--expected-lane-revision", type=int)
+    complete_parser.add_argument("--expected-lane-digest")
     fallback_parser = sub.add_parser(
         "browser-lead-fallback",
         help="seal an ineligible specialist readiness interruption and open fenced Lead readiness",
     )
     fallback_parser.add_argument("--run-dir", type=Path, required=True)
     add_common_input(fallback_parser)
+    fallback_parser.add_argument("--expected-lane-revision", type=int)
+    fallback_parser.add_argument("--expected-lane-digest")
     escalation_parser = sub.add_parser(
         "model-capability-escalate",
         help="record a delegated Luna rejection and authorized Terra retry before browser ownership",
@@ -363,6 +396,7 @@ def _add_orchestration_parsers(sub: Any) -> None:
     )
     next_parser.add_argument("--run-dir", type=Path, required=True)
     next_parser.add_argument("--evaluated-at", required=True)
+    next_parser.add_argument("--assignment-id")
     screenshot_outcomes_parser = sub.add_parser(
         "screenshot-outcomes",
         help="seal exact per-finding screenshot outcomes",
@@ -454,7 +488,7 @@ def _add_memory_parsers(sub: Any) -> None:
 
     memory_enable_parser = sub.add_parser(
         "memory-enable",
-        help="seal project-scoped v2 learning configuration and initialize its catalog",
+        help="seal project-scoped v3 learning configuration and initialize its catalog",
     )
     memory_enable_parser.add_argument("--workspace-root", type=Path, required=True)
     memory_enable_parser.add_argument(

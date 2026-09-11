@@ -10,6 +10,7 @@ from ..core import (
     EXIT_VALIDATION,
     HarnessError,
     atomic_write_json,
+    canonical_json,
     document_digest,
     expect_list,
     expect_object,
@@ -30,7 +31,8 @@ from ..memory.console import validate_console_annotations
 from ..memory.artifacts import validate_console_observations
 from ..memory.peer import build_peer_insights, validate_peer_insights
 from ..memory.run_finalization_artifacts import load_finalization_recall
-from ..planning.routing import validate_persisted_agent_packets
+from ..planning.plan import validate_plan
+from ..planning.routing import validate_agent_packet, validate_persisted_agent_packets
 from .bootstrap import validate_browser_bootstrap_authority
 from .attachment_lease import attachment_lease_status
 
@@ -41,6 +43,8 @@ __all__ = [
     "ensure_peer",
     "handoffs_by_assignment",
     "load_network_authority",
+    "load_orchestration_state",
+    "load_packet_map",
     "load_packets",
     "read_regular",
     "require_exact_final_report",
@@ -147,6 +151,89 @@ def bind_persisted_bootstrap_authority(
         observation,
     )
     authorities["browser-bootstrap-decision"] = (decision_path, authoritative)
+
+
+def load_orchestration_state(
+    run_dir: Path, *, allow_open_final: bool = False
+) -> dict[str, Any]:
+    """Load state only after rebinding its persisted plan and bootstrap authority."""
+
+    from .contract import validate_orchestration_state
+
+    plan_path = run_dir / "plan.json"
+    if plan_path.is_symlink():
+        fail("canonical run plan must not be a symlink", str(plan_path))
+    plan = validate_plan(read_json(plan_path), "plan:$")
+    state = validate_orchestration_state(
+        read_json(run_dir / "orchestration" / "state.json"),
+        allow_open_final=allow_open_final,
+        expected_plan=plan,
+    )
+    setup_path = run_dir / "orchestration" / "setup.json"
+    observation_path = run_dir / "orchestration" / "bootstrap-observation.json"
+    decision_path = run_dir / "orchestration" / "browser-bootstrap.json"
+    for authority_path in (setup_path, observation_path, decision_path):
+        if not authority_path.is_file() or authority_path.is_symlink():
+            fail(
+                "browser orchestration requires persisted bootstrap authority",
+                str(authority_path),
+            )
+    setup = expect_object(read_json(setup_path), "orchestration-setup:$")
+    authoritative = validate_browser_bootstrap_authority(
+        read_json(decision_path),
+        read_json(observation_path),
+        expect_list(
+            setup.get("browser_resources"),
+            "orchestration-setup:$.browser_resources",
+            nonempty=True,
+        ),
+        expect_list(
+            setup.get("assignments"),
+            "orchestration-setup:$.assignments",
+            nonempty=True,
+        ),
+        expected_run_id=state["run_id"],
+        expected_plan_digest=document_digest(plan),
+        path="browser-bootstrap:$",
+    )
+    if canonical_json(state["browser_bootstrap"]) != canonical_json(authoritative):
+        fail(
+            "orchestration state bootstrap differs from persisted bootstrap authority",
+            "orchestration-state:$.browser_bootstrap",
+        )
+    return state
+
+
+def load_packet_map(
+    run_dir: Path, plan: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """Load the exact packet-index membership as an assignment-keyed map."""
+
+    index_path = run_dir / "packets" / "index.json"
+    index = read_json(index_path)
+    verify_artifact_seal(index, "packet-index:$")
+    if (
+        index.get("kind") != "agent-packet-index"
+        or index.get("run_id") != plan["run_id"]
+        or index.get("plan_digest") != document_digest(plan)
+    ):
+        fail("packet index is not bound to the current plan", "packet-index:$")
+    packets: dict[str, dict[str, Any]] = {}
+    for entry in index["entries"]:
+        assignment_id = entry["assignment_id"]
+        packet = validate_agent_packet(
+            read_json(run_dir / "packets" / assignment_id / "packet.json"),
+            plan,
+            expected_assignment_id=assignment_id,
+            path=f"packet:{assignment_id}",
+        )
+        if packet["content_digest"] != entry["packet_digest"]:
+            fail(
+                "packet index digest does not match packet bytes",
+                f"packet:{assignment_id}",
+            )
+        packets[assignment_id] = packet
+    return packets
 
 
 def require_exact_final_report(

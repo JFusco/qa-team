@@ -45,6 +45,11 @@ ACTION_REASONS = {
     "browser-bootstrap-observation-required",
     "browser-bootstrap-preflight-required",
     "orchestration-init-required",
+    "orchestration-schedule-required",
+    "browser-binding-open-required",
+    "browser-binding-resume-required",
+    "browser-binding-revocation-required",
+    "lead-fallback-required",
     "claim-request-required",
     "claim-grant-required",
     "claim-accept-required",
@@ -324,8 +329,9 @@ def validate_run_next_action(
             assignment,
             f"{path}.assignment",
             required={
-                "assignment_id", "attempt_lineage_id", "knowledge_wave",
-                "packet_digest", "name", "title", "roster_slot", "task_label",
+                "assignment_id", "attempt_lineage_id", "execution_wave",
+                "knowledge_wave",
+                "packet_digest", "title", "roster_slot", "task_label",
                 "role",
             },
         )
@@ -335,7 +341,6 @@ def validate_run_next_action(
         validate_assignment_identity(
             {
                 "agent_id": assignment_id,
-                "name": assignment["name"],
                 "title": assignment["title"],
                 "role": assignment["role"],
                 "roster_slot": assignment["roster_slot"],
@@ -349,6 +354,7 @@ def validate_run_next_action(
         expect_stable_id(
             assignment["attempt_lineage_id"], f"{path}.assignment.attempt_lineage_id"
         )
+        expect_int(assignment["execution_wave"], f"{path}.assignment.execution_wave", minimum=0)
         expect_int(assignment["knowledge_wave"], f"{path}.assignment.knowledge_wave", minimum=0)
         expect_digest(assignment["packet_digest"], f"{path}.assignment.packet_digest")
     required_actor = validate_agent_identity(
