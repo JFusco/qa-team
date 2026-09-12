@@ -242,10 +242,10 @@ for relative_path in "${required_files[@]}"; do
   [[ -r "$script_dir/$relative_path" ]] || fail "qa-team checkout is unusable; file is not readable: $script_dir/$relative_path"
 done
 
-command -v python3 >/dev/null 2>&1 || fail "Python 3.10 or newer is required to run the qa-team harness; install python3 and retry"
-if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+command -v python3 >/dev/null 2>&1 || fail "Python 3.13 or newer is required to run the qa-team harness; install python3 and retry"
+if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 13) else 1)'; then
   python_version="$(python3 --version 2>&1 || true)"
-  fail "Python 3.10 or newer is required to run the qa-team harness (found: ${python_version:-unknown version})"
+  fail "Python 3.13 or newer is required to run the qa-team harness (found: ${python_version:-unknown version})"
 fi
 if ! python3 -B "$script_dir/scripts/qa_harness.py" --help >/dev/null; then
   fail "qa-team harness preflight failed; restore the checkout or fix the reported Python error, then retry"
