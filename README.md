@@ -61,7 +61,7 @@ PRs begin as drafts. A digest-bound repository template wins when unambiguous; o
 
 ## Install
 
-Install prerequisites are Git, Bash, Python 3.10 or newer available as `python3`, Node.js 24.14 or newer, and pnpm. Setup installs the frozen JavaScript dependencies and the pinned hermetic Chromium build before creating skill links. Clone the project into a permanent location: the installer creates global skill symlinks back to this checkout, so moving or deleting it breaks the installation.
+Install prerequisites are Git, Bash, Python 3.13 or newer available as `python3`, Node.js 24.14 or newer, and pnpm. Setup installs the frozen JavaScript dependencies and the pinned hermetic Chromium build before creating skill links. Clone the project into a permanent location: the installer creates global skill symlinks back to this checkout, so moving or deleting it breaks the installation.
 
 ```bash
 git clone https://github.com/JFusco/qa-team.git
@@ -289,7 +289,7 @@ See [the harness contract](references/harness-contract.md) for artifact schemas,
 
 ## Contribute and validate
 
-Repository checks require Python 3.10 or newer, Node.js 24.14 or newer, and the pnpm version declared in `package.json`.
+Repository checks require Python 3.13 or newer, Node.js 24.14 or newer, and the pnpm version declared in `package.json`. Quality runs once on Python 3.13; the release workflow uses the same version. CI stays pinned to that minor version instead of following a floating latest release.
 
 ```bash
 corepack enable

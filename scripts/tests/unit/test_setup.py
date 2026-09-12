@@ -484,28 +484,40 @@ class SetupScriptTests(unittest.TestCase):
             self.assertIn("install python3 and retry", result.stderr)
             self.assertFalse((home / ".codex" / "skills" / "qa-team").exists())
 
-    def test_python_older_than_310_is_rejected_before_install(self) -> None:
+    def test_python_minimum_313_is_enforced_before_install(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa setup tools ") as raw:
             workspace = Path(raw)
-            home = workspace / "home"
-            home.mkdir()
             tools = workspace / "tools"
             tools.mkdir()
+            real_python = shutil.which("python3")
+            self.assertIsNotNone(real_python)
             fake_python = tools / "python3"
-            fake_python.write_text(
-                '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Python 3.9.18"; exit 0; fi\nexit 1\n',
-                encoding="utf-8",
-            )
-            fake_python.chmod(0o755)
-            result = self.run_setup(
-                "codex",
-                home=home,
-                env_overrides={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
-            )
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("Python 3.10 or newer", result.stderr)
-            self.assertIn("Python 3.9.18", result.stderr)
-            self.assertFalse((home / ".codex" / "skills" / "qa-team").exists())
+            for minor in (10, 12, 13, 14):
+                with self.subTest(python=f"3.{minor}"):
+                    home = workspace / f"home-{minor}"
+                    home.mkdir()
+                    fake_python.write_text(
+                        '#!/bin/sh\n'
+                        f'if [ "$1" = "--version" ]; then echo "Python 3.{minor}.0"; exit 0; fi\n'
+                        'if [ "$1" = "-c" ]; then\n'
+                        f'  exec "{real_python}" -c \'import sys; sys.version_info = (3, {minor}, 0); exec(sys.argv[1])\' "$2"\n'
+                        'fi\n'
+                        f'exec "{real_python}" "$@"\n',
+                        encoding="utf-8",
+                    )
+                    fake_python.chmod(0o755)
+                    result = self.run_setup(
+                        "codex", home=home,
+                        env_overrides={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+                    )
+                    if minor < 13:
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn("Python 3.13 or newer", result.stderr)
+                        self.assertIn(f"Python 3.{minor}.0", result.stderr)
+                        self.assertFalse((home / ".codex" / "skills" / "qa-team").exists())
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assert_link(home / ".codex" / "skills" / "qa-team")
 
     def test_harness_help_must_succeed_before_install(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa setup tools ") as raw:
