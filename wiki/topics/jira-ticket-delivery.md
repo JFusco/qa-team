@@ -3,7 +3,7 @@ slug: jira-ticket-delivery
 ---
 # Jira ticket delivery
 
-QA Team supports one Jira Cloud destination selected through a project or board link. Ordinary QA retains ticketing off; a supplied Jira destination starts draft preparation, and the current digest-bound `FILE` selection authorizes filing. The standalone `jira-ticket-creator` skill also accepts direct draft/create requests independently of the QA harness.
+QA Team supports one Jira Cloud destination selected through a project or board link. Ordinary QA retains ticketing off; a supplied Jira destination starts draft preparation, and the current digest-bound `FILE` selection authorizes filing. Explicit upfront filing authorization derives that selection after readiness and ticket limits without another approval pause. The standalone `jira-ticket-creator` skill also accepts direct draft/create requests independently of the QA harness.
 
 The maintained skill source lives in `skills/jira-ticket-creator` in the QA Team checkout. The user's `~/.agents/skills/jira-ticket-creator` symlink points there; their Codex and Claude skills roots share `.agents`, so the same installation serves both. This keeps the global instructions versioned with their QA integration while leaving standalone operation independent of QA code and artifacts. Authenticated Atlassian tools supply remote operations; no API tokens or Jira authentication code belong in the harness.
 
@@ -25,7 +25,7 @@ Screenshot delivery is opt-in through `contract.ticketing.jira_screenshots: find
 for a resolved Jira target; the default is off. Capture-bound filenames, source hashes,
 review status, paths, and captions form `jira_attachments` in the manifest, developer
 review, and FILE action. A selected reuse can upload that exact bundle while preserving
-the existing issue fields. Other providers retain their existing evidence behavior.
+the existing issue fields. GitHub has the equivalent explicit screenshot opt-in; Azure Boards is no longer a ticket destination.
 
 The standalone screenshot helper is maintained with the global skill and imported by
 the harness through `jira_attachment_files.py`, a relative symlink. It stages byte-identical
@@ -45,7 +45,7 @@ the user requested this API path.
 
 API uploads verify account, exact issue/project/type identity, tracking marker, open
 state, labels, permissions, attachment settings, and size limit. Prepared bytes are
-rechecked before POST. A durable issue/bundle-bound state file records each attempt
+rechecked before POST. A durable issue-bound `jira-api-upload-v2` state file retains the exact file descriptors and records each attempt
 before sending and serializes invocations using that path. Repeated successful calls
 reuse saved attachment IDs; uncertain or accepted-but-unverified uploads remain held
 across restarts. Operators must reuse the state path rather than deleting it or creating
@@ -57,3 +57,5 @@ downloaded-byte hash. Every selected screenshot requires `jira_attachment_receip
 creation or reuse can be recorded successful; incomplete uploads retain a partial issue.
 
 See [Jira Cloud operator guidance](../../references/jira-cloud.md), the [global creator](../../skills/jira-ticket-creator/SKILL.md), [QA architecture](qa-team-architecture.md), and [GitHub issue JFusco/qa-team#45](https://github.com/JFusco/qa-team/issues/45).
+
+The [2026-09-12 GitHub/Jira acceptance](../../docs/github-jira-ticketing-verification.md) created CEC-7 through the sealed QA-to-creator handoff, verified native fields and two real browser screenshots, repeated reconciliation without duplicates, and confirmed board 9121 backlog visibility with Sprint unset. A changed bundle may add reviewed images while retaining all previously selected file descriptors and upload progress. The earlier state version is rejected for unfinished delivery.

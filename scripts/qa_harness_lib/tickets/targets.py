@@ -43,23 +43,11 @@ __all__ = [
 
 def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
     target = expect_object(value, path)
-    expect_keys(
-        target,
-        path,
-        required={"target_id", "provider"},
-        optional=JIRA_TARGET_FIELDS | {
-            "owner",
-            "repo",
-            "organization",
-            "project",
-            "work_item_type",
-            "visibility",
-            "private_route_authorized",
-            "private_route_authorization_source",
-        },
-    )
+    expect_keys(target, path, required={"target_id", "provider"}, optional=JIRA_TARGET_FIELDS | {
+        "owner", "repo", "visibility", "private_route_authorized", "private_route_authorization_source",
+    })
     expect_stable_id(target["target_id"], f"{path}.target_id")
-    provider = expect_enum(target["provider"], f"{path}.provider", {"github", "azure", "jira"})
+    provider = expect_enum(target["provider"], f"{path}.provider", {"github", "jira"})
     if provider == "github":
         for field in ("owner", "repo"):
             if field not in target:
@@ -69,25 +57,10 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
             fail("invalid GitHub owner", f"{path}.owner")
         if not GITHUB_REPO_RE.fullmatch(target["repo"]):
             fail("invalid GitHub repository name", f"{path}.repo")
-        forbidden = {"organization", "project", "work_item_type"} & set(target)
-    elif provider == "jira":
-        validate_jira_target(target, path)
-        forbidden = {"owner", "repo", "organization", "project", "work_item_type"} & set(target)
+        forbidden = JIRA_TARGET_FIELDS & set(target)
     else:
-        for field in ("organization", "project", "work_item_type"):
-            if field not in target:
-                fail(f"{field} is required for Azure", path)
-            field_value = expect_shell_safe_argument(target[field], f"{path}.{field}")
-            if field_value != canonical_text(field_value):
-                fail("Azure target values must use canonical whitespace", f"{path}.{field}")
-        if not AZURE_ORGANIZATION_RE.fullmatch(target["organization"]):
-            fail("invalid Azure organization", f"{path}.organization")
-        for field in ("project", "work_item_type"):
-            if not AZURE_NAME_RE.fullmatch(target[field]):
-                fail("invalid Azure target name", f"{path}.{field}")
+        validate_jira_target(target, path)
         forbidden = {"owner", "repo"} & set(target)
-    if provider != "jira":
-        forbidden |= JIRA_TARGET_FIELDS & set(target)
     if forbidden:
         fail("provider-incompatible target field(s)", path, details=sorted(forbidden))
     if "visibility" in target:
@@ -146,25 +119,7 @@ def ticket_url_matches_target(url: str, external_id: str, target: dict[str, Any]
             and parts[2].casefold() == "issues"
             and parts[3] == expected_id
         )
-    organization = target["organization"].casefold()
-    project = target["project"].casefold()
-    if host == "dev.azure.com":
-        return (
-            len(parts) == 5
-            and parts[0].casefold() == organization
-            and parts[1].casefold() == project
-            and parts[2].casefold() == "_workitems"
-            and parts[3].casefold() == "edit"
-            and parts[4] == expected_id
-        )
-    return (
-        host == f"{organization}.visualstudio.com"
-        and len(parts) == 4
-        and parts[0].casefold() == project
-        and parts[1].casefold() == "_workitems"
-        and parts[2].casefold() == "edit"
-        and parts[3] == expected_id
-    )
+    return False
 
 
 def validate_source_repository(value: Any, path: str) -> dict[str, Any]:
@@ -234,7 +189,6 @@ def validate_action_context(
         required={
             "ticket_target",
             "requested_labels",
-            "requested_tags",
             "existing_ticket",
             "fix_source_repository",
         },
@@ -245,7 +199,6 @@ def validate_action_context(
     elif "FILE" in actions:
         fail("FILE requires an exact ticket destination", f"{path}.ticket_target")
     expect_string_list(context["requested_labels"], f"{path}.requested_labels")
-    expect_string_list(context["requested_tags"], f"{path}.requested_tags")
     existing = context["existing_ticket"]
     if existing is not None:
         existing = expect_object(existing, f"{path}.existing_ticket")
@@ -267,7 +220,6 @@ def validate_action_context(
 def build_action_context(
     ticket_target: dict[str, Any] | None,
     requested_labels: list[str],
-    requested_tags: list[str],
     dedupe: dict[str, Any],
     fix_source_repository: dict[str, Any] | None,
     actions: list[str],
@@ -282,7 +234,6 @@ def build_action_context(
     context = {
         "ticket_target": ticket_target,
         "requested_labels": requested_labels,
-        "requested_tags": requested_tags,
         "existing_ticket": (
             {"external_id": matched_id, "url": matched_url}
             if matched_id and matched_url

@@ -183,8 +183,9 @@ def _summarize_finding(
             item["jira_issue_id"] = result["jira_issue_id"]
     if result and result.get("message"):
         item["message"] = result["message"]
-    if result and result.get("jira_attachment_receipts"):
-        item["jira_attachment_receipts"] = result["jira_attachment_receipts"]
+    for field in ("jira_attachment_receipts", "github_attachment_receipts"):
+        if result and result.get(field):
+            item[field] = result[field]
     if result and result.get("verified_fields"):
         item["verified_fields"] = sorted(
             field["reference_name"] for field in result["verified_fields"]
@@ -199,15 +200,6 @@ def _summarize_finding(
             "provider": (manifest["target"] or {}).get("provider", "unresolved"),
             "exact_for_filing": manifest["target"] is not None,
         }
-    elif entry.get("body_html"):
-        item["ticket_preview"] = {
-            "format": "html",
-            "body": entry["body_html"],
-            "provider": "azure",
-            "exact_for_filing": True,
-        }
-    if entry.get("azure_fields"):
-        item["ticket_preview"]["fields"] = entry["azure_fields"]
     if entry.get("jira_fields"):
         item["ticket_preview"]["fields"] = entry["jira_fields"]
     return item
@@ -218,11 +210,6 @@ def _target_label(target: dict[str, Any] | None) -> str | None:
         return f"Jira {target['site_url']}/{target['project_key']} ({target['issue_type_name']})"
     if target and target["provider"] == "github":
         return f"GitHub {target['owner']}/{target['repo']}"
-    if target:
-        return (
-            f"Azure Boards {target['organization']}/{target['project']} "
-            f"({target['work_item_type']})"
-        )
     return None
 
 
@@ -256,8 +243,8 @@ def _draft_next_action(
             "kind": "select-ticket-target",
             "required": True,
             "instruction": (
-                "No external tickets were created. Choose exactly one GitHub owner/repo or Azure "
-                "organization/project for Bug work items. QA will then regenerate an exact "
+                "No external tickets were created. Choose exactly one GitHub owner/repo or Jira "
+                "site/project for Bug tickets. QA will then regenerate an exact "
                 "provider-specific preview before requesting separate filing authorization."
             ),
         }
@@ -426,4 +413,13 @@ def summarize_ticket_handoff(
                 "selection_input_schema": action_review["selection_input_schema"],
                 "recommended_selection": action_review["recommended_selection"],
             }
+            if manifest["mode"] == "auto":
+                summary["next_action"].update(
+                    kind="derive-intake-filing-selection",
+                    required=False,
+                    instruction=(
+                        "Run action-selection --from-intake against current authority to select ready "
+                        "confirmed findings for FILE. Preserve explicit finding choices and separate FIX authority."
+                    ),
+                )
     return summary

@@ -60,13 +60,13 @@ class TicketActionPreflightTests(unittest.TestCase):
                     self.entry["tracking_key"],
                     self.scan,
                 )
-                self.assertEqual("browser-qa-ticket-action/v1", result["schema_version"])
+                self.assertEqual("browser-qa-ticket-action/v2", result["schema_version"])
                 self.assertEqual(selected_action, result["selected_action"])
                 self.assertEqual("create", result["provider_operation"])
                 self.assertEqual(self.manifest["target"], result["provider_payload"]["target"])
                 for field in (
-                    "title", "body_markdown", "body_html", "azure_fields",
-                    "requested_labels", "requested_tags", "retry_policy",
+                    "title", "body_markdown",
+                    "requested_labels", "retry_policy",
                 ):
                     self.assertEqual(self.entry[field], result["provider_payload"][field])
                 self.assertNotIn("attachments", result["provider_payload"])

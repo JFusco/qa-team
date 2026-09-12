@@ -17,8 +17,7 @@ BASH = shutil.which("bash") or "/bin/bash"
 RUNTIME_FILES = (
     "SKILL.md",
     "agents/openai.yaml",
-    "references/azure-boards.md",
-    "references/azure-repos.md",
+      "references/azure-repos.md",
     "references/browser-execution.md",
     "references/cms-authoring.md",
     "references/findings-and-ticketing.md",

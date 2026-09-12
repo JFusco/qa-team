@@ -742,12 +742,7 @@ def canonical_ticket_target(target: dict[str, Any]) -> dict[str, str]:
             "owner": canonical_text(target["owner"]).casefold(),
             "repo": canonical_text(target["repo"]).casefold(),
         }
-    return {
-        "provider": "azure",
-        "organization": canonical_text(target["organization"]).casefold(),
-        "project": canonical_text(target["project"]).casefold(),
-        "work_item_type": canonical_text(target["work_item_type"]).casefold(),
-    }
+    fail("unsupported ticket provider", "ticket-target:$.provider")
 
 
 def required_provider_fields(target: dict[str, Any] | None) -> list[str]:
@@ -755,17 +750,7 @@ def required_provider_fields(target: dict[str, Any] | None) -> list[str]:
         from .tickets.jira import jira_required_fields
 
         return jira_required_fields(target)
-    if not target or target["provider"] != "azure":
-        return []
-    fields = ["System.Description"]
-    if canonical_text(target["work_item_type"]).casefold() == "bug":
-        fields.extend(
-            [
-                "Microsoft.VSTS.TCM.ReproSteps",
-                "Microsoft.VSTS.TCM.SystemInfo",
-            ]
-        )
-    return fields
+    return []
 
 
 def finding_key(identity: dict[str, Any]) -> str:

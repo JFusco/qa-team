@@ -367,16 +367,19 @@ def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
             "authorization_source",
             "target",
             "requested_labels",
-            "requested_tags",
             "max_write_attempts",
             "jira_screenshots",
+            "github_screenshots",
         },
     )
     mode = expect_enum(ticketing["mode"], f"{path}.ticketing.mode", TICKET_MODES)
-    if "jira_screenshots" in ticketing:
-        expect_enum(ticketing["jira_screenshots"], f"{path}.ticketing.jira_screenshots", {"off", "finding-evidence"})
-        if ticketing.get("target", {}).get("provider") != "jira":
-            fail("jira_screenshots requires a resolved Jira target", f"{path}.ticketing.jira_screenshots")
+    target = validate_ticket_target(ticketing["target"], f"{path}.ticketing.target") if "target" in ticketing else {}
+    for provider in ("github", "jira"):
+        field = f"{provider}_screenshots"
+        if field in ticketing:
+            expect_enum(ticketing[field], f"{path}.ticketing.{field}", {"off", "finding-evidence"})
+            if target.get("provider") != provider:
+                fail(f"{field} requires a resolved {provider} target", f"{path}.ticketing.{field}")
     expect_int(ticketing["max_new_tickets"], f"{path}.ticketing.max_new_tickets", minimum=0)
     if "max_write_attempts" in ticketing:
         attempts = expect_int(ticketing["max_write_attempts"], f"{path}.ticketing.max_write_attempts", minimum=1)
@@ -392,13 +395,9 @@ def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
         expect_enum(value, f"{path}.ticketing.required_evidence[{index}]", REQUIRED_EVIDENCE_VALUES)
     if "authorization_source" in ticketing:
         expect_string(ticketing["authorization_source"], f"{path}.ticketing.authorization_source")
-    if "target" in ticketing:
-        validate_ticket_target(ticketing["target"], f"{path}.ticketing.target")
-        if ticketing["target"]["provider"] == "jira" and ticketing.get("requested_tags"):
-            fail("Jira uses requested_labels, not Azure tags", f"{path}.ticketing.requested_tags")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
         fail("auto ticketing requires authorization_source and an exact target", f"{path}.ticketing")
-    for field in ("requested_labels", "requested_tags"):
+    for field in ("requested_labels",):
         if field in ticketing:
             values = expect_string_list(ticketing[field], f"{path}.ticketing.{field}")
             for index, value in enumerate(values):

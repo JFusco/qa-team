@@ -115,6 +115,28 @@ def _text(value: Any) -> str:
     return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("|", "\\|").replace("\n", " ")
 
 
+def _screenshot_delivery(deliveries: list[dict[str, Any]]) -> list[str]:
+    lines = []
+    for delivery in deliveries:
+        selected = delivery.get("requested_screenshots", [])
+        if not selected:
+            continue
+        receipts = {
+            row["evidence_id"]: row for row in
+            delivery.get("github_attachment_receipts", []) + delivery.get("jira_attachment_receipts", [])
+        }
+        lines += ["", f"Screenshots for {_text(delivery['finding_id'])}:", "",
+                  "| Evidence | Filename | Caption | SHA-256 | Verification | Saved image |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for image in selected:
+            receipt = receipts.get(image["evidence_id"], {})
+            saved = receipt.get("asset_url") or receipt.get("attachment_id", "Not verified")
+            values = [image[key] for key in ("evidence_id", "filename", "caption", "sha256")]
+            values += [receipt.get("verification", "Missing or unverified"), saved]
+            lines.append("| " + " | ".join(_text(value) for value in values) + " |")
+    return lines
+
+
 def render_result_handoff(report: dict[str, Any]) -> str:
     coverage = report["coverage"]
     lines = ["## Coverage", "", ", ".join(f"{name}: {coverage[name]}" for name in
@@ -142,7 +164,7 @@ def render_result_handoff(report: dict[str, Any]) -> str:
         draft = row["ticket_draft"]
         lines += [f"### {_text(row['finding_id'])}", "", f"Destination: {_text(draft['destination'])}", "",
                   f"Title: {_text(draft.get('title', row['title']))}", "",
-                  "Metadata: " + _text(json.dumps({k: draft[k] for k in ('labels', 'tags', 'fields', 'metadata') if k in draft}, sort_keys=True)), "",
+                  "Metadata: " + _text(json.dumps({k: draft[k] for k in ('labels', 'fields', 'metadata') if k in draft}, sort_keys=True)), "",
                   str(draft["body"]), ""]
     lines += ["## Findings not ready", ""]
     lines += [f"- {_text(row['finding_id'])}: {_text(row['ticket_readiness'])} — {_text('; '.join(row['reason_codes']))}"
@@ -164,4 +186,5 @@ def render_result_handoff(report: dict[str, Any]) -> str:
         )
     if not report["ticket_delivery"]:
         lines.append("No tickets created.")
+    lines += _screenshot_delivery(report["ticket_delivery"])
     return "\n".join(lines) + "\n"

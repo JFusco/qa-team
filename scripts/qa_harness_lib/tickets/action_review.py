@@ -27,8 +27,8 @@ from ..execution.ledger import validate_ledger
 from .manifest import validate_manifest
 from .targets import build_action_context, validate_action_context
 
-ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v3"
-ACTION_SELECTION_SCHEMA_VERSION = "browser-qa-action-selection/v1"
+ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v4"
+ACTION_SELECTION_SCHEMA_VERSION = "browser-qa-action-selection/v2"
 ACTION_SELECTION_INPUT_SCHEMA_VERSION = "browser-qa-action-selection-input/v1"
 
 __all__ = [
@@ -36,6 +36,7 @@ __all__ = [
     "ACTION_SELECTION_SCHEMA_VERSION",
     "ACTION_SELECTION_INPUT_SCHEMA_VERSION",
     "build_action_selection_from_input",
+    "build_intake_action_selection",
     "build_developer_action_review",
     "selected_action_for_tracking",
     "selected_actions_by_tracking",
@@ -123,8 +124,6 @@ def _ticket_draft(
         return None
     if entry.get("body_markdown") is not None:
         body_format, body = "markdown", entry["body_markdown"]
-    elif entry.get("body_html") is not None:
-        body_format, body = "html", entry["body_html"]
     else:
         return None
     return {
@@ -135,7 +134,7 @@ def _ticket_draft(
         "title": entry["title"],
         "format": body_format,
         "body": body,
-        "fields": entry.get("jira_fields") or entry.get("azure_fields"),
+        "fields": entry.get("jira_fields"),
     }
 
 
@@ -222,10 +221,10 @@ def _review_item(
         "reason_codes": entry["reason_codes"],
         "ticket_draft": _ticket_draft(manifest, entry),
         **({"jira_attachments": entry["jira_attachments"]} if entry.get("jira_attachments") else {}),
+        **({"github_attachments": entry["github_attachments"]} if entry.get("github_attachments") else {}),
         "action_context": build_action_context(
             manifest.get("target"),
             entry.get("requested_labels", []),
-            entry.get("requested_tags", []),
             entry.get("dedupe", {}),
             source if fix_available else None,
             actions,
@@ -298,12 +297,12 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
         required={"provider", "exact_for_filing", "title", "format", "body", "fields"},
     )
     provider = expect_enum(
-        draft["provider"], f"{path}.provider", {"github", "azure", "jira", "unresolved"}
+        draft["provider"], f"{path}.provider", {"github", "jira", "unresolved"}
     )
     expect_bool(draft["exact_for_filing"], f"{path}.exact_for_filing")
     expect_string(draft["title"], f"{path}.title")
     body_format = expect_enum(
-        draft["format"], f"{path}.format", {"markdown", "html"}
+        draft["format"], f"{path}.format", {"markdown"}
     )
     expect_string(draft["body"], f"{path}.body")
     fields = draft["fields"]
@@ -324,33 +323,6 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
                 path,
             )
         return
-    if body_format != "html" or fields is None:
-        fail("Azure ticket drafts require HTML and provider fields", path)
-    provider_fields = expect_object(fields, f"{path}.fields")
-    allowed_fields = {
-        "System.Description",
-        "Microsoft.VSTS.TCM.ReproSteps",
-        "Microsoft.VSTS.TCM.SystemInfo",
-    }
-    unknown_fields = sorted(set(provider_fields) - allowed_fields)
-    if unknown_fields:
-        fail(
-            "Azure ticket draft contains unknown provider fields",
-            f"{path}.fields",
-            details=unknown_fields,
-        )
-    if "System.Description" not in provider_fields:
-        fail(
-            "Azure ticket draft requires System.Description",
-            f"{path}.fields",
-        )
-    for field_name, content in provider_fields.items():
-        expect_string(content, f"{path}.fields.{field_name}")
-    if provider_fields["System.Description"] != draft["body"]:
-        fail(
-            "Azure System.Description must match the reviewed HTML body",
-            f"{path}.fields.System.Description",
-        )
 
 
 def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
@@ -364,7 +336,7 @@ def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
             "ticket_readiness", "fix_readiness", "recommended_action", "available_actions",
             "reason_codes", "ticket_draft", "action_context",
         },
-        optional={"jira_attachments"},
+        optional={"jira_attachments", "github_attachments"},
     )
     if item["action_id"] != f"Q{index}":
         fail("action IDs must be unique and contiguous from Q1", f"{path}.action_id")
@@ -484,7 +456,8 @@ def validate_action_review(
 
 
 def _selection_from_ids(
-    review: dict[str, Any], file_ids: list[str], fix_ids: list[str]
+    review: dict[str, Any], file_ids: list[str], fix_ids: list[str],
+    authorization: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     selected = set(file_ids) | set(fix_ids)
     deferred_by_user = [
@@ -514,6 +487,7 @@ def _selection_from_ids(
     payload = {
         "schema_version": ACTION_SELECTION_SCHEMA_VERSION,
         "kind": "action-selection",
+        "authorization": authorization or {"source": "selection-input"},
         "run_id": review["run_id"],
         "review_id": review["review_id"],
         "review_digest": document_digest(review),
@@ -577,6 +551,24 @@ def build_action_selection_from_input(
     return _selection_from_ids(validated_review, file_ids, fix_ids)
 
 
+def build_intake_action_selection(
+    plan: dict[str, Any], ledger: dict[str, Any], manifest: dict[str, Any],
+    review: dict[str, Any], scan: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Project an explicit run-wide filing grant onto the current validated findings."""
+    review = validate_action_review(review, plan=plan, ledger=ledger, manifest=manifest, scan=scan)
+    ticketing = plan["contract"]["ticketing"]
+    if (ticketing["mode"] != "auto" or not ticketing.get("authorization_source")
+            or not ticketing.get("target")):
+        fail("intake filing requires auto mode, an exact target, and explicit authorization", "selection:$.authorization")
+    file_ids = [item["action_id"] for item in review["items"]
+                if "FILE" in item["available_actions"] and item["classification"] == "validated-defect"]
+    return _selection_from_ids(review, file_ids, [], {
+        "source": "intake", "plan_digest": document_digest(plan),
+        "reference": ticketing["authorization_source"],
+    })
+
+
 def validate_action_selection(
     value: Any,
     review: dict[str, Any],
@@ -599,7 +591,7 @@ def validate_action_selection(
     expect_keys(selection, path, required={
         "schema_version", "kind", "run_id", "review_id", "review_digest",
         "manifest_digest", "ticket_target_digest", "source_repository_digest",
-        "file", "fix", "deferred_by_user", "bindings", "selection_id", "content_digest",
+        "file", "fix", "deferred_by_user", "bindings", "selection_id", "content_digest", "authorization",
     })
     if selection["schema_version"] != ACTION_SELECTION_SCHEMA_VERSION:
         fail(f"schema_version must be {ACTION_SELECTION_SCHEMA_VERSION}", f"{path}.schema_version")
@@ -627,7 +619,13 @@ def validate_action_selection(
                 fail("action selection references an unknown item", path, details=action_id)
             if action not in item_map[action_id]["available_actions"]:
                 fail(f"{action} is unavailable for {action_id}", path)
-    expected = _selection_from_ids(review, file_ids, fix_ids)
+    authorization = expect_object(selection["authorization"], path + ".authorization")
+    if authorization.get("source") == "intake":
+        if plan is None or ledger is None or manifest is None:
+            fail("intake selection verification requires current plan, ledger, and manifest", path)
+        expected = build_intake_action_selection(plan, ledger, manifest, review, scan)
+    else:
+        expected = _selection_from_ids(review, file_ids, fix_ids)
     verify_artifact_seal(selection, path)
     if canonical_json(selection) != canonical_json(expected):
         fail("action selection is not the canonical selection for this review", path)

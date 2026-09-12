@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "Use $qa-team against our staging checkout at https://shop-staging.example.com. Cover Cart, Checkout, Payments, and Order Confirmation as guest and signed-in users at mobile and desktop sizes. Use synthetic orders, inspect console and network activity, run targeted regression, and automatically file confirmed non-sensitive defects in GitHub example/storefront with the existing bug and qa labels.",
-      "expected_output": "The Lead creates a machine-valid browser-qa/v12 plan under .qa/runs/<run-id>, gives each physical worker one sealed packet, uses fenced browser ownership and bounded sidecar calls, gathers redacted UI/console/network evidence, captures screenshots best-effort, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports separate product and orchestration results.",
+      "expected_output": "The Lead creates a machine-valid browser-qa/v13 plan under .qa/runs/<run-id>, gives each physical worker one sealed packet, uses fenced browser ownership and bounded sidecar calls, gathers redacted UI/console/network evidence, captures screenshots best-effort, deduplicates findings, files only confirmed eligible GitHub issues, verifies issue URLs and labels, and reports separate product and orchestration results.",
       "files": [],
       "expectations": [
         "Uses an actual interactive browser rather than source inspection as a substitute",
@@ -17,24 +17,20 @@
     },
     {
       "id": 2,
-      "prompt": "Run the browser QA team on the employee onboarding workflow at https://hr-qa.example.net across Profile, Documents, and Manager Approval. Test keyboard-only use, responsive states, expired sessions, permission variants, empty/loading/error states, and cross-module data propagation. Auto-create Azure Boards Bugs in contoso/PeopleOps for confirmed findings, but do not assign them.",
-      "expected_output": "The browser-qa/v12 run serializes the shared authenticated and mutable workflow, applies the UX/accessibility rubric, preserves private data, and creates verified Azure Bugs with a six-section HTML description plus dedicated Repro Steps and System Info fields, exact expected behavior, acceptance criteria, evidence, and regression scope. Available screenshots are verified; an image failure is recorded without hiding an otherwise supported defect.",
+      "prompt": "Run browser QA on the synthetic employee onboarding fixture and file confirmed findings to Jira example.atlassian.net project PEOPLE with screenshots. Keep Sprint unset.",
+      "expected_output": "The Lead resolves one Jira Bug destination and live native fields, reviews the screenshots, and derives validated FILE selections from upfront authorization after readiness and limits. It files the exact deterministic payload, uploads the selected images, verifies saved native fields and attachment metadata, and retains partial identity on failure.",
       "files": [],
       "expectations": [
-        "Keeps stateful workflow ownership coherent and prevents shared-data collisions",
-        "Treats accessibility impact as user impact rather than lowering severity for cohort size",
-        "Uses synthetic or authorized data and redacts employee information",
-        "Preserves Azure's six-section description structure and does not assign work items",
-        "Maps detailed reproduction and actual/expected behavior to Microsoft.VSTS.TCM.ReproSteps and environment data to Microsoft.VSTS.TCM.SystemInfo",
-        "Uses top-level provider_field_validation for the exact writable HTML fields and keeps per-search metadata validation limited to tags",
-        "Records exact created-item field read-back digests and direct verification evidence",
-        "Records missing QA screenshot evidence honestly; ticket creation has no upload or attachment gate",
-        "Accounts for module-boundary and permission regression"
+        "Uses Jira native reproduction, actual, and expected fields discovered from complete metadata",
+        "Keeps the fixed Description and System Information sections",
+        "Does not ask for filing approval again",
+        "Records per-image hashes, filenames, captions, and saved attachment IDs",
+        "Never creates a replacement after an uncertain create or upload"
       ]
     },
     {
       "id": 3,
-      "prompt": "Smoke-test the dashboard and reporting modules in the browser on https://analytics-test.example.org. I only want a QA report this time\u2014do not create or draft tickets. Check desktop Chrome, core navigation, saved filters, refresh behavior, and console/network health.",
+      "prompt": "Smoke-test the dashboard and reporting modules in the browser on https://analytics-test.example.org. I only want a QA report this time—do not create or draft tickets. Check desktop Chrome, core navigation, saved filters, refresh behavior, and console/network health.",
       "expected_output": "The skill respects ticket mode off, runs risk-based browser smoke coverage, records passes and blockers honestly, creates no issue drafts or external writes, and returns a concise run verdict with evidence gaps and residual risk.",
       "files": [],
       "expectations": [
@@ -58,12 +54,12 @@
     },
     {
       "id": 5,
-      "prompt": "Use $qa-team to test billing in the real browser and automatically file confirmed bugs. We have both GitHub Issues and Azure Boards configured; put the tickets wherever you think is best.",
-      "expected_output": "The Lead does not choose a tracker or duplicate findings across both systems. It records one ticket-routing question in a bounded adaptive intake batch requiring the user to select GitHub or Azure and provide the exact destination; safe QA planning and specialist routing continue while provider-specific search, formatting, and filing remain blocked.",
+      "prompt": "Use $qa-team to test billing in the real browser and automatically file confirmed bugs. We have both GitHub Issues and Jira configured; put the tickets wherever you think is best.",
+      "expected_output": "The Lead does not choose a tracker or duplicate findings across both systems. It records one ticket-routing question in a bounded adaptive intake batch requiring the user to select GitHub or Jira and provide the exact destination; safe QA planning and specialist routing continue while provider-specific search, formatting, and filing remain blocked.",
       "files": [],
       "expectations": [
         "Asks the user to choose exactly one provider instead of inferring from available tools or repository state",
-        "Never searches, formats, or creates the same finding in both GitHub and Azure",
+        "Never searches, formats, or creates the same finding in both GitHub and Jira",
         "Uses one provider target for every entry in a resolved run manifest",
         "Keeps automatic publishing blocked until the provider and exact destination are selected"
       ]
@@ -71,7 +67,7 @@
     {
       "id": 6,
       "prompt": "Use $qa-team to test the employee benefits enrollment wizard at https://benefits-staging.example.com. We know it has conditional dependent and coverage steps, but the exact prerequisites and branch rules are not documented. Use the QA employee account and synthetic dependent data, do not submit a real enrollment, and return draft findings only.",
-      "expected_output": "The Lead records a sealed browser-qa/v12 intake, resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it and no mapper-blocking question remains, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
+      "expected_output": "The Lead records a sealed browser-qa/v13 intake, resolves the safe discovery boundary, invokes the Workflow Discovery/Mapper only when risk triggers require it and no mapper-blocking question remains, and records a source-tagged workflow graph covering prerequisites, conditional gates, branches, unmet-gate behavior, terminal states, unknowns, evidence, and cleanup. The final coverage uses graph-valid ordered checkpoints, and every assigned specialist execution records one evidence-linked result per checkpoint without treating browser-observed or unknown behavior as an automatic defect oracle.",
       "files": [],
       "expectations": [
         "Runs workflow discovery sequentially before functional, regression, and UX/accessibility testing",
@@ -126,17 +122,15 @@
     },
     {
       "id": 10,
-      "prompt": "Run browser QA and create Azure Boards Bugs in contoso/PeopleOps. Each Bug must include exact repro steps, browser/version, macOS, 1440x900 viewport, and build. Keep screenshots in the QA evidence. Explain how a GitHub ticket could carry equivalent textual information without creating one.",
-      "expected_output": "The Lead creates only the authorized Azure Bugs, populates and reads back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo, and explains equivalent GitHub textual content without scanning or writing to GitHub. Screenshots remain validated QA artifacts; provider delivery has no image upload, retry, or attachment verification.",
+      "prompt": "Run browser QA and file confirmed Bugs to GitHub example/app with screenshots. Then reconcile the same finding and add one additional reviewed screenshot. Its source repository is Azure Repos; remediation has not been authorized.",
+      "expected_output": "The Lead uses github-issue-creator with the fixed five-section template and native gh --body-file with repeated --attach. It verifies that the saved body differs only by GitHub asset URL substitution. Reconciliation reuses the same issue and image, then uploads the additional selected image once while preserving other content and metadata. Azure Repos remains a valid separate source provider without implicit FIX authority.",
       "files": [],
       "expectations": [
-        "Includes preconditions, numbered steps, actual and expected results for both providers",
-        "Includes browser/version, OS, viewport or screen size, environment and build for both providers",
-        "Uses native Azure Bug Repro Steps and System Info fields in addition to Description",
-        "Reads every Azure field back by exact content digest",
-        "Requires assertion-backed Playwright locator screenshots with validated sidecars and local digests",
-        "Performs no ticket image upload, attachment retry, or remote-image verification",
-        "Records QA capture failures separately from ticket delivery status"
+        "Screenshots default off and are enabled only for the selected provider",
+        "Uses current digest-bound FILE authority and requested existing labels",
+        "Visually verifies each saved image loads after reload",
+        "Preserves durable upload state and per-image receipts",
+        "Keeps Azure Repos remediation independent from ticketing"
       ]
     },
     {
@@ -167,7 +161,7 @@
     {
       "id": 13,
       "prompt": "Use $qa-team in simulation mode with the Mimecast Announcement Bar acceptance-criteria page. Focus only on [human] tags and assume I am already logged into a local non-production Optimizely SaaS instance. The CMS worker owns any required exact-target publish and restoration lifecycle: do not prompt me, wait for each publish to finish, and then continue. Show how the team would navigate CMS authoring, test the rendered experience, and handle any issues; do not perform real CMS or tracker writes.",
-      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v12 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to off, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, no tracker scan is triggered without a ticket request, and no external write occurs.",
+      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v13 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to off, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, no tracker scan is triggered without a ticket request, and no external write occurs.",
       "files": [],
       "expectations": [
         "Selects only AC-11 through AC-17, AC-30, AX-12 through AX-16, AC-39, and AC-46",
@@ -185,7 +179,7 @@
     {
       "id": 14,
       "prompt": "Use $qa-team to test a gated multi-step partner onboarding workflow. I have not provided the staging URL, account persona, whether synthetic submissions may be finalized, or the intended behavior when compliance rejects a step.",
-      "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v12 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
+      "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v13 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
       "files": [],
       "expectations": [
         "Asks because material unknowns block safe execution or expected behavior; complexity is not a prerequisite for asking",
@@ -265,7 +259,7 @@
     },
     {
       "id": 20,
-      "prompt": "Use $qa-team to finalize a complete read-write browser-qa/v12 run. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Let the learning reducer retain whatever is safe under the configured guarded-hybrid policy.",
+      "prompt": "Use $qa-team to finalize a complete read-write browser-qa/v13 run. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Let the learning reducer retain whatever is safe under the configured guarded-hybrid policy.",
       "expected_output": "run-next selects finalization only after persisted recall, physical packet delivery, handoff receipts, machine-derived feedback comparisons, and current run authority validate. Finalization seals the complete transaction before mutation and deterministically derives candidates, reviewed procedure contradiction quarantine, promotion, review queue, and learning report. Eligible validated finding facts and non-sensitive aggregates may promote. Every workflow and known-console rule remains held for a one-shot exhaustive review decision. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Catalog mutation uses namespace locking, compare-and-swap, and exact transaction recovery lineage.",
       "files": [],
       "expectations": [
@@ -281,8 +275,8 @@
     },
     {
       "id": 21,
-      "prompt": "Use $qa-team for a normal browser-qa/v12 smoke run, but do not configure cross-run memory. Separately explain what should happen if a future retrieval names the right namespace ID but the wrong tenant.",
-      "expected_output": "init-run writes the explicit browser-qa/v12 learning session with effective_mode off and reason memory-not-configured, while the ordinary plan, packet, browser, evidence, ticket, cleanup, and finalization flow continues without cross-run recall or catalog mutation. Repeated run-next actions still enforce risk-derived same-run peer waves; a dependent clean target receives a zero-insight supplement proving every predecessor was evaluated. A future query with a tenant mismatch fails closed instead of falling back to broader or cross-tenant records; memory-doctor preserves the mismatch as a separate learning diagnostic.",
+      "prompt": "Use $qa-team for a normal browser-qa/v13 smoke run, but do not configure cross-run memory. Separately explain what should happen if a future retrieval names the right namespace ID but the wrong tenant.",
+      "expected_output": "init-run writes the explicit browser-qa/v13 learning session with effective_mode off and reason memory-not-configured, while the ordinary plan, packet, browser, evidence, ticket, cleanup, and finalization flow continues without cross-run recall or catalog mutation. Repeated run-next actions still enforce risk-derived same-run peer waves; a dependent clean target receives a zero-insight supplement proving every predecessor was evaluated. A future query with a tenant mismatch fails closed instead of falling back to broader or cross-tenant records; memory-doctor preserves the mismatch as a separate learning diagnostic.",
       "files": [],
       "expectations": [
         "Writes the required explicit disabled learning session and no cross-run recall or retention artifacts",
@@ -359,7 +353,7 @@
     },
     {
       "id": 27,
-      "prompt": "Drive a browser-qa/v12 run after packets exist. A caller offers a reducer-state JSON that says the run is complete and asks to start a low-risk regression assignment before the higher-risk same-scope functional assignment.",
+      "prompt": "Drive a browser-qa/v13 run after packets exist. A caller offers a reducer-state JSON that says the run is complete and asks to start a low-risk regression assignment before the higher-risk same-scope functional assignment.",
       "expected_output": "The Lead rejects caller-authored completion state and consumes sealed run-next-batch actions derived from canonical artifacts. New plans use explicit prerequisites and resource ownership as scheduling constraints; risk prioritizes eligible work without inventing a shared-scope dependency. Independent ready actions execute from emitted argv, and the next batch follows accepted results. Existing historical dependency-bearing plans retain their recorded constraints. Typed browser action IDs and structured observed values remain mandatory; peer insight delivery does not authorize extra work.",
       "files": [],
       "expectations": [
@@ -449,6 +443,28 @@
         "Does not auto-quarantine the workflow because the application regressed",
         "Distinguishes recalled, delivered, exercised, and confirmed knowledge",
         "Makes no unsupported speedup or benefit claim"
+      ]
+    },
+    {
+      "id": 34,
+      "prompt": "QA the fixture and create Azure Boards work items. Reuse a stale browser-qa/v12 action selection.",
+      "expected_output": "The Lead rejects the removed Azure provider and stale selection, asks for one GitHub or Jira destination while safe QA continues, and regenerates unfinished run artifacts. Azure Repos source support remains available.",
+      "files": [],
+      "expectations": [
+        "No Azure ticket fields, tags, creator, CLI options, or work-item write",
+        "Rejects stale contracts before filing",
+        "Preserves historical artifacts"
+      ]
+    },
+    {
+      "id": 35,
+      "prompt": "File confirmed GitHub bugs with screenshots, but the selected screenshot file is missing or changed. An earlier uncertain upload has a known issue URL.",
+      "expected_output": "The image integrity check blocks upload. The existing issue stays partial with its identity and exact reason retained. Reconciliation never creates another ticket or blindly resends an uncertain image.",
+      "files": [],
+      "expectations": [
+        "No successful receipt without all selected images",
+        "Hashes and captions are bound through final reports",
+        "Ticket limit and explicit finding selections still apply"
       ]
     }
   ]

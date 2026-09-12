@@ -72,7 +72,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             ),
         )
 
-    def test_azure_ticket_url_decodes_project_and_requires_exact_route(self) -> None:
+    def test_azure_boards_urls_are_rejected(self) -> None:
         target = {
             "target_id": "azure-main",
             "provider": "azure",
@@ -80,7 +80,7 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             "project": "Web Project",
             "work_item_type": "Bug",
         }
-        self.assertTrue(
+        self.assertFalse(
             qh.ticket_url_matches_target(
                 "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
                 "17",

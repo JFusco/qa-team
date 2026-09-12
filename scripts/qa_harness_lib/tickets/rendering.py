@@ -1,7 +1,6 @@
-"""Provider-safe Markdown and HTML ticket rendering."""
+"""Provider-safe Markdown ticket rendering."""
 from __future__ import annotations
 
-import html
 import re
 from typing import Any, Iterable
 from urllib.parse import urlsplit
@@ -10,16 +9,11 @@ from ..core import canonical_json, canonical_text
 
 __all__ = [
     "display_json_value",
-    "html_list",
-    "html_text",
     "md_bullets",
     "md_escape",
     "md_numbered",
-    "render_azure_bug_repro_steps_html",
-    "render_azure_bug_system_info_html",
     "render_developer_action_board",
     "render_ticket_body",
-    "render_ticket_html",
     "ticket_context",
 ]
 
@@ -195,97 +189,13 @@ def render_ticket_body(
         f"Impact: {md_escape('; '.join(finding['impact_observations']))}"
     )
     expected = md_bullets(finding["expected_observations"])
-    if provider == "github":
-        return "\n\n".join(
-            [
-                f"## Summary\n\n{summary}",
-                f"## Context\n\n{context}",
-                f"## Details\n\n{details}",
-                f"## Expected Outcome\n\n{expected}\n\n**Acceptance Criteria**\n\n{md_bullets(criteria, checkbox=True)}",
-                f"## Additional Notes\n\n{notes}",
-            ]
-        )
-    return "\n\n".join(
-        [
-            f"## Summary\n\n{summary}",
-            f"## Context\n\n{context}",
-            f"## Details\n\n{details}",
-            f"## Expected Outcome\n\n{expected}",
-            f"## Acceptance Criteria\n\n{md_bullets(criteria, checkbox=True)}",
-            f"## Additional Notes\n\n{notes}",
-        ]
-    )
-
-
-def html_text(value: Any) -> str:
-    return html.escape(canonical_text(str(value)), quote=True)
-
-
-def html_list(items: Iterable[Any], *, ordered: bool = False) -> str:
-    values = list(items)
-    tag = "ol" if ordered else "ul"
-    if not values:
-        values = ["None recorded"]
-    return f"<{tag}>" + "".join(f"<li>{html_text(value)}</li>" for value in values) + f"</{tag}>"
-
-
-def render_ticket_html(
-    plan: dict[str, Any],
-    finding: dict[str, Any],
-    key: str,
-) -> str:
-    """Render Azure Boards content as escaped HTML with real section headings."""
-
-    identity = finding["identity"]
-    reproduction = finding["primary_reproduction"]
-    evidence_lines = [
-        f"{item['kind']}: {item['evidence_id']} — {item.get('path') or item.get('summary') or 'recorded'}"
-        for item in finding["evidence"]
-    ]
-    severity = finding.get("triage", {}).get("severity") if finding.get("triage") else finding["severity_proposals"][0]
-    resolved_context, resolved_notes = ticket_context(plan, finding)
-    summary = f"{finding['description']} Impact: {'; '.join(finding['impact_observations'])}"
-    context_items = [
-        f"Module: {identity['module_id']}",
-        f"Workflow: {identity['workflow_id']}",
-        f"Route/state: {identity['route_pattern']} / {identity['state_id']}",
-        *resolved_context,
-    ]
-    note_items = [
-        f"Severity: {severity}",
-        f"Confidence: {finding['confidence']}",
-        f"Occurrence: {finding['occurrence']['rate']}",
-        f"Impact: {'; '.join(finding['impact_observations'])}",
-        f"Workaround: {'; '.join(finding['workarounds']) if finding['workarounds'] else 'None recorded'}",
-        f"Related: {'; '.join(finding['related']) if finding['related'] else 'None recorded'}",
-        *resolved_notes,
-        f"QA run: {plan['run_id']}",
-        f"Finding key: {finding['finding_key']}",
-        f"Tracking key: {key}",
-    ]
-    return "".join(
-        [
-            "<h2>Summary</h2>",
-            f"<p>{html_text(summary)}</p>",
-            "<h2>Context</h2>",
-            html_list(context_items),
-            "<h2>Details</h2>",
-            "<h3>Preconditions</h3>",
-            html_list(reproduction["preconditions"]),
-            "<h3>Steps to reproduce</h3>",
-            html_list((step["action"] for step in reproduction["steps"]), ordered=True),
-            "<h3>Actual behavior</h3>",
-            html_list(finding["actual_observations"]),
-            "<h2>Expected Outcome</h2>",
-            html_list(finding["expected_observations"]),
-            "<h2>Acceptance Criteria</h2>",
-            html_list((criterion["outcome"] for criterion in finding["acceptance_criteria"])),
-            "<h2>Additional Notes</h2>",
-            html_list(note_items),
-            "<h3>Evidence</h3>",
-            html_list(evidence_lines),
-        ]
-    )
+    return "\n\n".join([
+        f"## Summary\n\n{summary}",
+        f"## Context\n\n{context}",
+        f"## Details\n\n{details}",
+        f"## Expected Outcome\n\n{expected}\n\n**Acceptance Criteria**\n\n{md_bullets(criteria, checkbox=True)}",
+        f"## Additional Notes\n\n{notes}",
+    ])
 
 
 def _table_cell(value: Any) -> str:
@@ -298,11 +208,7 @@ def _ticket_destination(target: dict[str, Any]) -> str:
     if target["provider"] == "github":
         identity = f"{target['owner']}/{target['repo']}"
         return f"GitHub {identity} (target {target['target_id']})"
-    identity = f"{target['organization']}/{target['project']}"
-    return (
-        f"Azure Boards {identity} "
-        f"({target['work_item_type']}; target {target['target_id']})"
-    )
+    raise ValueError("Unsupported ticket destination")
 
 
 def _fix_source(source: dict[str, Any]) -> str:
@@ -325,7 +231,6 @@ def _ticket_context_lines(context: dict[str, Any]) -> list[str]:
     lines = [
         f"Destination: {_ticket_destination(context['ticket_target'])}",
         f"Requested labels: {canonical_json(context['requested_labels'])}",
-        f"Requested tags: {canonical_json(context['requested_tags'])}",
     ]
     existing = context["existing_ticket"]
     if existing is not None:
@@ -379,10 +284,11 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
         )
     for item in review["items"]:
         draft = item["ticket_draft"]
-        if item.get("jira_attachments"):
+        screenshots = item.get("jira_attachments") or item.get("github_attachments")
+        if screenshots:
             lines.extend(["", f"### {item['action_id']} — Screenshots to attach", ""])
             lines.extend(f"- **{row['filename']}** — {row['caption']}"
-                         for row in item["jira_attachments"])
+                         for row in screenshots)
         if draft is None:
             continue
         context = item["action_context"]
@@ -422,46 +328,3 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
                 ]
             )
     return "\n".join(lines)
-
-
-def render_azure_bug_repro_steps_html(finding: dict[str, Any]) -> str:
-    """Render the dedicated Azure Bug Repro Steps field."""
-
-    reproduction = finding["primary_reproduction"]
-    evidence_lines = [
-        f"{item['kind']}: {item['evidence_id']} — {item.get('path') or item.get('summary') or 'recorded'}"
-        for item in finding["evidence"]
-    ]
-    description = (
-        f"{finding['description']} Impact: {'; '.join(finding['impact_observations'])}"
-    )
-    return "".join(
-        [
-            "<h3>Detailed finding</h3>",
-            f"<p>{html_text(description)}</p>",
-            "<h3>Preconditions</h3>",
-            html_list(reproduction["preconditions"]),
-            "<h3>Steps to reproduce</h3>",
-            html_list((step["action"] for step in reproduction["steps"]), ordered=True),
-            "<h3>Evidence</h3>",
-            html_list(evidence_lines),
-            "<h3>Acceptance criteria</h3>",
-            html_list((criterion["outcome"] for criterion in finding["acceptance_criteria"])),
-            "<h3>Actual behavior</h3>",
-            html_list(finding["actual_observations"]),
-            "<h3>Expected results</h3>",
-            html_list(finding["expected_observations"]),
-        ]
-    )
-
-
-def render_azure_bug_system_info_html(plan: dict[str, Any], finding: dict[str, Any]) -> str:
-    """Render the dedicated Azure Bug System Info field."""
-
-    resolved_context, _ = ticket_context(plan, finding)
-    return "".join(
-        [
-            "<h3>Test environment</h3>",
-            html_list(resolved_context),
-        ]
-    )

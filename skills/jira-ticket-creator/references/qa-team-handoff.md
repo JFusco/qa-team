@@ -44,8 +44,10 @@ ledger, tracker scan, manifest, action review/selection, ticket action, and trac
 key, plus `--attachment-bundle`, `--issue-url`, `--issue-id`, `--state`, `--out`, and
 `--issue-out`. It rederives current authority before invoking the standalone REST
 uploader. `--preflight` performs checks without uploading; `--api-gateway` uses the
-resolved cloud ID for a scoped token. Keep the same state file for the issue/bundle
-on retries. The subprocess reads existing environment credentials; none enter QA
+resolved cloud ID for a scoped token. Keep the same v2 state file for the issue on retries. A newly selected bundle may
+add images while retaining every previously selected filename and hash unchanged.
+Old v1 states are rejected and remain historical; reconcile their uploads before
+regenerating an unfinished run. The subprocess reads existing environment credentials; none enter QA
 artifacts. Authentication failures hold delivery without a browser fallback.
 See QA's [operator command example](../../../references/jira-cloud.md#direct-api-command).
 

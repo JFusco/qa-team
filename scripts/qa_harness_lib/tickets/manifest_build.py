@@ -19,14 +19,12 @@ from ..core import (
 )
 from ..execution.ledger import validate_ledger
 from .rendering import (
-    render_azure_bug_repro_steps_html,
-    render_azure_bug_system_info_html,
     render_ticket_body,
-    render_ticket_html,
 )
 from .jira import render_jira_fields
 from .jira_format import markdown as jira_markdown
 from .jira_attachments import finding_screenshots
+from .github_attachments import append_screenshots
 
 __all__ = ["build_manifest", "gate_reasons"]
 
@@ -90,7 +88,6 @@ def gate_reasons(
     if search and search.get("performed"):
         metadata_requested = bool(
             plan["contract"]["ticketing"].get("requested_labels")
-            or plan["contract"]["ticketing"].get("requested_tags")
         )
         if search["metadata_validation"] == "failed" or (
             metadata_requested and search["metadata_validation"] != "passed"
@@ -239,7 +236,7 @@ def _provider_payload(
     key: str,
     provider: str,
     mode: str,
-) -> tuple[str, str | None, str | None, dict[str, Any] | None]:
+) -> tuple[str, str | None]:
     plain_title = canonical_text(finding["title"])
     title = (
         f"[Bug] {plain_title}"
@@ -253,22 +250,9 @@ def _provider_payload(
     )
     if provider == "jira" and mode != "off":
         body_markdown = jira_markdown(render_jira_fields(plan, finding, key)["description"])
-    body_html = render_ticket_html(plan, finding, key) if provider == "azure" else None
-    azure_fields = None
-    if provider == "azure" and mode != "off":
-        target = plan["contract"]["ticketing"]["target"]
-        azure_fields = {"System.Description": body_html}
-        if canonical_text(target["work_item_type"]).casefold() == "bug":
-            azure_fields.update(
-                {
-                    "Microsoft.VSTS.TCM.ReproSteps": render_azure_bug_repro_steps_html(finding),
-                    "Microsoft.VSTS.TCM.SystemInfo": render_azure_bug_system_info_html(plan, finding),
-                }
-            )
     if mode == "off":
         body_markdown = None
-        body_html = None
-    return title, body_markdown, body_html, azure_fields
+    return title, body_markdown
 
 
 def _build_manifest_entry(
@@ -287,7 +271,7 @@ def _build_manifest_entry(
         else digest("qa", {"finding_key": finding["finding_key"], "ticket_target": "unresolved"})
     )
     provider = target["provider"] if target else "unresolved"
-    title, body_markdown, body_html, azure_fields = _provider_payload(
+    title, body_markdown = _provider_payload(
         plan, finding, key, provider, mode
     )
     reasons = gate_reasons(
@@ -301,10 +285,8 @@ def _build_manifest_entry(
         {
             "title": title,
             "body_markdown": body_markdown,
-            "body_html": body_html,
             "finding_source": finding,
             "requested_labels": ticketing.get("requested_labels", []),
-            "requested_tags": ticketing.get("requested_tags", []),
             "target": target,
         }
     ):
@@ -312,7 +294,7 @@ def _build_manifest_entry(
     if search and search.get("performed") and canonical_text(search["exact_title"]) != title:
         reasons.append("G018_TRACKER_TITLE_QUERY_MISMATCH")
     current, legacy, title_only, opened, closed = _search_parts(finding, target, key, search)
-    metadata_requested = bool(ticketing.get("requested_labels") or ticketing.get("requested_tags"))
+    metadata_requested = bool(ticketing.get("requested_labels"))
     if metadata_requested and len(opened) == 1 and len(current) == 1 and not legacy:
         if opened[0].get("requested_metadata_satisfied") is not True:
             reasons.append("G020_REUSE_METADATA_NOT_VERIFIED")
@@ -338,10 +320,7 @@ def _build_manifest_entry(
         "severity": severity,
         "title": title,
         "body_markdown": body_markdown,
-        "body_html": body_html,
-        "azure_fields": azure_fields,
         "requested_labels": ticketing.get("requested_labels", []),
-        "requested_tags": ticketing.get("requested_tags", []),
         "dedupe": {
             "query": f'"Tracking key: {key}"',
             "search_performed": bool(search and search.get("performed")),
@@ -363,6 +342,17 @@ def _build_manifest_entry(
             "partial-or-verification-mismatch": "record-partial-do-not-create-replacement",
         },
     }
+    if provider == "github" and mode != "off":
+        screenshots = finding_screenshots(plan, finding, "github")
+        if screenshots:
+            entry["github_attachments"] = screenshots
+            entry["body_markdown"] = append_screenshots(entry["body_markdown"], screenshots)
+        entry["retry_policy"]["no_exact_key_after_search"] = "hold-uncertain-create-until-reconciled"
+    if (provider in {"github", "jira"} and mode != "off"
+            and ticketing.get(f"{provider}_screenshots") == "finding-evidence"
+            and not finding_screenshots(plan, finding, provider)):
+        entry["reason_codes"] = sorted(set(entry["reason_codes"] + ["G026_SCREENSHOT_EVIDENCE_MISSING"]))
+        entry["operation"], entry["eligible"] = "hold", False
     if provider == "jira" and mode != "off":
         entry["jira_fields"] = render_jira_fields(plan, finding, key)
         screenshots = finding_screenshots(plan, finding)

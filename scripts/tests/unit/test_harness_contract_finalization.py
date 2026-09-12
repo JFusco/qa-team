@@ -146,9 +146,10 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertEqual("actions-ready", report["tickets"]["status"])
         self.assertEqual("pending", report["tickets"]["findings"][0]["disposition"])
         self.assertEqual(
-            "select-developer-actions",
+            "derive-intake-filing-selection",
             report["tickets"]["next_action"]["kind"],
         )
+        self.assertFalse(report["tickets"]["next_action"]["required"])
 
     def test_final_report_names_an_invoked_mapper_separately(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -549,7 +550,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         )
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(mixed)
-        self.assertIn("provider-incompatible", caught.exception.message)
+        self.assertIn("unknown field", caught.exception.message)
 
         multiple = copy.deepcopy(self.plan)
         multiple["contract"]["ticketing"]["target"] = [
@@ -565,7 +566,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError):
             qh.validate_plan(multiple)
 
-    def test_azure_target_rejects_noncanonical_whitespace(self) -> None:
+    def test_azure_boards_target_is_rejected(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["contract"]["ticketing"]["target"] = {
             "target_id": "azure-main",
@@ -576,7 +577,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         }
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(plan)
-        self.assertIn("canonical whitespace", caught.exception.message)
+        self.assertIn("unknown field", caught.exception.message)
 
     def test_unneeded_roles_are_not_required_or_packetized(self) -> None:
         value = copy.deepcopy(self.plan)

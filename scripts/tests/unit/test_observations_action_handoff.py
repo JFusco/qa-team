@@ -211,10 +211,7 @@ def minimal_review_inputs() -> tuple[dict, dict, dict]:
         "severity": "high",
         "title": "[Bug] Interview context request returns 404",
         "body_markdown": "## Summary\n\nComplete draft body.",
-        "body_html": None,
-        "azure_fields": None,
         "requested_labels": ["bug", "qa"],
-        "requested_tags": [],
         "dedupe": {
             "search_performed": True,
             "matched_external_id": None,
@@ -491,7 +488,6 @@ class DeveloperActionTests(unittest.TestCase):
         self.assertNotIn("Attachments:", rendered)
         self.assertIn("Destination: GitHub example/app (target github-main)", rendered)
         self.assertIn('Requested labels: ["bug","qa"]', rendered)
-        self.assertIn("Requested tags: []", rendered)
         self.assertEqual(manifest_target, review["ticket_target"])
 
     def test_existing_ticket_identity_is_visible_and_sealed(self) -> None:
@@ -523,7 +519,7 @@ class DeveloperActionTests(unittest.TestCase):
             rendered,
         )
 
-    def test_azure_fix_displays_exact_target_metadata_and_source_authority(self) -> None:
+    def test_github_ticketing_preserves_azure_repos_fix_authority(self) -> None:
         plan, ledger, manifest = minimal_review_inputs()
         source = {
             "provider": "azure-repos",
@@ -538,27 +534,6 @@ class DeveloperActionTests(unittest.TestCase):
             "mode": "auto",
             "source_repository": source,
         }
-        manifest["target"] = {
-            "target_id": "azure-main",
-            "provider": "azure",
-            "organization": "ExampleOrg",
-            "project": "Web-App",
-            "work_item_type": "Bug",
-        }
-        manifest["entries"][0]["requested_labels"] = []
-        manifest["entries"][0]["requested_tags"] = ["Customer Impact", "QA"]
-        body_html = "<h2>Summary</h2><p>Complete Azure draft body.</p>"
-        manifest["entries"][0].update(
-            {
-                "body_markdown": None,
-                "body_html": body_html,
-                "azure_fields": {
-                    "System.Description": body_html,
-                    "Microsoft.VSTS.TCM.ReproSteps": "<h3>Steps</h3>",
-                    "Microsoft.VSTS.TCM.SystemInfo": "<h3>Environment</h3>",
-                },
-            }
-        )
         with mock.patch("qa_harness_lib.tickets.action_review.validate_ledger"), mock.patch(
             "qa_harness_lib.tickets.action_review.validate_manifest"
         ):
@@ -569,10 +544,9 @@ class DeveloperActionTests(unittest.TestCase):
         self.assertEqual(source, item["action_context"]["fix_source_repository"])
         rendered = render_developer_action_board(review)
         self.assertIn(
-            "Destination: Azure Boards ExampleOrg/Web-App (Bug; target azure-main)",
+            "Destination: GitHub example/app (target github-main)",
             rendered,
         )
-        self.assertIn('Requested tags: ["Customer Impact","QA"]', rendered)
         self.assertIn(
             "FIX source: Azure Repos ExampleOrg/Web-App/Frontend; "
             f"path=/tmp/example-azure-app; base=main@{'b' * 40}",
