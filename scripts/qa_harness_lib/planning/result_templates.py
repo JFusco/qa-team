@@ -69,7 +69,7 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
                             "observed_tracking_key": None,
                             "key_evidence": None,
                             "requested_metadata_satisfied": False,
-                            "observed_metadata": {"labels": [], "tags": []},
+                            "observed_metadata": {"labels": []},
                         }
                     ],
                 }

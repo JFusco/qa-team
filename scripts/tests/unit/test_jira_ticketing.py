@@ -261,7 +261,7 @@ class JiraTicketTests(unittest.TestCase):
                  "state": "open", "title": scan["searches"][0]["exact_title"], "key_match": True,
                  "legacy_key_match": False, "title_match": True, "observed_tracking_key": key,
                  "key_evidence": "connector:WEB-12:description", "requested_metadata_satisfied": True,
-                 "observed_metadata": {"labels": ["qa-team", key], "tags": []}}
+                 "observed_metadata": {"labels": ["qa-team", key]}}
         scan["searches"][0]["matches"] = [match]
         manifest = qh.build_manifest(plan, ledger, scan)
         self.assertEqual("reuse", manifest["entries"][0]["operation"])

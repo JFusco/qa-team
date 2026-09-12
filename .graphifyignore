@@ -4,6 +4,7 @@ graphify-out/
 node_modules/
 .qa-runs/
 .qa/
+/docs/evidence/
 .claude/
 .codex/
 .cursor/

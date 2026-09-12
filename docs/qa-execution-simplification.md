@@ -1,5 +1,7 @@
 # QA execution simplification
 
+This is a historical execution record. Its ticket-provider and screenshot rules are superseded by [GitHub and Jira ticketing with verified screenshots](github-jira-ticketing-verification.md); current operator guidance is in [findings and ticketing](../references/findings-and-ticketing.md).
+
 Tracking: [JFusco/qa-team#41](https://github.com/JFusco/qa-team/issues/41). The original implementation branch, `codex/qa-execution-simplification`, was based on `origin/main` at `731a635` and merged through pull request 42. The ticket screenshot cleanup is implemented on `codex/remove-ticket-screenshot-remnants`, based on `origin/main` at `867bdf8`. The original working tree and its existing changes were preserved. Operator documentation: [Glean project 16](https://app.glean.com/projects/16).
 
 ## Decisions and implementation

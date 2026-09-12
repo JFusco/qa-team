@@ -171,6 +171,22 @@ class JiraUploadRecoveryTests(unittest.TestCase):
         self.assertEqual(1, len(self.client.posts))
         self.assertEqual(PNG, self.client.posts[0][3])
 
+    def test_additional_reviewed_image_reuses_saved_progress_and_uploads_once(self):
+        self.assertTrue(self.run_upload()["complete"])
+        second = self.root / "second.png"
+        second.write_bytes(PNG + b"additional-unit-image")
+        extra = stage_screenshots([{"evidence_id": "extra", "caption": "Additional reviewed test view",
+            "redaction_status": "reviewed-safe", "path": str(second)}], self.root / "staged")
+        self.bundle["files"].extend(extra["files"])
+        result = self.run_upload()
+        self.assertTrue(result["complete"])
+        self.assertEqual(1, len(result["created_attachment_ids"]))
+        self.assertTrue(self.run_upload()["complete"])
+        self.assertEqual(2, len(self.client.posts))
+        self.bundle["files"].pop(0)
+        with self.assertRaises(ValueError):
+            self.run_upload()
+
     def test_timeout_after_commit_reconciles_without_resending(self):
         self.client.mode = "timeout-committed"
         self.assertTrue(self.run_upload()["complete"])

@@ -18,7 +18,7 @@ It is designed for hands-on testing of web applications. Ticket-only runs do not
 - Automatically recalls, delivers, audits, and retains bounded QA knowledge when an ignored project-local learning configuration enables it.
 - Assigns each physical agent an explicit model and effort, emits minimal context packets, and records invocation and byte-count cost proxies.
 - Resolves human CMS authoring against one executable adapter catalog, then gives a dedicated worker only the selected profile, exact tenant boundary, generated lifecycle, and read-only corroboration allowlist.
-- Drafts or safely files deduplicated issues to the user-selected GitHub or Azure destination.
+- Drafts or safely files deduplicated issues to the user-selected GitHub or Jira destination, optionally with verified screenshots.
 - Optionally carries validated findings through isolated root-cause fixes, deterministic draft PRs, and independent browser retests.
 
 ## Team roles
@@ -125,7 +125,7 @@ To uninstall, remove only the global symlink for each installed agent. Use the m
 
 If setup cannot auto-detect a root, pass the agent name explicitly. If it reports a conflict, inspect that destination and move or remove it yourself only when you are sure it is stale. If the checkout moved, remove the broken skill link and rerun setup from its new permanent location. For discovery problems, confirm the link resolves to this checkout and restart the agent.
 
-The QA harness uses only the Python standard library. Screenshot capture uses the repository-pinned Playwright/Chromium runtime; run `pnpm run capture:doctor` when setup or browser launch fails. Browser exploration requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Azure tooling is required for every selected provider operation, including a `FILE` selected from an initially `draft` run and any `FILE` or `FIX` selected from an authorized `auto` run.
+The QA harness uses only the Python standard library. Screenshot capture uses the repository-pinned Playwright/Chromium runtime; run `pnpm run capture:doctor` when setup or browser launch fails. Browser exploration requires a Codex environment with subagents and an interactive browser that exposes console and network evidence. Authenticated GitHub or Jira tooling for tickets, and GitHub or Azure Repos tooling for remediation is required for every selected provider operation, including a `FILE` selected from an initially `draft` run and any `FILE` or `FIX` selected from an authorized `auto` run.
 
 ## Use
 
@@ -136,6 +136,8 @@ Use $qa-team to smoke-test checkout at https://staging.example.test
 with the QA buyer account. Do not place real orders. Cover Chrome desktop
 and keyboard accessibility, and use draft ticket mode.
 ```
+
+Name one GitHub repository or Jira site/project and whether to draft or file findings at intake. For example: “QA checkout and file confirmed bugs to GitHub owner/repo with screenshots.” The Lead reviews evidence and duplicates, then derives FILE selections from that authorization after readiness and ticket limits. Explicit finding choices take precedence; code fixes need separate authorization. Missing destination information holds filing while safe QA continues. Screenshots default to off; “with screenshots” enables only the chosen provider. GitHub uploads require a `gh` version with `issue create/edit --attach` support. See [ticketing guidance](references/findings-and-ticketing.md) and the [real GitHub/Jira acceptance results](docs/github-jira-ticketing-verification.md).
 
 The Lead asks only when a recognized complexity signal coexists with a material unknown affecting safety, expected behavior, coverage, or routing. It resolves requirements, repository facts, and safely observable browser facts first; then it asks related batches of at most three questions. Access and safety blockers are handled before discovery. An insufficiently documented complex workflow can then use the mapper to learn the reachable path, followed by at most one evidence-linked product-decision batch. Open answers gate only the affected mapper, role, case, or ticket operation, so independent QA continues.
 
@@ -169,7 +171,7 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" run-next \
   --run-dir "$QA_RUN_DIR" --evaluated-at 2026-09-10T14:05:00Z
 ```
 
-`init-run` seals session authority and performs configured expiry maintenance. `run-next` first obtains and validates intake. In learning-enabled `read-only` and `read-write` v12 runs, its pre-plan gate creates and validates the singleton `learning/mapper-query.json` plus `learning/mapper-results.json` before `plan.json` may be materialized. When the Mapper role is required, those artifacts bind the exact pre-discovery intake delivered by the persisted `mapper-packet`; discovery may then produce a later valid intake revision for the final plan. The reducer next requires the Workflow Mapper's sealed `mapper-result.json`, including the structured discovery evidence and workflow graph, then emits the exact `validate --kind mapper-result` command that persists immutable `orchestration/mapper-validation.json`. No final plan is accepted until its discovery and workflows exactly equal that receipt-bound result. When the Mapper is not required, recall binds the final intake directly and neither Mapper execution artifact exists. The singleton Mapper recall is never refreshed or replaced.
+`init-run` seals session authority and performs configured expiry maintenance. `run-next` first obtains and validates intake. In learning-enabled `read-only` and `read-write` v13 runs, its pre-plan gate creates and validates the singleton `learning/mapper-query.json` plus `learning/mapper-results.json` before `plan.json` may be materialized. When the Mapper role is required, those artifacts bind the exact pre-discovery intake delivered by the persisted `mapper-packet`; discovery may then produce a later valid intake revision for the final plan. The reducer next requires the Workflow Mapper's sealed `mapper-result.json`, including the structured discovery evidence and workflow graph, then emits the exact `validate --kind mapper-result` command that persists immutable `orchestration/mapper-validation.json`. No final plan is accepted until its discovery and workflows exactly equal that receipt-bound result. When the Mapper is not required, recall binds the final intake directly and neither Mapper execution artifact exists. The singleton Mapper recall is never refreshed or replaced.
 
 `run-next` next emits the plan input and its exact `agent-packets` command. Before creating specialist packets, `agent-packets` validates the persisted Mapper packet and intake/query/results digest chain plus the final intake's valid ancestry for a Mapper-required run; without a Mapper packet, it validates recall directly against the final intake. Plan-phase recall then independently binds the final plan and its intake. Missing, partial, or tampered Mapper lineage fails closed at this packet-generation gate. If the lineage is damaged only after packets or product execution exist, product finalization remains available while learning is blocked and catalog writes are forbidden. Effective mode `off` neither creates nor requires that lineage.
 
@@ -224,7 +226,7 @@ The harness validates run records and phase transitions and atomically persists 
 ```text
 stable .qa/runs/<run-id> -> sealed learning session -> adaptive intake
      -> enabled singleton Mapper recall -> conditional Mapper packet/discovery
-     -> final sealed intake with validated ancestry -> browser-qa/v12 plan
+     -> final sealed intake with validated ancestry -> browser-qa/v13 plan
      -> independent plan query -> selection -> compacted packet bindings
      -> run-next -> exact execution action from sealed packet queue -> bounded browser call
      -> validated predecessor proof -> optional typed peer insights -> later risk wave
@@ -240,7 +242,7 @@ stable .qa/runs/<run-id> -> sealed learning session -> adaptive intake
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v12` and `browser-qa-memory/v3`. Runs use `.qa/runs/<run-id>/`; versions live inside artifacts, never in directory names. Older run and catalog files are ignored by learning and rejected when submitted as current input. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
+The current harness accepts only `browser-qa/v13` and `browser-qa-memory/v3`. Runs use `.qa/runs/<run-id>/`; versions live inside artifacts, never in directory names. Older run and catalog files are ignored by learning and rejected when submitted as current input. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
 
 Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-5.6-luna` with `low` effort. Dispatch happens before browser ownership so the delegated runtime itself is the capability preflight. A `gpt-5.6-terra`/`medium` browser assignment is valid only when `model-capability-escalate` records a genuine pre-execution Luna rejection, explicit user authorization, the same roles and case IDs, and a different agent. A model visible in the UI picker may still be unavailable to delegated agents and is not proof by itself. Browser ownership, timeouts, accessibility trees, extension surfaces, receipts, and tool failures never qualify. Fixer work uses Terra/medium under its separate remediation contract. Each worker receives one physical packet file with `fork_turns: "none"`; CMS packets additionally contain only the resolved adapter, tenant preflight, allowed records and actors, exact target, read-only operations, forbidden operations, and generated phase machine.
 

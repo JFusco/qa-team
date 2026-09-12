@@ -229,9 +229,8 @@ def _validate_tracker_match(
         expect_bool(match["requested_metadata_satisfied"], f"{match_path}.requested_metadata_satisfied")
     if "observed_metadata" in match:
         metadata = expect_object(match["observed_metadata"], f"{match_path}.observed_metadata")
-        expect_keys(metadata, f"{match_path}.observed_metadata", required={"labels", "tags"})
+        expect_keys(metadata, f"{match_path}.observed_metadata", required={"labels"})
         expect_string_list(metadata["labels"], f"{match_path}.observed_metadata.labels")
-        expect_string_list(metadata["tags"], f"{match_path}.observed_metadata.tags")
     if match.get("requested_metadata_satisfied") is True:
         if "observed_metadata" not in match:
             fail(
@@ -240,8 +239,7 @@ def _validate_tracker_match(
             )
         observed = match["observed_metadata"]
         requested_labels = set(plan["contract"]["ticketing"].get("requested_labels", []))
-        requested_tags = set(plan["contract"]["ticketing"].get("requested_tags", []))
-        if requested_labels - set(observed["labels"]) or requested_tags - set(observed["tags"]):
+        if requested_labels - set(observed["labels"]):
             fail(
                 "observed metadata does not satisfy requested tracker metadata",
                 f"{match_path}.requested_metadata_satisfied",
@@ -451,13 +449,20 @@ def validate_ticket_record_against_manifest(
             )
     if operation == "create" and status == "created":
         requested_labels = set(entry["requested_labels"])
-        requested_tags = set(entry["requested_tags"])
-        if requested_labels - set(item.get("applied_labels", [])) or requested_tags - set(item.get("applied_tags", [])):
+        if requested_labels - set(item.get("applied_labels", [])):
             reject(
                 "TICKET_METADATA_MISMATCH",
-                "created ticket result does not verify all requested labels and tags",
+                "created ticket result does not verify all requested labels",
             )
     target = manifest.get("target")
+    if (entry.get("github_attachments") and status != "failed") or "github_attachment_receipts" in item:
+        from .github_attachments import validate_attachment_receipts as validate_github_receipts
+
+        if manifest.get("target", {}).get("provider") != "github" or status == "failed":
+            reject("GITHUB_SCREENSHOT_RECEIPTS_UNEXPECTED", "GitHub receipts require a known GitHub issue")
+        validate_github_receipts(entry.get("github_attachments", []), item.get("github_attachment_receipts", []),
+                                item.get("url", ""), complete=should_be_verified,
+                                path=path + ".github_attachment_receipts")
     field_records = item.get("verified_fields", [])
     if (entry.get("jira_attachments") and status != "failed") or "jira_attachment_receipts" in item:
         from .jira_attachments import validate_attachment_receipts
@@ -474,10 +479,10 @@ def validate_ticket_record_against_manifest(
         operation == "create"
         and status == "created"
         and target
-        and target["provider"] in {"azure", "jira"}
+        and target["provider"] == "jira"
     )
     if fields_create:
-        expected_fields = entry.get("jira_fields") or entry.get("azure_fields") or {}
+        expected_fields = entry.get("jira_fields") or {}
         observed = {
             field["reference_name"]: field["content_digest"]
             for field in field_records
@@ -489,7 +494,7 @@ def validate_ticket_record_against_manifest(
         if observed != expected_digests or not field_evidence:
             reject(
                 "TICKET_FIELD_VERIFICATION_MISMATCH",
-                "created Jira or Azure ticket requires exact read-back proof for every manifest field",
+                "created Jira ticket requires exact read-back proof for every manifest field",
                 details={
                     "expected_fields": sorted(expected_digests),
                     "verified_fields": sorted(observed),
@@ -498,7 +503,7 @@ def validate_ticket_record_against_manifest(
     elif field_records or field_evidence:
         reject(
             "TICKET_FIELD_VERIFICATION_UNEXPECTED",
-            "provider field verification is allowed only for a created Jira or Azure ticket",
+            "provider field verification is allowed only for a created Jira ticket",
         )
     if target and target["provider"] == "jira" and status in {"created", "reused", "partial"}:
         issue_id = item.get("jira_issue_id", "")
@@ -553,11 +558,11 @@ def validate_ticket_results(
                 "external_id",
                 "message",
                 "applied_labels",
-                "applied_tags",
                 "verified_fields",
                 "field_verification_evidence",
                 "jira_issue_id",
                 "jira_attachment_receipts",
+                "github_attachment_receipts",
             },
         )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")
@@ -583,7 +588,6 @@ def validate_ticket_results(
                 "url",
                 "external_id",
                 "applied_labels",
-                "applied_tags",
                 "verified_fields",
                 "field_verification_evidence",
             } & set(item)
@@ -593,7 +597,7 @@ def validate_ticket_results(
                     item_path,
                     details=sorted(remote_state_fields),
                 )
-        for field in ("applied_labels", "applied_tags"):
+        for field in ("applied_labels",):
             if field in item:
                 expect_string_list(item[field], f"{item_path}.{field}")
         seen_verified_fields: set[str] = set()

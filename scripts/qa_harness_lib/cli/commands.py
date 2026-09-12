@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any, Callable
 from datetime import datetime, timezone
 
@@ -410,7 +411,12 @@ def _action_selection(args: Any, emit: Emit) -> int:
         manifest=manifest,
         scan=scan,
     )
-    selection = build_action_selection_from_input(review, read_json(args.input))
+    if args.from_intake:
+        from ..tickets.action_review import build_intake_action_selection
+
+        selection = build_intake_action_selection(plan, ledger, manifest, review, scan)
+    else:
+        selection = build_action_selection_from_input(review, read_json(args.input))
     validate_action_selection(
         selection,
         review,
@@ -460,12 +466,12 @@ def _ticket_record(args: Any, ticket_action: dict[str, Any]) -> dict[str, Any]:
             record[field] = value
     if args.applied_label:
         record["applied_labels"] = sorted(set(args.applied_label))
-    if args.applied_tag:
-        record["applied_tags"] = sorted(set(args.applied_tag))
     if args.verified_field:
         record["verified_fields"] = parse_verified_field_arguments(args.verified_field)
     if args.field_verification_evidence is not None:
         record["field_verification_evidence"] = args.field_verification_evidence
+    if getattr(args, "github_attachment_receipts", None) is not None:
+        record["github_attachment_receipts"] = read_json(args.github_attachment_receipts)
     if getattr(args, "jira_attachment_receipts", None) is not None:
         record["jira_attachment_receipts"] = read_json(args.jira_attachment_receipts)
     return record
@@ -806,7 +812,83 @@ def _jira_upload_screenshots(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def _github_action_file(args: Any) -> dict[str, Any]:
+    from ..core import verify_artifact_seal
+    from ..tickets.ticket_action import TICKET_ACTION_SCHEMA_VERSION
+
+    action = read_json(args.ticket_action)
+    verify_artifact_seal(action, "ticket-action:$")
+    if (action.get("schema_version") != TICKET_ACTION_SCHEMA_VERSION or action.get("kind") != "ticket-action"
+            or action.get("selected_action") != "FILE" or action.get("provider_operation") not in {"create", "reuse"}
+            or action.get("provider_payload", {}).get("provider") != "github"):
+        fail("command requires a sealed GitHub FILE action", "ticket-action:$")
+    validate_ticket_target(action["provider_payload"]["target"], "ticket-action:$.target")
+    return action
+
+
+def _github_stage_screenshots(args: Any, emit: Emit) -> int:
+    from ..tickets.github_attachments import stage_action_screenshots
+
+    action = _github_action_file(args)
+    bundle = stage_action_screenshots(action["provider_payload"], args.artifacts_root, args.stage_dir)
+    atomic_write_json(args.out, bundle)
+    emit({"ok": True, "output": str(args.out), "screenshots": len(bundle["files"])})
+    return EXIT_OK
+
+
+def _github_verify(args: Any, emit: Emit) -> int:
+    from ..tickets.github_attachments import verify_action_screenshots
+
+    action = _github_action_file(args)
+    payload, issue = action["provider_payload"], read_json(args.issue)
+    receipts = verify_action_screenshots(payload, read_json(args.attachment_bundle), issue,
+                                        expected_body=payload.get("body_markdown"))
+    if action["provider_operation"] == "create" and issue["title"] != payload["title"]:
+        fail("GitHub title differs from the selected title", "github-verify:$")
+    result = {"tracking_key": payload["tracking_key"], "ticket_action_digest": document_digest(action),
+              "status": "created" if action["provider_operation"] == "create" else "reused",
+              "verified": True, "url": issue["url"], "external_id": str(issue["number"]),
+              "applied_labels": [row["name"] for row in issue["labels"]], "github_attachment_receipts": receipts}
+    atomic_write_json(args.out, result)
+    emit(result)
+    return EXIT_OK
+
+
+def _github_publish(args: Any, emit: Emit) -> int:
+    from ..tickets.github_delivery import GitHub, publish
+
+    def current_action() -> dict[str, Any]:
+        plan, _, _, ledger, scan = _ledger_context(args)
+        manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+        return load_ticket_action_authority(args, plan, ledger, manifest, scan, args.tracking_key)[3]
+
+    action = current_action()
+    def revalidate() -> None:
+        if document_digest(current_action()) != document_digest(action):
+            fail("GitHub authority changed before publishing", "github-publish:$")
+
+    bundle = read_json(args.attachment_bundle)
+    inputs = {value.resolve() for name, value in vars(args).items()
+              if isinstance(value, Path) and name not in {"state", "out", "issue_out"}}
+    inputs |= {args.attachment_bundle.resolve(), args.ticket_action.resolve(),
+              *(Path(row["path"]).resolve() for row in bundle.get("files", []))}
+    outputs = [args.state, args.out, args.issue_out, args.state.with_name(args.state.name + ".lock")]
+    if (len({path.resolve() for path in outputs}) != len(outputs)
+            or inputs & {path.resolve() for path in outputs} or any(path.is_symlink() for path in outputs)):
+        fail("GitHub state and outputs must be distinct from inputs and cannot be symlinks", "github-publish:$")
+    result, issue = publish(action, bundle, args.state, client=GitHub(saved_login=args.use_saved_login),
+                            revalidate=revalidate, preflight=args.preflight)
+    atomic_write_json(args.out, result)
+    if issue is not None:
+        atomic_write_json(args.issue_out, issue)
+    emit(result)
+    return EXIT_OK if result["status"] in {"ready", "created", "reused"} else EXIT_GATE
+
+
 COMMANDS = {
+    "github-stage-screenshots": _github_stage_screenshots,
+    "github-verify": _github_verify,
+    "github-publish": _github_publish,
     "jira-target": _jira_target,
     "jira-verify": _jira_verify,
     "jira-stage-screenshots": _jira_stage_screenshots,

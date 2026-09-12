@@ -74,6 +74,23 @@ def add_jira_parsers(sub: Any) -> None:
     upload_parser.add_argument("--api-gateway", action="store_true", help="use the resolved cloud ID for a scoped API token")
 
 
+def add_github_parsers(sub: Any) -> None:
+    stage = sub.add_parser("github-stage-screenshots", help="stage the selected GitHub screenshots")
+    for option in ("ticket-action", "artifacts-root", "stage-dir", "out"):
+        stage.add_argument(f"--{option}", type=Path, required=True)
+    verify = sub.add_parser("github-verify", help="verify saved GitHub content and screenshots")
+    for option in ("ticket-action", "issue", "attachment-bundle", "out"):
+        verify.add_argument(f"--{option}", type=Path, required=True)
+    publish = sub.add_parser("github-publish", help="publish the selected GitHub issue with exact screenshots")
+    _add_ledger_arguments(publish)
+    for option in ("tracker-scan", "manifest", "action-review", "action-selection", "ticket-action",
+                   "attachment-bundle", "state", "out", "issue-out"):
+        publish.add_argument(f"--{option}", type=Path, required=True)
+    publish.add_argument("--tracking-key", required=True)
+    publish.add_argument("--preflight", action="store_true")
+    publish.add_argument("--use-saved-login", action="store_true", help="explicitly use gh's saved login instead of environment tokens")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = JsonArgumentParser(description=__doc__)
     sub = parser.add_subparsers(
@@ -181,6 +198,7 @@ def build_parser() -> argparse.ArgumentParser:
     key_parser.add_argument("--ticket-target-file", type=Path)
 
     add_jira_parsers(sub)
+    add_github_parsers(sub)
 
     merge_parser = sub.add_parser("merge", help="merge immutable specialist handoffs")
     merge_parser.add_argument("--plan", type=Path, required=True)
@@ -235,15 +253,15 @@ def build_parser() -> argparse.ArgumentParser:
     record_parser.add_argument("--jira-issue-id")
     record_parser.add_argument("--jira-attachment-receipts", type=Path,
                                help="JSON array of verified Jira screenshot receipts")
+    record_parser.add_argument("--github-attachment-receipts", type=Path)
     record_parser.add_argument("--message")
     record_parser.add_argument("--applied-label", action="append", default=[])
-    record_parser.add_argument("--applied-tag", action="append", default=[])
     record_parser.add_argument(
         "--verified-field",
         action="append",
         default=[],
         metavar="REFERENCE_NAME=SHA256",
-        help="record one Jira or Azure field read-back digest",
+        help="record one Jira field read-back digest",
     )
     record_parser.add_argument("--field-verification-evidence")
 
@@ -474,12 +492,9 @@ def _add_action_parsers(sub: Any) -> None:
     selection_parser.add_argument("--manifest", type=Path, required=True)
     selection_parser.add_argument("--tracker-scan", type=Path)
     selection_parser.add_argument("--review", type=Path, required=True)
-    selection_parser.add_argument(
-        "--input",
-        type=Path,
-        required=True,
-        help="typed browser-qa-action-selection-input/v1 choice",
-    )
+    selection_source = selection_parser.add_mutually_exclusive_group(required=True)
+    selection_source.add_argument("--input", type=Path, help="typed action-selection-input/v1 choice")
+    selection_source.add_argument("--from-intake", action="store_true", help="derive FILE choices from explicit auto ticketing authority")
     selection_parser.add_argument("--out", type=Path, required=True)
 
     ticket_action_parser = sub.add_parser(

@@ -9,10 +9,10 @@ from ..core import expect_keys, expect_list, expect_object, fail
 from .jira_attachment_files import attachment_name, reconcile, stage_screenshots, verify_staged
 
 
-def finding_screenshots(plan: dict[str, Any], finding: dict[str, Any]) -> list[dict[str, Any]]:
+def finding_screenshots(plan: dict[str, Any], finding: dict[str, Any], provider: str = "jira") -> list[dict[str, Any]]:
     ticketing = plan["contract"]["ticketing"]
-    if (ticketing.get("jira_screenshots", "off") != "finding-evidence"
-            or ticketing.get("target", {}).get("provider") != "jira" or ticketing["mode"] == "off"):
+    if (ticketing.get(f"{provider}_screenshots", "off") != "finding-evidence"
+            or ticketing.get("target", {}).get("provider") != provider or ticketing["mode"] == "off"):
         return []
     return [{"evidence_id": row["evidence_id"], "path": row["path"],
              "sha256": row["capture"]["sha256"], "capture": row["capture"],

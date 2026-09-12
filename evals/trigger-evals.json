@@ -4,7 +4,7 @@
     "should_trigger": true
   },
   {
-    "query": "Please QA https://staging.example.com in Chrome like a user: test loading, empty, error, and success states across Billing and Account Settings and open Azure bugs for failures.",
+    "query": "Please QA https://staging.example.com in Chrome like a user: test loading, empty, error, and success states across Billing and Account Settings and open Jira bugs for failures.",
     "should_trigger": true
   },
   {
@@ -28,7 +28,7 @@
     "should_trigger": true
   },
   {
-    "query": "Test every reachable state and variant of the profile editor in our signed-in browser and draft Azure work items for confirmed problems.",
+    "query": "Test every reachable state and variant of the profile editor in our signed-in browser and draft Jira tickets for confirmed problems.",
     "should_trigger": true
   },
   {
@@ -40,7 +40,7 @@
     "should_trigger": true
   },
   {
-    "query": "QA this staging flow end to end, create Azure Bugs with repro and system info, fix safe findings, open draft Azure Repos PRs, and browser-retest them.",
+    "query": "QA this staging flow end to end, create Jira Bugs with repro and system info, fix safe findings, open draft Azure Repos PRs, and browser-retest them.",
     "should_trigger": true
   },
   {

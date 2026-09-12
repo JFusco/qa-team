@@ -71,6 +71,7 @@ ACTION_REASONS = {
     "manifest-generation-required",
     "developer-action-review-required",
     "developer-action-selection-required",
+    "intake-filing-selection-required",
     "ticket-action-required",
     "ticket-results-required",
     "ticket-results-recovery-required",

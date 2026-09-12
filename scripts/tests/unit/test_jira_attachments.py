@@ -56,7 +56,7 @@ def materialized_action(root: Path, *, reuse: bool = False) -> tuple:
             "state": "open", "title": scan["searches"][0]["exact_title"], "key_match": True,
             "legacy_key_match": False, "title_match": True, "observed_tracking_key": key,
             "key_evidence": "connector:WEB-12:description", "requested_metadata_satisfied": True,
-            "observed_metadata": {"labels": ["qa-team", key], "tags": []},
+            "observed_metadata": {"labels": ["qa-team", key]},
         }]
     manifest = qh.build_manifest(plan, ledger, scan)
     review = qh.build_developer_action_review(plan, ledger, manifest, scan)

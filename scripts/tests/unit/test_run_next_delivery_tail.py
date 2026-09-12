@@ -155,7 +155,7 @@ def _failed_handoff(plan: dict, remediation: dict, attempt: int) -> dict:
 
 
 class RunNextDeliveryTailTests(unittest.TestCase):
-    def test_auto_ticketing_uses_typed_input_and_verified_result_gates(self) -> None:
+    def test_auto_ticketing_uses_intake_selection_and_respects_explicit_input(self) -> None:
         plan = plan_fixture(mode="auto")
         triage = triage_fixture()
         ledger = _ledger(plan, triage)
@@ -222,6 +222,19 @@ class RunNextDeliveryTailTests(unittest.TestCase):
                 manifest=manifest,
                 scan=scan,
                 authorities=authorities,
+            )
+            self.assertEqual("intake-filing-selection-required", action["reason_code"])
+            self.assertIn("--from-intake", action["argv"])
+            generated = qh.build_intake_action_selection(plan, ledger, manifest, review, scan)
+            self.assertEqual("FILE", qh.selected_actions_by_tracking(generated)[manifest["entries"][0]["tracking_key"]])
+            # Explicit empty selections override prior filing authorization.
+            qh.atomic_write_json(run_dir / "tickets" / "action-selection-input.json", {
+                "schema_version": ACTION_SELECTION_INPUT_SCHEMA_VERSION, "kind": "action-selection-input",
+                "review_id": review["review_id"], "file": [], "fix": [],
+            })
+            action, _, _ = reduce_ticket_delivery(
+                run_dir=run_dir, run_id=plan["run_id"], evaluated_at=EVALUATED_AT, plan=plan,
+                ledger=ledger, manifest=manifest, scan=scan, authorities=authorities,
             )
             self.assertEqual("developer-action-selection-required", action["reason_code"])
             self.assertEqual(ACTION_SELECTION_INPUT_SCHEMA_VERSION, action["required_input"]["schema_id"])

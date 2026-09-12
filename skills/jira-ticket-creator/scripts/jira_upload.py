@@ -14,7 +14,7 @@ from typing import Any
 from jira_api import JiraApi, JiraApiError, issue_destination, numeric_id
 from jira_attachments import reconcile, screenshot_bytes, verify_staged
 
-STATE_VERSION = "jira-api-upload-v1"
+STATE_VERSION = "jira-api-upload-v2"
 IDENTITY_FIELDS = {"project", "issuetype", "summary", "description", "labels", "attachment", "status"}
 
 
@@ -37,22 +37,26 @@ def write_json(path: Path, value: Any) -> None:
 
 
 def binding(identity: dict[str, Any], files: list[dict[str, Any]]) -> str:
-    payload = {"identity": identity, "files": [{key: value for key, value in row.items() if key != "path"}
-                                              for row in files]}
+    payload = {"identity": identity}
     return "sha256:" + hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def upload_state(path: Path, fingerprint: str, files: list[dict[str, Any]]) -> dict[str, Any]:
     if path.is_symlink():
         raise ValueError("Upload state cannot be a symlink")
+    selected = {row["filename"]: {key: value for key, value in row.items() if key != "path"}
+                for row in files}
     if not path.exists():
-        return {"version": STATE_VERSION, "binding": fingerprint, "attempts": {}}
+        return {"version": STATE_VERSION, "binding": fingerprint, "files": selected, "attempts": {}}
     state = json.loads(path.read_text())
-    if (not isinstance(state, dict) or set(state) != {"version", "binding", "attempts"}
+    if (not isinstance(state, dict) or set(state) != {"version", "binding", "files", "attempts"}
             or state["version"] != STATE_VERSION or state["binding"] != fingerprint
-            or not isinstance(state["attempts"], dict)):
+            or not isinstance(state["attempts"], dict) or not isinstance(state["files"], dict)):
         raise ValueError("Upload state is invalid or belongs to a different issue/bundle")
-    filenames = {row["filename"] for row in files}
+    if any(selected.get(name) != row for name, row in state["files"].items()):
+        raise ValueError("A newer bundle must retain every earlier selected file unchanged")
+    state["files"] = selected
+    filenames = set(selected)
     if any(name not in filenames or status not in {"attempting", "submitted", "rejected", "verified"}
            for name, status in state["attempts"].items()):
         raise ValueError("Upload state contains an unknown file or outcome")

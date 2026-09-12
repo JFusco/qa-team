@@ -245,6 +245,14 @@ def _load_review_selection(
     selection_path = run_dir / "tickets" / "action-selection.json"
     if not selection_path.is_file():
         input_path = run_dir / "tickets" / "action-selection-input.json"
+        if plan["contract"]["ticketing"]["mode"] == "auto" and not input_path.is_file():
+            return command_action(
+                run_id=run_id, evaluated_at=evaluated_at, reason="intake-filing-selection-required",
+                subcommand="action-selection",
+                arguments=[*ticket_flags(run_dir, include_selection=False), "--review", str(review_path),
+                           "--from-intake", "--out", str(selection_path)],
+                paths={"action-review": review_path, "selection": selection_path}, authorities=authorities,
+            ), review, None
         return input_action(
             run_id=run_id,
             evaluated_at=evaluated_at,

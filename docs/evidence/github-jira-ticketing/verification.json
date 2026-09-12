@@ -1,0 +1,251 @@
+{
+  "schema_version": "qa-ticketing-live-acceptance/v1",
+  "tracking_issue": "https://github.com/JFusco/qa-team/issues/48",
+  "branch": "codex/github-jira-screenshot-ticketing",
+  "base_commit": "747bab7e298ec0c927dbfdd9a83251680459f377",
+  "fixture": "scripts/tests/fixtures/ticketing-checkout.html",
+  "scope": "Real browser fixture observations and reviewed screenshots with explicitly synthetic QA handoff scaffolding; not autonomous specialist or production application testing.",
+  "browser": {
+    "github": [
+      {
+        "caption": "Reviewed synthetic checkout: two test orders after two Place order clicks. No customer data.",
+        "complete": true,
+        "height": 1352,
+        "width": 1940
+      },
+      {
+        "caption": "Reviewed synthetic checkout: expanded verification details and browser-memory-only persistence. No customer data.",
+        "complete": true,
+        "height": 1826,
+        "width": 1940
+      }
+    ],
+    "jira": [
+      {
+        "complete": true,
+        "filename": "qa-ev-a-details-d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45.png",
+        "height": 125,
+        "width": 156
+      },
+      {
+        "complete": true,
+        "filename": "qa-ev-a-ui-bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926.png",
+        "height": 125,
+        "width": 156
+      }
+    ],
+    "jira_backlog": {
+      "issue": "CEC-7",
+      "board": "9121",
+      "visible": true
+    },
+    "verified_at": "2026-09-12T20:11:29.275Z"
+  },
+  "providers": {
+    "github": {
+      "url": "https://github.com/JFusco/qa-team/issues/49",
+      "receipts": [
+        {
+          "asset_url": "https://github.com/user-attachments/assets/83f15c95-76ca-41f0-9736-53a8d8140c06",
+          "body_digest": "sha256:6b36f22f2fd5caf2cf243682711e56f8fe5baf8762815e4893bf3ea6ce4bd1b1",
+          "caption": "Reviewed synthetic checkout: expanded verification details and browser-memory-only persistence. No customer data.",
+          "evidence_id": "ev-a-details",
+          "filename": "qa-ev-a-details-d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45.png",
+          "issue_url": "https://github.com/JFusco/qa-team/issues/49",
+          "mime_type": "image/png",
+          "sha256": "sha256:d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45",
+          "size": 204960,
+          "verification": "github-body"
+        },
+        {
+          "asset_url": "https://github.com/user-attachments/assets/9068919a-bab1-4136-81e5-d1e4d462799a",
+          "body_digest": "sha256:6b36f22f2fd5caf2cf243682711e56f8fe5baf8762815e4893bf3ea6ce4bd1b1",
+          "caption": "Reviewed synthetic checkout: two test orders after two Place order clicks. No customer data.",
+          "evidence_id": "ev-a-ui",
+          "filename": "qa-ev-a-ui-bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926.png",
+          "issue_url": "https://github.com/JFusco/qa-team/issues/49",
+          "mime_type": "image/png",
+          "sha256": "sha256:bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926",
+          "size": 151227,
+          "verification": "github-body"
+        }
+      ],
+      "reconciliation_reused_both_images": true,
+      "phases": {
+        "create": {
+          "accepted": true,
+          "status": "created",
+          "ticket_action_digest": "sha256:bc8955684290b465acfc39b2339749cd37b9a1eddbbf3811d12e43069cbdbeb8",
+          "manifest_digest": "sha256:15547745ef66e988c3d3430f92425bd7195b4c23cb1fc6c4c55d2068d2a5c7ce",
+          "image_count": 1
+        },
+        "reuse": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:047af733ba1918a16504846688038b2d9d3afb572c64d08bf87686e803047104",
+          "manifest_digest": "sha256:5ebe6bdbc31406d44441eef5a06fcc209a376ce06bb4b2813ab5c8d20149e25b",
+          "image_count": 1
+        },
+        "additional": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:b7635873740a330e575e5d9b62a42832067347da591f2785093730c0f099d3dd",
+          "manifest_digest": "sha256:a607f28bca76cc22e667e35b0403ba4278c1b564f82465694e57ba8857a132ce",
+          "image_count": 2
+        },
+        "final": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:b7635873740a330e575e5d9b62a42832067347da591f2785093730c0f099d3dd",
+          "manifest_digest": "sha256:a607f28bca76cc22e667e35b0403ba4278c1b564f82465694e57ba8857a132ce",
+          "image_count": 2
+        }
+      },
+      "external_id": "49",
+      "state": "OPEN",
+      "labels": [
+        {
+          "color": "d73a4a",
+          "description": "Something isn't working",
+          "id": "LA_kwDOUMoX6s8AAAACzgB77g",
+          "name": "bug"
+        }
+      ],
+      "original_body_preserved": true,
+      "metadata_preserved": true,
+      "saved_body_digest": "sha256:6b36f22f2fd5caf2cf243682711e56f8fe5baf8762815e4893bf3ea6ce4bd1b1",
+      "final_report_digest": "sha256:4c62dd7156045c2cd55d492bc75bee8cd5eaee9361f5269df995f19339ac3043"
+    },
+    "jira": {
+      "url": "https://verndale.atlassian.net/browse/CEC-7",
+      "receipts": [
+        {
+          "attachment_id": "1125910",
+          "caption": "Reviewed synthetic checkout: expanded verification details and browser-memory-only persistence. No customer data.",
+          "evidence_id": "ev-a-details",
+          "filename": "qa-ev-a-details-d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45.png",
+          "issue_id": "1364841",
+          "mime_type": "image/png",
+          "sha256": "sha256:d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45",
+          "size": 204960,
+          "verification": "jira-metadata"
+        },
+        {
+          "attachment_id": "1125907",
+          "caption": "Reviewed synthetic checkout: two test orders after two Place order clicks. No customer data.",
+          "evidence_id": "ev-a-ui",
+          "filename": "qa-ev-a-ui-bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926.png",
+          "issue_id": "1364841",
+          "mime_type": "image/png",
+          "sha256": "sha256:bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926",
+          "size": 151227,
+          "verification": "jira-metadata"
+        }
+      ],
+      "reconciliation_reused_both_images": true,
+      "phases": {
+        "create": {
+          "accepted": true,
+          "status": "created",
+          "ticket_action_digest": "sha256:91afd25805d46abd5715e53933aaec0cb71a98630ff96a0369864c16f0d9ab93",
+          "manifest_digest": "sha256:1ba3557ee0be70db41309518dd939caa6ee19d69901e50c5cafd0bbcaf457546",
+          "image_count": 1
+        },
+        "reuse": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:ffc72606029145d109b0ec580800e54f40135648b0634229e3c152e23f5b0ed5",
+          "manifest_digest": "sha256:22e6233a7bf2b84b92f286adabec015dd064003cc4aff5cb6a1eb9c2e5fefe0d",
+          "image_count": 1
+        },
+        "additional": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:879297b3abc35ea81a1af1d1f50e6ba679819d1a121659b9390d89a253bf0d83",
+          "manifest_digest": "sha256:537b399601abdeb41240f23ed8a21861975e9e059746499282c6b757b5f92d36",
+          "image_count": 2
+        },
+        "final": {
+          "accepted": true,
+          "status": "reused",
+          "ticket_action_digest": "sha256:879297b3abc35ea81a1af1d1f50e6ba679819d1a121659b9390d89a253bf0d83",
+          "manifest_digest": "sha256:537b399601abdeb41240f23ed8a21861975e9e059746499282c6b757b5f92d36",
+          "image_count": 2
+        }
+      },
+      "external_id": "CEC-7",
+      "numeric_id": "1364841",
+      "state": "To Do",
+      "sprint": null,
+      "board": "9121",
+      "backlog_visible": true,
+      "native_fields_preserved": true,
+      "metadata_preserved": true,
+      "field_digests": {
+        "summary": "sha256:40c5b54dfaef591ee14e7afa4a2adfdc54a8c9580bb8657c2588213743c76cc7",
+        "description": "sha256:e20e2a077538af18920c7c5a36c806f9186b568e5f1d1fd4e1435f150a18c6fc",
+        "labels": "sha256:c8a3cd3a4b6ccdf6d90ffb50de320ceb47168869e31c4def2a03e379b86c30d2",
+        "customfield_14103": "sha256:d99de9cabbadbde3535748ec17678213c520a13cfce9dca08d70db30fd805d32",
+        "customfield_14104": "sha256:8802a30d1c74ddd8d3640fe3aa1883226cc1381e220907bbe3452cde8f097c0f",
+        "customfield_14105": "sha256:bebf3b6c620d2d2bc6d1bb1ec181ce3e458bc6266a3b322164e67c66bdbfb5d3"
+      },
+      "project_environment": {
+        "id": "11501",
+        "value": "QA"
+      },
+      "repeat_upload_result": {
+        "complete": true,
+        "created_attachment_ids": [],
+        "issue_id": "1364841",
+        "issue_url": "https://verndale.atlassian.net/browse/CEC-7",
+        "pending": [],
+        "reused_attachment_ids": [
+          "1125910",
+          "1125907"
+        ],
+        "status": "complete",
+        "transport": "jira-rest-api",
+        "verified": [
+          {
+            "attachment_id": "1125910",
+            "caption": "Reviewed synthetic checkout: expanded verification details and browser-memory-only persistence. No customer data.",
+            "evidence_id": "ev-a-details",
+            "filename": "qa-ev-a-details-d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45.png",
+            "issue_id": "1364841",
+            "mime_type": "image/png",
+            "sha256": "sha256:d892599de2ece5200740b325fdef72cd1adb3ae728a998dbee25fa1a0f7cfd45",
+            "size": 204960,
+            "verification": "jira-metadata"
+          },
+          {
+            "attachment_id": "1125907",
+            "caption": "Reviewed synthetic checkout: two test orders after two Place order clicks. No customer data.",
+            "evidence_id": "ev-a-ui",
+            "filename": "qa-ev-a-ui-bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926.png",
+            "issue_id": "1364841",
+            "mime_type": "image/png",
+            "sha256": "sha256:bf1fb03960416e9ead1cdf706d135815d779e9728461b14fdff3e7322d2ea926",
+            "size": 151227,
+            "verification": "jira-metadata"
+          }
+        ],
+        "version": "jira-screenshots-v1"
+      },
+      "final_report_digest": "sha256:c18af772f5507c61984f4a5a82b583ed576f47b6750f704999675af313e175aa"
+    }
+  },
+  "validation": {
+    "full_repository_tests": 701,
+    "full_suite_seconds": 641.042,
+    "final_affected_tests": 83,
+    "separate_browser_tests": 9,
+    "ruff": "passed",
+    "gradual_mypy": "passed",
+    "skill_validation": "passed",
+    "setup_syntax": "passed",
+    "cms_catalog": "passed",
+    "pinned_browser_runtime": "passed",
+    "wiki_integrity": "passed",
+    "graphify": "AST update completed"
+  }
+}

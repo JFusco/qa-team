@@ -238,7 +238,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         self.assertTrue(manifest["entries"][0]["eligible"])
         self.assertEqual([], manifest["entries"][0]["reason_codes"])
         body = manifest["entries"][0]["body_markdown"]
-        self.assertIsNone(manifest["entries"][0]["azure_fields"])
+        self.assertNotIn("azure_fields", manifest["entries"][0])
         self.assertEqual(5, body.count("\n## ") + 1)
         for expected in (
             "Rapidly activating Place order sends two successful order submissions",
@@ -290,7 +290,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         self.assertEqual([], scan_plan["required_provider_fields"])
 
     def test_requested_metadata_requires_passed_validation(self) -> None:
-        for field, value in (("requested_labels", ["bug"]), ("requested_tags", ["QA"])):
+        for field, value in (("requested_labels", ["bug"]),):
             with self.subTest(field=field):
                 plan = copy.deepcopy(self.plan)
                 plan["contract"]["ticketing"][field] = value
@@ -300,127 +300,51 @@ class HarnessMergeTicketingTests(unittest.TestCase):
                 self.assertEqual("hold", manifest["entries"][0]["operation"])
                 self.assertIn("G015_METADATA_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
 
-    def test_provider_field_validation_requires_exact_writable_html_fields(self) -> None:
+    def test_reuse_with_requested_metadata_requires_match_level_proof(self) -> None:
         plan = copy.deepcopy(self.plan)
-        plan["contract"]["ticketing"]["target"] = {
-            "target_id": "azure-main",
-            "provider": "azure",
-            "organization": "example-org",
-            "project": "Web Project",
-            "work_item_type": "Bug",
-        }
-        qh.validate_plan(plan)
-        scan = scan_fixture(plan)
-        scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
-        qh.validate_tracker_scan(scan, plan)
-
-        missing = copy.deepcopy(scan)
-        missing["provider_field_validation"]["observed_fields"].pop()
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_tracker_scan(missing, plan)
-        self.assertIn("exact observed fields", caught.exception.message)
-
-        read_only = copy.deepcopy(scan)
-        read_only["provider_field_validation"]["observed_fields"][0]["read_only"] = True
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_tracker_scan(read_only, plan)
-        self.assertIn("writable HTML fields", caught.exception.message)
-
-        wrong_type = copy.deepcopy(scan)
-        wrong_type["provider_field_validation"]["observed_fields"][0]["data_type"] = "string"
-        with self.assertRaises(qh.HarnessError):
-            qh.validate_tracker_scan(wrong_type, plan)
-
-    def test_non_bug_azure_type_also_gates_required_description_field(self) -> None:
-        plan = copy.deepcopy(self.plan)
-        plan["contract"]["ticketing"]["target"] = {
-            "target_id": "azure-main",
-            "provider": "azure",
-            "organization": "example-org",
-            "project": "Web Project",
-            "work_item_type": "Task",
-        }
+        plan["contract"]["ticketing"]["requested_labels"] = ["bug"]
         qh.validate_plan(plan)
         triage = copy.deepcopy(self.triage)
-        triage["decisions"][0]["ticket_target_id"] = "azure-main"
+        triage["decisions"][0]["ticket_target_id"] = plan["contract"]["ticketing"]["target"]["target_id"]
         ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
-        scan = scan_fixture(plan, provider_fields_status="failed")
-        scan["searches"][0]["exact_title"] = "Rapid checkout submission creates duplicate orders"
+        key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
+        title = "[Bug] Rapid checkout submission creates duplicate orders"
+        url = "https://github.com/example/web-app/issues/17"
+        match = {
+            "url": url,
+            "external_id": "17",
+            "state": "open",
+            "title": title,
+            "key_match": True,
+            "legacy_key_match": False,
+            "title_match": True,
+            "observed_tracking_key": key,
+            "key_evidence": "Exact tracking-key line observed in the work item body.",
+        }
+        scan = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "tracker-scan",
+            "run_id": plan["run_id"],
+            "provider_field_validation": provider_field_validation_fixture(plan),
+            "searches": [
+                {
+                    "tracking_key": key,
+                    "legacy_tracking_key": None,
+                    "performed": True,
+                    "exact_title": title,
+                    "metadata_validation": "passed",
+                    "matches": [match],
+                }
+            ],
+        }
         manifest = qh.build_manifest(plan, ledger, scan)
-        self.assertEqual(["System.Description"], qh.required_provider_fields(plan["contract"]["ticketing"]["target"]))
         self.assertEqual("hold", manifest["entries"][0]["operation"])
-        self.assertIn("G022_PROVIDER_FIELD_VALIDATION_FAILED", manifest["entries"][0]["reason_codes"])
-
-    def test_reuse_with_requested_metadata_requires_match_level_proof(self) -> None:
-        for provider in ("github", "azure"):
-            with self.subTest(provider=provider):
-                plan = copy.deepcopy(self.plan)
-                if provider == "github":
-                    plan["contract"]["ticketing"]["requested_labels"] = ["bug"]
-                else:
-                    plan["contract"]["ticketing"]["target"] = {
-                        "target_id": "azure-main",
-                        "provider": "azure",
-                        "organization": "example-org",
-                        "project": "Web Project",
-                        "work_item_type": "Bug",
-                        "visibility": "private",
-                        "private_route_authorized": False,
-                    }
-                    plan["contract"]["ticketing"]["requested_tags"] = ["QA"]
-                qh.validate_plan(plan)
-                triage = copy.deepcopy(self.triage)
-                triage["decisions"][0]["ticket_target_id"] = plan["contract"]["ticketing"]["target"]["target_id"]
-                ledger = merge_run_fixture(plan, [("functional.json", self.handoff)], triage)
-                key = qh.tracking_key(plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
-                title = (
-                    "[Bug] Rapid checkout submission creates duplicate orders"
-                    if provider == "github"
-                    else "Rapid checkout submission creates duplicate orders"
-                )
-                url = (
-                    "https://github.com/example/web-app/issues/17"
-                    if provider == "github"
-                    else "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17"
-                )
-                match = {
-                    "url": url,
-                    "external_id": "17",
-                    "state": "open",
-                    "title": title,
-                    "key_match": True,
-                    "legacy_key_match": False,
-                    "title_match": True,
-                    "observed_tracking_key": key,
-                    "key_evidence": "Exact tracking-key line observed in the work item body.",
-                }
-                scan = {
-                    "schema_version": qh.SCHEMA_VERSION,
-                    "kind": "tracker-scan",
-                    "run_id": plan["run_id"],
-                    "provider_field_validation": provider_field_validation_fixture(plan),
-                    "searches": [
-                        {
-                            "tracking_key": key,
-                            "legacy_tracking_key": None,
-                            "performed": True,
-                            "exact_title": title,
-                            "metadata_validation": "passed",
-                            "matches": [match],
-                        }
-                    ],
-                }
-                manifest = qh.build_manifest(plan, ledger, scan)
-                self.assertEqual("hold", manifest["entries"][0]["operation"])
-                self.assertIn("G020_REUSE_METADATA_NOT_VERIFIED", manifest["entries"][0]["reason_codes"])
-                match["requested_metadata_satisfied"] = True
-                match["observed_metadata"] = {
-                    "labels": ["bug"] if provider == "github" else [],
-                    "tags": ["QA"] if provider == "azure" else [],
-                }
-                qh.validate_tracker_scan(scan, plan)
-                manifest = qh.build_manifest(plan, ledger, scan)
-                self.assertEqual("reuse", manifest["entries"][0]["operation"])
+        self.assertIn("G020_REUSE_METADATA_NOT_VERIFIED", manifest["entries"][0]["reason_codes"])
+        match["requested_metadata_satisfied"] = True
+        match["observed_metadata"] = {"labels": ["bug"]}
+        qh.validate_tracker_scan(scan, plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        self.assertEqual("reuse", manifest["entries"][0]["operation"])
 
     def test_manifest_reuses_one_exact_open_match(self) -> None:
         ledger = self.merge()
@@ -503,7 +427,7 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         entry = manifest["entries"][0]
         self.assertEqual("suppress", entry["operation"])
         self.assertIsNone(entry["body_markdown"])
-        self.assertIsNone(entry["body_html"])
+        self.assertNotIn("body_html", entry)
         qh.validate_manifest(manifest, plan, ledger, None)
         report, _ = qh.finalize_run(plan, ledger, manifest, None)
         self.assertEqual("ticketing-off", report["tickets"]["status"])

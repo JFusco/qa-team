@@ -46,7 +46,7 @@ def build_finding_readiness(
             content_reasons.append("FINDING_NOT_VALIDATED")
         if applicable and target is not None:
             search = searches.get(item["tracking_key"], {})
-            if (entry.get("requested_labels") or entry.get("requested_tags")) and search.get("metadata_validation") != "passed":
+            if entry.get("requested_labels") and search.get("metadata_validation") != "passed":
                 content_reasons.append("G015_METADATA_VALIDATION_FAILED")
             if required_provider_fields(target) and (scan or {}).get("provider_field_validation", {}).get("status") != "passed":
                 content_reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
@@ -57,22 +57,22 @@ def build_finding_readiness(
         provider = (target or {}).get("provider", "unresolved")
         draft = None
         if applicable:
-            body = entry.get("body_html") or entry.get("body_markdown")
+            body = entry.get("body_markdown")
             if body is None:
                 body = render_ticket_body(plan, finding, entry["tracking_key"], "github")
             draft = {
                 "destination": target,
                 "provider": provider,
-                "skill": {"github": "github-issue-creator", "azure": "azure-work-item-creator", "jira": "jira-ticket-creator"}.get(provider),
+                "skill": {"github": "github-issue-creator", "jira": "jira-ticket-creator"}.get(provider),
                 "title": entry["title"],
-                "format": "html" if entry.get("body_html") else "markdown",
+                "format": "markdown",
                 "body": body,
-                "fields": entry.get("jira_fields") or entry.get("azure_fields"),
+                "fields": entry.get("jira_fields"),
                 **({"jira_attachments": entry["jira_attachments"]} if entry.get("jira_attachments") else {}),
+                **({"github_attachments": entry["github_attachments"]} if entry.get("github_attachments") else {}),
                 "metadata": {
                     "labels": entry.get("requested_labels", []),
-                    "tags": entry.get("requested_tags", []),
-                    "work_item_type": (target or {}).get("issue_type_name") or (target or {}).get("work_item_type"),
+                    "issue_type": (target or {}).get("issue_type_name"),
                 },
             }
         result = delivered.get(item["tracking_key"])
@@ -80,8 +80,14 @@ def build_finding_readiness(
         delivery = {"status": provider_status if provider_status in {"created", "reused"} else "failed" if provider_status in {"partial", "failed"} else "not-created"}
         if provider_status is not None:
             delivery["provider_status"] = provider_status
+        selected_images = entry.get("github_attachments", []) + entry.get("jira_attachments", [])
+        if selected_images:
+            delivery["requested_screenshots"] = [
+                {key: image[key] for key in ("evidence_id", "filename", "caption", "sha256")}
+                for image in selected_images
+            ]
         if result:
-            delivery.update({key: result[key] for key in ("url", "external_id", "jira_issue_id", "message", "jira_attachment_receipts") if key in result})
+            delivery.update({key: result[key] for key in ("url", "external_id", "jira_issue_id", "message", "jira_attachment_receipts", "github_attachment_receipts") if key in result})
         source = review.get("source_repository")
         fix_readiness = (
             "not-applicable" if not defect_applicable
