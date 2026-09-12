@@ -1,3 +1,9 @@
+## [1.9.0](https://github.com/JFusco/qa-team/compare/v1.8.1...v1.9.0) (2026-09-12)
+
+### Features
+
+* **jira:** add ticket creation and API screenshot uploads ([2edce16](https://github.com/JFusco/qa-team/commit/2edce162d3a5d42f352f19f0ad5d6b916294d6e5))
+
 ## [1.8.1](https://github.com/JFusco/qa-team/compare/v1.8.0...v1.8.1) (2026-09-12)
 
 ### Bug Fixes
