@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/JFusco/qa-team/compare/v1.7.0...v1.8.0) (2026-09-12)
+
+### Features
+
+* simplify deterministic QA execution and handoffs ([9b5dbf0](https://github.com/JFusco/qa-team/commit/9b5dbf09ce9d415d27c653769098dfee9deaf06a)), closes [#41](https://github.com/JFusco/qa-team/issues/41)
+
 ## [1.7.0](https://github.com/JFusco/qa-team/compare/v1.6.0...v1.7.0) (2026-09-11)
 
 ### Features
