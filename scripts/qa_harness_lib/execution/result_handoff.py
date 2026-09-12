@@ -96,8 +96,12 @@ def build_result_handoff(
     findings.sort(key=lambda row: (SEVERITY_RANK.get(row["severity"], 999), row["finding_id"]))
     report: dict[str, Any] = {
         "coverage": _coverage(plan, ledger), "issues_found": findings,
-        "tickets_ready_to_cut": [row for row in findings if row["ticket_readiness"] == "ready"
-                                 and row["delivery"]["status"] not in {"created", "reused"}],
+        "tickets_ready_to_cut": [
+            row
+            for row in findings
+            if row["ticket_readiness"] == "ready"
+            and row["delivery"]["status"] == "not-created"
+        ],
         "findings_not_ready": [row for row in findings if row["ticket_readiness"] != "ready"],
         "ticket_delivery": [{"finding_id": row["finding_id"], **row["delivery"]} for row in findings],
     }
@@ -144,7 +148,20 @@ def render_result_handoff(report: dict[str, Any]) -> str:
     lines += [f"- {_text(row['finding_id'])}: {_text(row['ticket_readiness'])} — {_text('; '.join(row['reason_codes']))}"
               for row in report["findings_not_ready"]] or ["None."]
     lines += ["", "## Ticket delivery", ""]
-    lines += [f"- {_text(row['finding_id'])}: {_text(row['status'])}"
-              + (f" — {_text(row['external_id'])}: {_text(row['url'])}" if row.get("url") else "")
-              for row in report["ticket_delivery"]] or ["No tickets created."]
+    for row in report["ticket_delivery"]:
+        detail = (
+            f" — {_text(row['external_id'])}: {_text(row['url'])}"
+            if row.get("url")
+            else ""
+        )
+        if row.get("message"):
+            detail += f" — {_text(row['message'])}"
+        provider_status = row.get("provider_status")
+        if provider_status and provider_status != row["status"]:
+            detail += f" — provider outcome: {_text(provider_status)}"
+        lines.append(
+            f"- {_text(row['finding_id'])}: {_text(row['status'])}{detail}"
+        )
+    if not report["ticket_delivery"]:
+        lines.append("No tickets created.")
     return "\n".join(lines) + "\n"

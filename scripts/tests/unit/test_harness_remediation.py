@@ -509,6 +509,7 @@ class HarnessRemediationTests(unittest.TestCase):
                     "verified": False,
                     "url": "https://github.com/example/web-app/issues/25",
                     "external_id": "25",
+                    "message": "The issue exists, but provider verification was incomplete.",
                 }
             ],
         }

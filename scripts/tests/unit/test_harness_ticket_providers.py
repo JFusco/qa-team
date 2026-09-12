@@ -174,6 +174,18 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "viewport 1440x900",
         ):
             self.assertIn(expected, system_info)
+        review = qh.build_developer_action_review(plan, ledger, manifest, scan)
+        for invalid_value in (
+            {"attachments": []},
+            "<p>A different provider body.</p>",
+        ):
+            with self.subTest(invalid_azure_description=invalid_value):
+                invalid_review = copy.deepcopy(review)
+                invalid_review["items"][0]["ticket_draft"]["fields"][
+                    "System.Description"
+                ] = invalid_value
+                with self.assertRaises(qh.HarnessError):
+                    qh.validate_action_review(invalid_review)
         authorized_actions, action_digests = self.ticket_authority(
             plan, ledger, manifest, scan
         )
@@ -379,6 +391,68 @@ class HarnessTicketProviderTests(unittest.TestCase):
         )
         self.assertEqual("created", operation)
         self.assertNotIn("attachments", results["results"][0])
+
+    def test_terminal_failure_shapes_distinguish_absent_and_partial_tickets(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        entry = manifest["entries"][0]
+        actions, action_digests = self.ticket_authority(
+            self.plan, ledger, manifest, scan
+        )
+        base = {
+            "tracking_key": entry["tracking_key"],
+            "ticket_action_digest": action_digests[entry["tracking_key"]],
+            "status": "failed",
+            "verified": False,
+            "message": "The provider rejected the request.",
+        }
+        qh.record_ticket_result(
+            self.plan,
+            ledger,
+            manifest,
+            scan,
+            None,
+            base,
+            authorized_actions=actions,
+            authorized_ticket_action_digests=action_digests,
+        )
+
+        failed_with_identity = {
+            **base,
+            "url": "https://github.com/example/web-app/issues/31",
+            "external_id": "31",
+        }
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                None,
+                failed_with_identity,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
+        self.assertIn("use partial", caught.exception.message)
+
+        partial_without_message = {
+            **failed_with_identity,
+            "status": "partial",
+        }
+        partial_without_message.pop("message")
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.record_ticket_result(
+                self.plan,
+                ledger,
+                manifest,
+                scan,
+                None,
+                partial_without_message,
+                authorized_actions=actions,
+                authorized_ticket_action_digests=action_digests,
+            )
+        self.assertIn("terminal provider message", caught.exception.message)
 
     def test_reused_ticket_needs_no_screenshot_evidence(self) -> None:
         key = qh.tracking_key(

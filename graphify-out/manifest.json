@@ -75,8 +75,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/cli/parser.py": {
-    "mtime": 1789173084.0159254,
-    "ast_hash": "9e122be4ac2208736a2f4b6dcdca4fda",
+    "mtime": 1789177304.068168,
+    "ast_hash": "4605f378718da82f4ffd06f5ab83f096",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/cli/validation.py": {
@@ -115,13 +115,13 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/constants.py": {
-    "mtime": 1789173603.4572947,
-    "ast_hash": "4f67cd03b4304c92a60e58a65dd6a9cf",
+    "mtime": 1789177002.4035676,
+    "ast_hash": "fa899b14e13acdd9c4bcf6fac3825f79",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/core.py": {
-    "mtime": 1789172353.9228945,
-    "ast_hash": "362a70f404f90d0184b20383e2059305",
+    "mtime": 1789177303.9661057,
+    "ast_hash": "64687742de21c0744bd94ad002b9b278",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/execution/__init__.py": {
@@ -335,8 +335,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/planning/result_templates.py": {
-    "mtime": 1789175992.834322,
-    "ast_hash": "8e9ec13491860a885cf97633f41f6433",
+    "mtime": 1789177304.2060614,
+    "ast_hash": "a87a7628ab17a60b2c64f64f2afbb6a4",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/planning/routing.py": {
@@ -380,8 +380,8 @@
     "semantic_hash": "f75a979e909d260063b008dba02e771f"
   },
   "scripts/qa_harness_lib/tickets/action_review.py": {
-    "mtime": 1789173062.3769464,
-    "ast_hash": "fe85ab2cfe4daf0bb768d18af5c2a4bc",
+    "mtime": 1789177528.147008,
+    "ast_hash": "2bbdc93b32436fc87b906ccf1adad89f",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/manifest.py": {
@@ -400,8 +400,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/summary.py": {
-    "mtime": 1789173062.3779912,
-    "ast_hash": "a5ff7a2626e4ea371b5a40fc88224828",
+    "mtime": 1789213147.9377666,
+    "ast_hash": "f7d22430a5845f796841266a7bfdac95",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/targets.py": {
@@ -415,8 +415,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/tracking.py": {
-    "mtime": 1789173062.3789225,
-    "ast_hash": "ba0e470193191213b1b4dc1ec41e2caf",
+    "mtime": 1789177528.2406256,
+    "ast_hash": "8d8933e6b62d1d135662f571d9859d44",
     "semantic_hash": ""
   },
   "scripts/release-policy.cjs": {
@@ -470,8 +470,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_harness_contract.py": {
-    "mtime": 1789173229.3819187,
-    "ast_hash": "60e93643f24c2925aa811543fde75564",
+    "mtime": 1789177105.3386357,
+    "ast_hash": "a35d91354ef7530511f934cc16b14f44",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_harness_contract_finalization.py": {
@@ -485,8 +485,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_harness_remediation.py": {
-    "mtime": 1789173262.3280938,
-    "ast_hash": "f119f53c6c535784c69c531d05496f22",
+    "mtime": 1789177749.7443962,
+    "ast_hash": "fafa9a44404eea6a1b7a8e331c8fb761",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_harness_security_finalization.py": {
@@ -495,8 +495,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_harness_ticket_providers.py": {
-    "mtime": 1789173330.804144,
-    "ast_hash": "f8b6f02cbf5eb21705fb4dda2f0e67ca",
+    "mtime": 1789177547.2984083,
+    "ast_hash": "492b51e052474cf483d78e82e3571748",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_intake_contract.py": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_observations_action_handoff.py": {
-    "mtime": 1789173191.9001412,
-    "ast_hash": "1cc597a267208f23d49d2179c9a1f94d",
+    "mtime": 1789177528.4515944,
+    "ast_hash": "6a3a1be1098c602fe67bb305f4813df3",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_orchestration_cli.py": {
@@ -605,8 +605,8 @@
     "semantic_hash": "1d8519a8b61844c09d970ebedde79c10"
   },
   "scripts/tests/unit/test_ticket_action_preflight.py": {
-    "mtime": 1789173256.4443476,
-    "ast_hash": "9fd48586ae160973902fee28f9de16ac",
+    "mtime": 1789177105.499239,
+    "ast_hash": "b43d49e8a2d7d8ef9313b25c9a29f94d",
     "semantic_hash": ""
   },
   "scripts/validate_skill.py": {
@@ -1005,8 +1005,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/run_next_delivery.py": {
-    "mtime": 1789172353.959528,
-    "ast_hash": "d22be927f7e66661f51559d704a4f041",
+    "mtime": 1789177002.6974962,
+    "ast_hash": "8c32e0f69e2e4c9c663aa7abdd841741",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/run_next_execution.py": {
@@ -1195,8 +1195,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_run_next_delivery_tail.py": {
-    "mtime": 1789173293.5908496,
-    "ast_hash": "01f69eee40943984dd1d110b816dca62",
+    "mtime": 1789213148.1570082,
+    "ast_hash": "1df5a367c18ad328c803f20c11d97629",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_run_next_tail_contracts.py": {
@@ -1350,8 +1350,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/execution/result_handoff.py": {
-    "mtime": 1789172353.9355946,
-    "ast_hash": "fcc66f3042928ce5b4fa1022c7b12ed1",
+    "mtime": 1789213147.8253741,
+    "ast_hash": "691b4098763fad85027cdf79ed15b423",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/host_authority.py": {
@@ -1415,13 +1415,13 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_result_handoff.py": {
-    "mtime": 1789172354.0057278,
-    "ast_hash": "5ad9f2bdfc19aa9062bdbca5d3941ffc",
+    "mtime": 1789213181.0270238,
+    "ast_hash": "ff5da7217f162473bb2ee4d5963bec65",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_ticket_readiness.py": {
-    "mtime": 1789173262.3297238,
-    "ast_hash": "9fba7051b0e9467ae44154418bec2dd5",
+    "mtime": 1789177860.6271331,
+    "ast_hash": "74e044c08ec7d91a718d3e6f276121d8",
     "semantic_hash": ""
   },
   "requirements-dev.txt": {

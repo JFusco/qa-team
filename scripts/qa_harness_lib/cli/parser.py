@@ -9,8 +9,8 @@ from ..cms.catalog import CMS_CATALOG_PATH
 from ..core import (
     JsonArgumentParser,
     PR_STATUS_VALUES,
+    RESULTS_BY_OPERATION,
     SOURCE_PROVIDERS,
-    TICKET_RESULT_VALUES,
 )
 
 __all__ = [
@@ -189,7 +189,14 @@ def build_parser() -> argparse.ArgumentParser:
     record_parser.add_argument("--ticket-action", type=Path, required=True)
     record_parser.add_argument("--results", type=Path, required=True)
     record_parser.add_argument("--tracking-key", required=True)
-    record_parser.add_argument("--status", required=True, choices=sorted(TICKET_RESULT_VALUES))
+    record_parser.add_argument(
+        "--status",
+        required=True,
+        choices=sorted(
+            RESULTS_BY_OPERATION["create"] | RESULTS_BY_OPERATION["reuse"]
+        ),
+        help="record the terminal outcome of an authorized provider create or reuse",
+    )
     record_parser.add_argument("--url")
     record_parser.add_argument("--external-id")
     record_parser.add_argument("--message")
@@ -440,7 +447,12 @@ def _add_action_parsers(sub: Any) -> None:
     selection_parser.add_argument("--out", type=Path, required=True)
 
     ticket_action_parser = sub.add_parser(
-        "ticket-action", help="seal one selected FILE or FIX before provider work"
+        "ticket-action",
+        help="seal one selected FILE action before provider work",
+        description=(
+            "Seal one selected FILE action before provider work. "
+            "Selected FIX work is compiled by remediation-plan."
+        ),
     )
     ticket_action_parser.add_argument("--plan", type=Path, required=True)
     ticket_action_parser.add_argument("--ledger", type=Path, required=True)

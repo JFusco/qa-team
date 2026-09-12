@@ -197,6 +197,7 @@ class RunNextDeliveryTailTests(unittest.TestCase):
                 authorities=authorities,
             )
             self.assertIsNone(action)
+
             manifest = qh.build_manifest(plan, ledger, scan)
             qh.atomic_write_json(run_dir / "tickets" / "manifest.json", manifest)
             action, review, selection = reduce_ticket_delivery(
@@ -275,6 +276,87 @@ class RunNextDeliveryTailTests(unittest.TestCase):
                 authorities=authorities,
             )
             self.assertIsNone(action)
+
+    def test_terminal_provider_failure_reaches_the_final_handoff(self) -> None:
+        plan = plan_fixture(mode="auto")
+        triage = triage_fixture()
+        ledger = _ledger(plan, triage)
+        scan = scan_fixture(plan)
+        manifest = qh.build_manifest(plan, ledger, scan)
+        review = qh.build_developer_action_review(plan, ledger, manifest, scan)
+        selection = _selection(review, "FILE")
+        entry = manifest["entries"][0]
+        ticket_action = qh.build_ticket_action(
+            plan,
+            ledger,
+            manifest,
+            review,
+            selection,
+            entry["tracking_key"],
+            scan,
+        )
+        results = {
+            "schema_version": qh.SCHEMA_VERSION,
+            "kind": "ticket-results",
+            "run_id": plan["run_id"],
+            "manifest_digest": qh.document_digest(manifest),
+            "results": [
+                {
+                    "tracking_key": entry["tracking_key"],
+                    "ticket_action_digest": qh.document_digest(ticket_action),
+                    "status": "failed",
+                    "verified": False,
+                    "message": "Provider rejected the authorized write after the retry budget.",
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            run_dir = _run_directory(Path(temporary), plan, ledger, triage)
+            for relative, value in (
+                ("tickets/manifest.json", manifest),
+                ("tickets/action-review.json", review),
+                ("tickets/action-selection.json", selection),
+                (f"tickets/actions/{entry['tracking_key']}.json", ticket_action),
+                ("tickets/results.json", results),
+            ):
+                qh.atomic_write_json(run_dir / relative, value)
+            authorities = {}
+            action, returned_review, returned_selection = reduce_ticket_delivery(
+                run_dir=run_dir,
+                run_id=plan["run_id"],
+                evaluated_at=EVALUATED_AT,
+                plan=plan,
+                ledger=ledger,
+                manifest=manifest,
+                scan=scan,
+                authorities=authorities,
+            )
+        self.assertIsNone(action)
+        self.assertEqual(review, returned_review)
+        self.assertEqual(selection, returned_selection)
+        self.assertEqual(results, authorities["ticket-results"][1])
+
+        report, _ = qh.finalize_run(
+            plan,
+            ledger,
+            manifest,
+            results,
+            scan,
+            action_review=review,
+            action_selection=selection,
+        )
+        self.assertEqual("publishing-failed", report["tickets"]["status"])
+        self.assertFalse(report["tickets"]["next_action"]["required"])
+        self.assertEqual("complete", report["completion_status"])
+        self.assertEqual([], report["incomplete_reasons"])
+        self.assertEqual([], report["result_handoff"]["tickets_ready_to_cut"])
+        self.assertEqual(
+            "failed", report["result_handoff"]["ticket_delivery"][0]["status"]
+        )
+        self.assertIn(
+            "Provider rejected the authorized write after the retry budget.",
+            report["result_handoff"]["markdown"],
+        )
 
     def test_selected_fix_requires_canonical_fix_then_commit_results(self) -> None:
         plan = remediation_plan_fixture()

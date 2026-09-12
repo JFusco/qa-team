@@ -148,6 +148,27 @@ class TicketActionPreflightTests(unittest.TestCase):
         self.assertEqual(qh.EXIT_USAGE, code)
         self.assertEqual("USAGE_ERROR", errors[0]["error"]["code"])
 
+    def test_cli_advertises_only_provider_record_outcomes(self) -> None:
+        harness = Path(__file__).resolve().parents[2] / "qa_harness.py"
+        action_help = subprocess.run(
+            [sys.executable, "-B", str(harness), "ticket-action", "--help"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("selected FILE action", action_help)
+        self.assertNotIn("FILE or FIX", action_help)
+
+        record_help = subprocess.run(
+            [sys.executable, "-B", str(harness), "record-ticket", "--help"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("{created,failed,partial,reused}", record_help)
+        for impossible in ("drafted", "held", "suppressed"):
+            self.assertNotIn(impossible, record_help)
+
     def test_scanned_draft_resolves_to_effective_create(self) -> None:
         plan = plan_fixture(mode="draft")
         plan["contract"]["ticketing"]["target"] = copy.deepcopy(

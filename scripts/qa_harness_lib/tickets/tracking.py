@@ -545,10 +545,25 @@ def validate_ticket_results(
                 fail("created, reused, and partial results require url and external_id", item_path)
             expect_url(item["url"], f"{item_path}.url")
             expect_string(item["external_id"], f"{item_path}.external_id")
-        if item["status"] == "failed" and not item.get("message"):
-            fail("failed result requires message", item_path)
+        if item["status"] in {"failed", "partial"} and not item.get("message"):
+            fail("failed and partial results require a terminal provider message", item_path)
         if "message" in item:
             expect_string(item["message"], f"{item_path}.message")
+        if item["status"] == "failed":
+            remote_state_fields = {
+                "url",
+                "external_id",
+                "applied_labels",
+                "applied_tags",
+                "verified_fields",
+                "field_verification_evidence",
+            } & set(item)
+            if remote_state_fields:
+                fail(
+                    "failed result must not claim remote ticket state; use partial when a remote ticket exists",
+                    item_path,
+                    details=sorted(remote_state_fields),
+                )
         for field in ("applied_labels", "applied_tags"):
             if field in item:
                 expect_string_list(item[field], f"{item_path}.{field}")

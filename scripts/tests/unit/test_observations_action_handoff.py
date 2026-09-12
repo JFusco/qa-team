@@ -547,6 +547,18 @@ class DeveloperActionTests(unittest.TestCase):
         }
         manifest["entries"][0]["requested_labels"] = []
         manifest["entries"][0]["requested_tags"] = ["Customer Impact", "QA"]
+        body_html = "<h2>Summary</h2><p>Complete Azure draft body.</p>"
+        manifest["entries"][0].update(
+            {
+                "body_markdown": None,
+                "body_html": body_html,
+                "azure_fields": {
+                    "System.Description": body_html,
+                    "Microsoft.VSTS.TCM.ReproSteps": "<h3>Steps</h3>",
+                    "Microsoft.VSTS.TCM.SystemInfo": "<h3>Environment</h3>",
+                },
+            }
+        )
         with mock.patch("qa_harness_lib.tickets.action_review.validate_ledger"), mock.patch(
             "qa_harness_lib.tickets.action_review.validate_manifest"
         ):

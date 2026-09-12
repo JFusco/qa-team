@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -164,6 +165,87 @@ class HarnessContractTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(legacy)
         self.assertIn("unknown field", caught.exception.message)
+
+    def test_package_metadata_is_the_single_skill_version_authority(self) -> None:
+        package = json.loads(
+            (Path(__file__).resolve().parents[3] / "package.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(package["version"], qh.SKILL_VERSION)
+
+    def test_removed_ticket_fields_fail_at_every_authority_boundary(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        for field, value in (("screenshot", {}), ("attachments", [])):
+            with self.subTest(artifact="manifest", field=field):
+                legacy_manifest = copy.deepcopy(manifest)
+                legacy_manifest["entries"][0][field] = value
+                legacy_manifest = qh.seal_artifact(legacy_manifest)
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_manifest(
+                        legacy_manifest, self.plan, ledger, scan
+                    )
+                self.assertIn("unknown field", caught.exception.message)
+
+        review = qh.build_developer_action_review(
+            self.plan, ledger, manifest, scan
+        )
+        for field, value in (("screenshot", {}), ("attachments", [])):
+            with self.subTest(artifact="action-review", field=field):
+                legacy_review = copy.deepcopy(review)
+                legacy_review["items"][0][field] = value
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_action_review(legacy_review)
+                self.assertIn("unknown field", caught.exception.message)
+
+        selection = action_selection_fixture(review, file=("Q1",))
+        action = qh.build_ticket_action(
+            self.plan,
+            ledger,
+            manifest,
+            review,
+            selection,
+            manifest["entries"][0]["tracking_key"],
+            scan,
+        )
+        legacy_action = copy.deepcopy(action)
+        legacy_action["provider_payload"]["attachments"] = []
+        legacy_action = qh.seal_artifact(legacy_action)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_action(
+                legacy_action,
+                plan=self.plan,
+                ledger=ledger,
+                manifest=manifest,
+                review=review,
+                selection=selection,
+                tracking_key=manifest["entries"][0]["tracking_key"],
+                scan=scan,
+            )
+        self.assertIn("current per-finding", caught.exception.message)
+
+    def test_action_review_rejects_provider_field_smuggling(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        review = qh.build_developer_action_review(
+            self.plan, ledger, manifest, scan
+        )
+        legacy = copy.deepcopy(review)
+        legacy["items"][0]["ticket_draft"]["fields"] = {"attachments": []}
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_action_review(legacy)
+        self.assertIn("no provider fields", caught.exception.message)
+
+    def test_ticket_result_template_uses_a_recordable_provider_outcome(self) -> None:
+        template = qh.build_template("ticket-results", self.plan["run_id"])
+        result = template["results"][0]
+        self.assertEqual("failed", result["status"])
+        self.assertFalse(result["verified"])
+        self.assertIn("provider failure", result["message"])
+        self.assertNotIn("attachments", result)
 
     def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
         screenshot_free = plan_fixture(mode="off")

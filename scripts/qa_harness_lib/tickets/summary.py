@@ -146,14 +146,15 @@ def summarize_ticket_completion(
         }.get(operation, set())
         if selected and expected and result is None:
             incomplete.append(f"{key}: missing ticket result")
-        elif selected and expected and (
+        elif selected and expected and result["status"] not in {"failed", "partial"} and (
             result["status"] not in expected or not result["verified"]
         ):
-            incomplete.append(f"{key}: ticket result is not successfully verified")
+            incomplete.append(
+                f"{key}: ticket delivery {result['status']}"
+                + (f" ({result['message']})" if result.get("message") else "")
+            )
         if result is not None:
             counts[result["status"]] += 1
-            if selected and result["status"] in {"failed", "partial"}:
-                incomplete.append(f"{key}: {result['status']}")
         if action != "deferred-by-user" and manifest["mode"] in {"auto", "draft"} and operation == "hold":
             reasons = ", ".join(entry["reason_codes"]) or "no rationale"
             incomplete.append(f"{key}: {manifest['mode']} ticket handling held ({reasons})")
@@ -259,6 +260,18 @@ def _draft_next_action(
     }
 
 
+def _terminal_delivery_failure_action() -> tuple[str, dict[str, Any]]:
+    return "publishing-failed", {
+        "kind": "none",
+        "required": False,
+        "instruction": (
+            "Ticket delivery reached a terminal failed or partial provider outcome. "
+            "Do not create a replacement; use the recorded message and any recorded remote "
+            "identity in the final handoff."
+        ),
+    }
+
+
 def _next_action(
     mode: str,
     findings: list[dict[str, Any]],
@@ -278,12 +291,14 @@ def _next_action(
             "instruction": "Ticket creation was not requested.",
         }
     if action_selection is not None and action_selection["file"]:
-        if any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
+        if any(dispositions[state] for state in ("pending", "held")):
             return "selected-actions-pending", {
                 "kind": "publish-selected-tickets",
                 "required": False,
                 "instruction": "Create or reuse the selected tickets without requesting another approval.",
             }
+        if dispositions["failed"] or dispositions["partial"]:
+            return _terminal_delivery_failure_action()
         return "published", {
             "kind": "track-and-retest",
             "required": False,
@@ -297,15 +312,17 @@ def _next_action(
         }
     if mode == "draft":
         return _draft_next_action(dispositions, _target_label(target))
-    if any(dispositions[state] for state in ("pending", "held", "failed", "partial")):
+    if any(dispositions[state] for state in ("pending", "held")):
         return "publishing-incomplete", {
             "kind": "resolve-publishing-blockers",
             "required": True,
             "instruction": (
-                "Ticket publishing is incomplete. Resolve each pending, held, failed, or partial "
-                "finding using its reason codes before retrying or closing the run."
+                "Ticket publishing is incomplete. Resolve each pending or held finding using "
+                "its reason codes before retrying or closing the run."
             ),
         }
+    if dispositions["failed"] or dispositions["partial"]:
+        return _terminal_delivery_failure_action()
     if dispositions["created"] or dispositions["reused"]:
         return "published", {
             "kind": "track-and-retest",

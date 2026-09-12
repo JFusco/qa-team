@@ -296,13 +296,50 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
         path,
         required={"provider", "exact_for_filing", "title", "format", "body", "fields"},
     )
-    expect_enum(draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"})
+    provider = expect_enum(
+        draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"}
+    )
     expect_bool(draft["exact_for_filing"], f"{path}.exact_for_filing")
     expect_string(draft["title"], f"{path}.title")
-    expect_enum(draft["format"], f"{path}.format", {"markdown", "html"})
+    body_format = expect_enum(
+        draft["format"], f"{path}.format", {"markdown", "html"}
+    )
     expect_string(draft["body"], f"{path}.body")
-    if draft["fields"] is not None:
-        expect_object(draft["fields"], f"{path}.fields")
+    fields = draft["fields"]
+    if provider in {"github", "unresolved"}:
+        if body_format != "markdown" or fields is not None:
+            fail(
+                "GitHub and unresolved ticket drafts require Markdown with no provider fields",
+                path,
+            )
+        return
+    if body_format != "html" or fields is None:
+        fail("Azure ticket drafts require HTML and provider fields", path)
+    provider_fields = expect_object(fields, f"{path}.fields")
+    allowed_fields = {
+        "System.Description",
+        "Microsoft.VSTS.TCM.ReproSteps",
+        "Microsoft.VSTS.TCM.SystemInfo",
+    }
+    unknown_fields = sorted(set(provider_fields) - allowed_fields)
+    if unknown_fields:
+        fail(
+            "Azure ticket draft contains unknown provider fields",
+            f"{path}.fields",
+            details=unknown_fields,
+        )
+    if "System.Description" not in provider_fields:
+        fail(
+            "Azure ticket draft requires System.Description",
+            f"{path}.fields",
+        )
+    for field_name, content in provider_fields.items():
+        expect_string(content, f"{path}.fields.{field_name}")
+    if provider_fields["System.Description"] != draft["body"]:
+        fail(
+            "Azure System.Description must match the reviewed HTML body",
+            f"{path}.fields.System.Description",
+        )
 
 
 def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:

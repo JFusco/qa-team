@@ -25,7 +25,7 @@ The tracking key must be selected as `FILE` in the current digest-bound review, 
 
 A single open exact-key match may be reused without mutation only when the scan proves its requested labels already satisfy the current contract. A title-only, closed, ambiguous, metadata-incomplete match is held. Selected provider filing does not authorize label edits or evidence backfills.
 
-A missing ordinary label blocks a new issue until the user chooses an existing replacement or explicitly authorizes proceeding without it. After creation or reuse, verify the URL and labels, then record the result through the harness before publishing the next entry.
+A missing ordinary label blocks a new issue until the user chooses an existing replacement or explicitly authorizes proceeding without it. After creation or reuse, verify the URL and labels, then record the result through the harness before publishing the next entry. Record a partially created issue with its URL, ID, and exact verification failure; record a complete provider failure with its exact message and no remote identity. These terminal results proceed to the final handoff and never trigger an automatic replacement issue.
 
 Screenshots remain QA report and retest evidence. GitHub ticket artifacts contain no attachment controls or dedicated screenshot state; file only the sealed text payload and requested labels.
 

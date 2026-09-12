@@ -1,7 +1,9 @@
 """Stable schema, status, routing, and safety constants."""
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -75,7 +77,26 @@ __all__ = [
 SCHEMA_VERSION = "browser-qa/v12"
 
 
-SKILL_VERSION = "1.4.0"
+def _load_skill_version() -> str:
+    """Read the installable skill version from its single package authority."""
+
+    package_path = Path(__file__).resolve().parents[2] / "package.json"
+    try:
+        package = json.loads(package_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:  # pragma: no cover - broken install
+        raise RuntimeError(f"cannot read qa-team package metadata: {package_path}") from exc
+    version = package.get("version")
+    if package.get("name") != "qa-team" or not isinstance(version, str):
+        raise RuntimeError(f"invalid qa-team package metadata: {package_path}")
+    if not re.fullmatch(
+        r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?",
+        version,
+    ):
+        raise RuntimeError(f"invalid qa-team package version: {version!r}")
+    return version
+
+
+SKILL_VERSION = _load_skill_version()
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"

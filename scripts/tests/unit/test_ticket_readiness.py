@@ -76,7 +76,19 @@ class TicketReadinessTests(unittest.TestCase):
         entry = manifest["entries"][0]
         for status in ("failed", "partial"):
             with self.subTest(status=status):
-                results = {"results": [{"tracking_key": entry["tracking_key"], "status": status, "message": "Provider unavailable"}]}
+                result = {
+                    "tracking_key": entry["tracking_key"],
+                    "status": status,
+                    "message": "Provider unavailable",
+                }
+                if status == "partial":
+                    result.update(
+                        {
+                            "url": "https://github.com/example/web-app/issues/31",
+                            "external_id": "31",
+                        }
+                    )
+                results = {"results": [result]}
                 row = build_finding_readiness(plan, ledger, manifest, scan, results=results)[0]
                 self.assertEqual("ready", row["ticket_readiness"])
                 self.assertEqual("failed", row["delivery"]["status"])
