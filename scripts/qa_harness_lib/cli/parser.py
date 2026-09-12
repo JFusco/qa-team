@@ -33,7 +33,7 @@ VALIDATION_KINDS = (
     "fix-handoff", "pr-manifest", "commit-results", "pr-results",
     "retest-handoff", "decision-results", "resolution-results",
     "orchestration-state", "orchestration-summary", "runtime-observations",
-    "observation-triage", "screenshot-outcomes", "developer-action-review",
+    "observation-triage", "developer-action-review",
     "action-selection", "mapper-result",
     *MEMORY_ARTIFACT_KINDS,
 )
@@ -173,7 +173,6 @@ def build_parser() -> argparse.ArgumentParser:
     manifest_parser.add_argument("--handoffs-dir", type=Path, required=True)
     manifest_parser.add_argument("--triage", type=Path)
     manifest_parser.add_argument("--tracker-scan", type=Path)
-    manifest_parser.add_argument("--screenshot-outcomes", type=Path)
     manifest_parser.add_argument("--out", type=Path, required=True)
 
     _add_action_parsers(sub)
@@ -400,13 +399,6 @@ def _add_orchestration_parsers(sub: Any) -> None:
     next_parser.add_argument("--run-dir", type=Path, required=True)
     next_parser.add_argument("--evaluated-at", required=True)
     next_parser.add_argument("--assignment-id")
-    screenshot_outcomes_parser = sub.add_parser(
-        "screenshot-outcomes",
-        help="seal exact per-finding screenshot outcomes",
-    )
-    add_common_input(screenshot_outcomes_parser)
-    screenshot_outcomes_parser.add_argument("--run-id", required=True)
-    screenshot_outcomes_parser.add_argument("--out", type=Path, required=True)
     for phase in ("before", "after"):
         sidecar_parser = sub.add_parser(
             f"browser-call-{phase}",

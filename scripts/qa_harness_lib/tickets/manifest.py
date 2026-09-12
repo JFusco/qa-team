@@ -40,10 +40,6 @@ from .rendering import (
     render_ticket_html,
     ticket_context,
 )
-from .screenshots import (
-    manifest_screenshot_outcomes,
-    validate_screenshot_outcome,
-)
 from .tracking import validate_tracker_scan
 from .manifest_build import build_manifest, gate_reasons
 
@@ -90,11 +86,6 @@ def _validate_decision_card(value: Any, path: str) -> None:
         fail("recommended decision-card option is unavailable", path + ".recommended_option")
     if any("without-evidence" in option_id or "file" in option_id for option_id in option_ids):
         fail("decision cards must not offer filing without evidence", path + ".options")
-
-
-def _validate_attachments(value: Any, path: str) -> list[dict[str, Any]]:
-    # Legacy fields remain readable; no ticket operation consumes attachments.
-    return expect_list(value, path)
 
 
 def _validate_provider_body(
@@ -184,12 +175,8 @@ def validate_manifest(
     ledger: dict[str, Any],
     scan: dict[str, Any] | None = None,
     path: str = "$",
-    *,
-    screenshot_outcomes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     manifest = expect_object(value, path)
-    if screenshot_outcomes is None:
-        screenshot_outcomes = manifest_screenshot_outcomes(manifest)
     expect_keys(
         manifest,
         path,
@@ -202,7 +189,6 @@ def validate_manifest(
             "tracker_scan_digest",
             "content_digest",
             "mode",
-            "attachment_policy",
             "target",
             "entries",
             "counts",
@@ -234,8 +220,6 @@ def validate_manifest(
     verify_artifact_seal(manifest, path)
     if manifest["mode"] != plan["contract"]["ticketing"]["mode"]:
         fail("manifest mode does not match plan", f"{path}.mode")
-    if manifest["attachment_policy"] != plan["contract"]["ticketing"].get("attachment_policy", "best-effort"):
-        fail("manifest attachment policy does not match plan", f"{path}.attachment_policy")
     if canonical_json(manifest["target"]) != canonical_json(plan["contract"]["ticketing"].get("target")):
         fail("manifest target does not match plan", f"{path}.target")
 
@@ -261,13 +245,11 @@ def validate_manifest(
                 "eligible",
                 "reason_codes",
                 "decision_card",
-                "screenshot",
                 "severity",
                 "title",
                 "body_markdown",
                 "body_html",
                 "azure_fields",
-                "attachments",
                 "requested_labels",
                 "requested_tags",
                 "dedupe",
@@ -295,10 +277,6 @@ def validate_manifest(
         severity = expect_enum(entry["severity"], f"{item_path}.severity", RISK_VALUES)
         _validate_decision_card(entry["decision_card"], f"{item_path}.decision_card")
         finding = finding_map[finding_key_value]
-        validate_screenshot_outcome(
-            entry["screenshot"], plan, finding, f"{item_path}.screenshot"
-        )
-        _validate_attachments(entry["attachments"], f"{item_path}.attachments")
         plain_title = canonical_text(finding["title"])
         expected_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
         if entry["title"] != expected_title:
@@ -329,12 +307,7 @@ def validate_manifest(
     }
     if counts != expected_counts:
         fail("manifest counts are inconsistent with entries", f"{path}.counts")
-    expected_manifest = build_manifest(
-        plan,
-        ledger,
-        scan,
-        screenshot_outcomes=screenshot_outcomes,
-    )
+    expected_manifest = build_manifest(plan, ledger, scan)
     if canonical_json(manifest) != canonical_json(expected_manifest):
         fail(
             "manifest does not equal the canonical artifact derived from plan, ledger, and tracker scan",

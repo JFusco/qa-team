@@ -291,7 +291,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         with self.assertRaises(HarnessError):
             validate_browser_resources([self.resource(), duplicate])
 
-    def test_v11_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
+    def test_v12_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
         candidates = []
         for field in ("browser_identity", "session_aliases"):
             candidate = self.resource()

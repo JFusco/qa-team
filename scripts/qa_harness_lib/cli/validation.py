@@ -57,7 +57,6 @@ from ..tickets.manifest import validate_manifest
 from ..tickets.action_review import validate_action_review, validate_action_selection
 from ..tickets.action_review import selected_actions_by_tracking
 from ..tickets.ticket_action import ticket_action_digests_by_tracking
-from ..tickets.screenshots import validate_screenshot_outcomes
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from ..memory import validate_console_observations, validate_memory_artifact
 
@@ -310,9 +309,6 @@ def validate_artifact(args: Any) -> Any:
         require_arguments(args, ("observation_log",), args.kind)
         observation_log = validate_observation_log(read_json(args.observation_log))
         validate_observation_triage(value, observation_log)
-        return value
-    if args.kind == "screenshot-outcomes":
-        validate_screenshot_outcomes(value, args.run_id)
         return value
     if args.kind == "developer-action-review":
         plan, ledger, manifest, scan = _load_action_authority(args)

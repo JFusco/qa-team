@@ -199,36 +199,10 @@ class PlaywrightCaptureTests(unittest.TestCase):
             self.assertTrue(first_sidecar["animations_disabled"])
             self.assertTrue(first_sidecar["local_integrity_verified"])
 
-            manifest = {
-                "entries": [
-                    {
-                        "attachments": [
-                            {
-                                "kind": "screenshot",
-                                "path": f"artifacts/{capture['image_path']}",
-                                "sidecar_path": f"artifacts/{capture['sidecar_path']}",
-                                "capture_index_digest": index["content_digest"],
-                                "checkpoint_id": capture["checkpoint_id"],
-                            }
-                            for capture in index["captures"]
-                        ]
-                    }
-                ]
-            }
-            qh.validate_manifest_capture_files(
-                manifest,
-                [("functional.json", {"capture_indexes": [index]})],
-                root,
-            )
-
             with (output / "02-observed-bug.png").open("ab") as handle:
                 handle.write(b"tampered")
             with self.assertRaises(qh.HarnessError) as caught:
-                qh.validate_manifest_capture_files(
-                    manifest,
-                    [("functional.json", {"capture_indexes": [index]})],
-                    root,
-                )
+                qh.validate_capture_index_files(index, output)
             self.assertIn("SHA-256", caught.exception.message)
 
     def test_wait_evaluate_and_full_page_shapes_fail_closed(self) -> None:

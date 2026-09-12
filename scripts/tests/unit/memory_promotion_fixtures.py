@@ -98,7 +98,7 @@ def materialize_completed_run(
     regression_console_evidence: bool = False,
     observation_date: str | None = None,
 ) -> dict[str, Any]:
-    """Write one small, canonical, completed v11 run for memory derivation."""
+    """Write one small, canonical, completed v12 run for memory derivation."""
 
     plan = copy.deepcopy(plan_value or plan_fixture(mode="off"))
     if run_id != plan["run_id"]:

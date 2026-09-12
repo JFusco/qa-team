@@ -138,7 +138,6 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                 "required_evidence": ["ui", "console", "network"],
                 "max_new_tickets": 0,
                 "max_write_attempts": 2,
-                "attachment_policy": "best-effort",
             },
             "remediation": {
                 "mode": "off",

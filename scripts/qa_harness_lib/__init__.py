@@ -25,7 +25,6 @@ from .planning import templates as _templates
 from .tickets import manifest as _manifest
 from .tickets import action_review as _action_review
 from .tickets import rendering as _rendering
-from .tickets import screenshots as _screenshots
 from .tickets import summary as _ticket_summary
 from .tickets import targets as _targets
 from .tickets import ticket_action as _ticket_action
@@ -55,7 +54,6 @@ from .remediation import *
 from .tickets.manifest import *
 from .tickets.action_review import *
 from .tickets.rendering import *
-from .tickets.screenshots import *
 from .tickets.summary import *
 from .tickets.targets import *
 from .tickets.ticket_action import *
@@ -83,7 +81,6 @@ __all__ = list(
             *_routing.__all__,
             *_templates.__all__,
             *_rendering.__all__,
-            *_screenshots.__all__,
             *_action_review.__all__,
             *_ticket_action.__all__,
             *_ledger.__all__,

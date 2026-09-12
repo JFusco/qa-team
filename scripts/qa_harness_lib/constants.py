@@ -72,7 +72,7 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v11"
+SCHEMA_VERSION = "browser-qa/v12"
 
 
 SKILL_VERSION = "1.4.0"

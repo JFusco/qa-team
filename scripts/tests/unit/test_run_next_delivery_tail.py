@@ -27,7 +27,6 @@ from scripts.tests.unit.harness_plan_fixtures import (
     remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
-    attachment_results,
     handoff_fixture,
     merge_run_fixture,
     scan_fixture,
@@ -88,7 +87,6 @@ def _ticket_results(
                 "verified": True,
                 "url": "https://github.com/example/web-app/issues/23",
                 "external_id": "23",
-                "attachments": attachment_results(entry, "23"),
             }
         ],
     }

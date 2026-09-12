@@ -25,7 +25,6 @@ from .action_review import (
     validate_ticket_action_authorization,
 )
 from .manifest import validate_manifest
-from .screenshots import manifest_screenshot_outcomes
 from .tracking import validate_ticket_results
 
 __all__ = [
@@ -56,14 +55,7 @@ def record_ticket_result(
     authorized_ticket_action_digests: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, Any], str]:
     validate_ledger(ledger, plan, "ledger:$")
-    validate_manifest(
-        manifest,
-        plan,
-        ledger,
-        scan,
-        "manifest:$",
-        screenshot_outcomes=manifest_screenshot_outcomes(manifest),
-    )
+    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
     candidate = {
         "schema_version": SCHEMA_VERSION,
         "kind": "ticket-results",
@@ -132,12 +124,6 @@ def record_ticket_result(
     return current, "created"
 
 
-def _result_screenshot(
-    entry: dict[str, Any], result: dict[str, Any] | None
-) -> dict[str, Any]:
-    return dict(entry["screenshot"])
-
-
 def summarize_ticket_completion(
     manifest: dict[str, Any],
     result_map: dict[str, dict[str, Any]],
@@ -188,7 +174,6 @@ def _summarize_finding(
         "operation": entry["operation"],
         "disposition": disposition,
         "reason_codes": entry["reason_codes"],
-        "screenshot": _result_screenshot(entry, result),
     }
     if result and result.get("url"):
         item["url"] = result["url"]

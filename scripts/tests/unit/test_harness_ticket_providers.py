@@ -18,8 +18,6 @@ from scripts.tests.unit.harness_plan_fixtures import (
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
-    attachment_results,
-    existing_screenshot_evidence,
     handoff_fixture,
     merge_run_fixture,
     provider_field_validation_fixture,
@@ -192,7 +190,6 @@ class HarnessTicketProviderTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://dev.azure.com/example-org/Web%20Project/_workitems/edit/17",
                     "external_id": "17",
-                    "attachments": attachment_results(entry, "17"),
                     "verified_fields": [
                         {
                             "reference_name": reference_name,
@@ -296,8 +293,6 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         ledger = self.merge()
         scan = scan_fixture(self.plan, matches=[match])
@@ -337,8 +332,6 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         ledger = self.merge()
         scan = scan_fixture(self.plan, matches=[match])
@@ -373,7 +366,7 @@ class HarnessTicketProviderTests(unittest.TestCase):
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
         actions, action_digests = self.ticket_authority(self.plan, ledger, manifest, scan)
-        self.assertEqual([], entry["attachments"])
+        self.assertNotIn("attachments", entry)
         record = {
             "tracking_key": entry["tracking_key"],
             "ticket_action_digest": action_digests[entry["tracking_key"]],
@@ -386,49 +379,6 @@ class HarnessTicketProviderTests(unittest.TestCase):
         )
         self.assertEqual("created", operation)
         self.assertNotIn("attachments", results["results"][0])
-
-    def test_best_effort_missing_relation_proof_does_not_block_filing(self) -> None:
-        plan = copy.deepcopy(self.plan)
-        plan["contract"]["capture"]["screenshots"] = "best-effort"
-        plan["contract"]["ticketing"]["attachment_policy"] = "best-effort"
-        qh.validate_plan(plan)
-        ledger = merge_run_fixture(
-            plan, [("functional.json", self.handoff), *self.supporting], self.triage
-        )
-        scan = scan_fixture(plan)
-        manifest = qh.build_manifest(plan, ledger, scan)
-        entry = manifest["entries"][0]
-        actions, action_digests = self.ticket_authority(plan, ledger, manifest, scan)
-        attachments = [
-            {
-                "evidence_id": candidate["evidence_id"],
-                "status": "unavailable",
-                "verified": False,
-                "reason": "Provider relation read-back was unavailable.",
-                **({"sha256": candidate["sha256"]} if candidate["kind"] == "screenshot" else {}),
-            }
-            for candidate in entry["attachments"]
-        ]
-        results, _ = qh.record_ticket_result(
-            plan,
-            ledger,
-            manifest,
-            scan,
-            None,
-            {
-                "tracking_key": entry["tracking_key"],
-                "ticket_action_digest": action_digests[entry["tracking_key"]],
-                "status": "created",
-                "verified": True,
-                "url": "https://github.com/example/web-app/issues/33",
-                "external_id": "33",
-                "attachments": attachments,
-            },
-            authorized_actions=actions,
-            authorized_ticket_action_digests=action_digests,
-        )
-        self.assertEqual("created", results["results"][0]["status"])
-        self.assertEqual([], results["results"][0]["attachments"])
 
     def test_reused_ticket_needs_no_screenshot_evidence(self) -> None:
         key = qh.tracking_key(

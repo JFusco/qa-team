@@ -220,7 +220,6 @@ class TicketActionPreflightTests(unittest.TestCase):
                 text=True,
             ).stdout.strip()
             plan["contract"]["capture"]["screenshots"] = "best-effort"
-            plan["contract"]["ticketing"]["attachment_policy"] = "best-effort"
             qh.validate_plan(plan)
             raw_handoffs = [
                 ("functional.json", self._without_capture(handoff_fixture())),
@@ -232,18 +231,7 @@ class TicketActionPreflightTests(unittest.TestCase):
             triage = triage_fixture()
             ledger = merge_run_fixture(plan, bound_handoffs, triage)
             scan = scan_fixture(plan)
-            finding_key = ledger["findings"][0]["finding_key"]
-            manifest = qh.build_manifest(
-                plan,
-                ledger,
-                scan,
-                screenshot_outcomes={finding_key: {
-                    "mode": "best-effort",
-                    "status": "unavailable-session",
-                    "reason": "The observing browser session could not provide an image.",
-                    "evidence_ids": [],
-                }},
-            )
+            manifest = qh.build_manifest(plan, ledger, scan)
             review = qh.build_developer_action_review(plan, ledger, manifest, scan)
             selection = action_selection_fixture(review, file=("Q1",))
             paths = {

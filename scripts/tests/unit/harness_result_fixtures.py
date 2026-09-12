@@ -17,8 +17,6 @@ from scripts.tests.unit.harness_execution_fixtures import finish_assignment
 from scripts.tests.unit.harness_ticket_fixtures import (
     IDENTITY,
     action_selection_fixture,
-    attachment_results,
-    existing_screenshot_evidence,
     provider_field_validation_fixture,
     scan_fixture,
 )

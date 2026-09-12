@@ -1,4 +1,4 @@
-"""Shared exact browser-bootstrap observations for v11 CLI tests."""
+"""Shared exact browser-bootstrap observations for v12 CLI tests."""
 from __future__ import annotations
 
 import copy

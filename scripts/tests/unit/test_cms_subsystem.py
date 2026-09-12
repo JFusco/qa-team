@@ -20,7 +20,6 @@ from harness_plan_fixtures import (
     plan_fixture,
 )
 from harness_result_fixtures import (
-    existing_screenshot_evidence,
     handoff_fixture,
     merge_run_fixture,
     provider_field_validation_fixture,
@@ -600,8 +599,6 @@ class CmsTraceAndCertificationTests(unittest.TestCase):
                             "title_match": True,
                             "observed_tracking_key": legacy_key,
                             "key_evidence": "The legacy v6 tracking key was observed.",
-                            "screenshot_evidence_validation": "passed",
-                            "screenshot_evidence": existing_screenshot_evidence(),
                         }
                     ],
                 }

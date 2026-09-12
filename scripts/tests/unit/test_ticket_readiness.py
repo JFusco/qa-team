@@ -53,7 +53,7 @@ class TicketReadinessTests(unittest.TestCase):
         self.assertEqual("github-issue-creator", row["ticket_draft"]["skill"])
         self.assertEqual(plan["contract"]["ticketing"]["target"], row["ticket_draft"]["destination"])
         self.assertEqual("not-created", row["delivery"]["status"])
-        self.assertEqual([], manifest["entries"][0]["attachments"])
+        self.assertNotIn("attachments", manifest["entries"][0])
 
     def test_requested_metadata_must_be_validated(self) -> None:
         plan = plan_fixture()

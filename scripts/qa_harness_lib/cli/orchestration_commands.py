@@ -56,7 +56,6 @@ from ..planning.routing import (
     validate_agent_packet,
 )
 from ..execution.observations import build_observation_log, validate_observation_log
-from ..tickets.screenshots import build_screenshot_outcomes
 from .browser_state_commands import (
     advance_claim,
     attest_browser_binding,
@@ -89,7 +88,6 @@ __all__ = [
     "schedule_ready",
     "persist_browser_call",
     "run_next",
-    "screenshot_outcomes",
     "start_call",
     "validated_run_dir",
 ]
@@ -570,20 +568,6 @@ def run_next(args: Any, emit: Emit) -> int:
             ),
         )
     )
-    return EXIT_OK
-
-
-def screenshot_outcomes(args: Any, emit: Emit) -> int:
-    records = expect_list(read_json(args.input), "screenshot-outcomes-input:$")
-    outcomes = build_screenshot_outcomes(args.run_id, records)
-    atomic_write_json(args.out, outcomes)
-    emit({
-        "ok": True,
-        "command": "screenshot-outcomes",
-        "run_id": outcomes["run_id"],
-        "outcomes": len(outcomes["outcomes"]),
-        "output": str(args.out),
-    })
     return EXIT_OK
 
 

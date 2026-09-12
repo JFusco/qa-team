@@ -34,7 +34,7 @@ GitHub uses the creator skill's Markdown template. Azure uses its canonical HTML
 
 ## Evidence and screenshots
 
-Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. They are not ticket attachments. There is no ticket upload, attachment retry, remote-image verification, or attachment-readiness gate. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
+Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. Ticket plans, manifests, action boards, results, and provider payloads contain no attachment controls or dedicated screenshot state. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
 
 ## Execute authorized filing
 

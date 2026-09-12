@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared ticket-selection, provider, scan, and attachment fixtures."""
+"""Shared ticket-selection, provider, and scan fixtures."""
 
 from __future__ import annotations
 
@@ -60,7 +60,6 @@ def provider_field_validation_fixture(
         "evidence": "Target process fields were inspected through the provider API.",
     }
 
-
 def scan_fixture(
     plan: dict,
     *,
@@ -91,44 +90,3 @@ def scan_fixture(
             }
         ],
     }
-
-
-def existing_screenshot_evidence() -> list[dict]:
-    digest = "sha256:" + "9" * 64
-    return [
-        {
-            "filename": "02-observed-bug.png",
-            "url": "https://evidence.example.test/02-observed-bug.png",
-            "sha256": digest,
-            "remote_sha256": digest,
-            "verification_evidence": (
-                "The provider attachment was downloaded and SHA-256 verified."
-            ),
-        }
-    ]
-
-
-def attachment_results(entry: dict, external_id: str) -> list[dict]:
-    return [
-        {
-            "evidence_id": attachment["evidence_id"],
-            "status": "attached",
-            "verified": True,
-            "url": f"https://evidence.example.test/{attachment['evidence_id']}",
-            "relation": {
-                "ticket_external_id": external_id,
-                "verification_evidence": (
-                    "Provider read-back listed this attachment on the created ticket."
-                ),
-            },
-            **(
-                {
-                    "sha256": attachment["sha256"],
-                    "remote_sha256": attachment["sha256"],
-                }
-                if attachment["kind"] == "screenshot"
-                else {}
-            ),
-        }
-        for attachment in entry["attachments"]
-    ]

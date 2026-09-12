@@ -59,7 +59,7 @@ def build_finding_readiness(
         if applicable:
             body = entry.get("body_html") or entry.get("body_markdown")
             if body is None:
-                body = render_ticket_body(plan, finding, entry["tracking_key"], "github", entry["screenshot"])
+                body = render_ticket_body(plan, finding, entry["tracking_key"], "github")
             draft = {
                 "destination": target,
                 "provider": provider,

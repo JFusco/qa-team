@@ -57,7 +57,6 @@ def _action_item(
         "user_visible": occurrence["user_visible"],
         "unexpected": occurrence["unexpected"],
         "recovered": occurrence["recovered"],
-        "screenshot": "not-bound: no finding-level screenshot outcome exists yet",
         "ticket_readiness": (
             "decision-required"
             if disposition == "needs-product-decision"
@@ -131,8 +130,8 @@ def append_runtime_observation_action_board(
         "",
         "These named runtime anomalies require the stated action before ticket selection.",
         "",
-        "| ID | Finding | Classification | Severity | Impact | Evidence | Screenshot | Ticket readiness | Fix readiness | Recommended action |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| ID | Finding | Classification | Severity | Impact | Evidence | Ticket readiness | Fix readiness | Recommended action |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for item in items:
         state = item["reproduction_state"]
@@ -148,7 +147,6 @@ def append_runtime_observation_action_board(
             item["severity"],
             f"{item['impact']} Reproduction state: {reproduction}",
             ", ".join(f"network:{value}" for value in item["evidence_ids"]),
-            item["screenshot"],
             item["ticket_readiness"],
             item["fix_readiness"],
             f"{item['recommended_action']}: {item['next_action']}",

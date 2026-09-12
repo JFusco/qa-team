@@ -20,7 +20,7 @@ INTEGRATION_MODULES = {
     "test_memory_learning_loop_e2e", "test_memory_review_cli_v2",
     "test_memory_run_finalization_v2", "test_memory_storage_security",
     "test_memory_retention", "test_orchestration_cli", "test_setup",
-    "test_screenshot_outcomes_cli", "test_run_next", "test_run_next_batch",
+    "test_run_next", "test_run_next_batch",
     "test_run_next_coordination", "test_run_next_delivery_tail",
     "test_run_next_tail_contracts", "test_worker_turn", "test_referrals",
     "test_execution_simplification_e2e",
