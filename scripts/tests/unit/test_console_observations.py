@@ -555,8 +555,9 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
                 / f"{record['aggregate_payload']['message_digest'].split(':', 1)[1]}.json"
             )
             record_dir = namespace_dir / "records" / record["memory_id"]
-            self.assertTrue(object_path.is_file())
-            self.assertTrue(record_dir.is_dir())
+            self.assertFalse(object_path.exists())
+            self.assertFalse(record_dir.exists())
+            self.assertIn(record, catalog["records"])
             forget_path = root / "forget-console.json"
             code, _, error = run_cli(
                 "memory-forget",
@@ -576,6 +577,8 @@ class KnownConsoleNoiseLifecycleTests(unittest.TestCase):
             self.assertEqual(qh.EXIT_OK, code, error)
             self.assertFalse(record_dir.exists())
             self.assertFalse(object_path.exists())
+            updated_catalog = qh.read_json(namespace_dir / "catalog.json")
+            self.assertNotIn(record["memory_id"], {item["memory_id"] for item in updated_catalog["records"]})
             self.assertTrue((observations_dir / "console.json").is_file())
 
     def test_expired_console_approval_is_held_without_persisting_the_rule(self) -> None:

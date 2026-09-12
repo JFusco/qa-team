@@ -3,10 +3,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
-import json
 import sys
 import tempfile
 import unittest
@@ -17,22 +14,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import (
-    cms_plan_fixture,
-    cms_publish_trace_fixture,
     plan_fixture,
-    refresh_plan_intake,
     remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
-    IDENTITY,
     action_selection_fixture,
-    attachment_results,
     capture_index_fixture,
-    existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
     merge_run_fixture,
-    provider_field_validation_fixture,
     scan_fixture,
     supporting_handoffs,
     triage_fixture,
@@ -58,8 +48,11 @@ class HarnessRemediationTests(unittest.TestCase):
             self.triage,
         )
 
-    def test_full_loop_maps_ticket_fix_pr_and_independent_retest(self) -> None:
+    def test_full_loop_fixes_without_ticket_then_pr_and_independent_retest(self) -> None:
         plan = remediation_plan_fixture()
+        plan["contract"]["ticketing"]["mode"] = "off"
+        plan["contract"]["ticketing"].pop("target")
+        plan["contract"]["ticketing"].pop("authorization_source")
         qh.validate_plan(plan)
         triage = triage_fixture()
         triage["decisions"][0].update(
@@ -70,33 +63,13 @@ class HarnessRemediationTests(unittest.TestCase):
             }
         )
         ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], triage)
-        scan = scan_fixture(plan)
+        scan = None
         ticket_manifest = qh.build_manifest(plan, ledger, scan)
-        ticket_entry = ticket_manifest["entries"][0]
         action_review = qh.build_developer_action_review(
             plan, ledger, ticket_manifest, scan
         )
         action_selection = action_selection_fixture(action_review, fix=("Q1",))
-        ticket_actions = qh.ticket_action_digests_by_tracking(
-            plan, ledger, ticket_manifest, action_review, action_selection, scan
-        )
-        ticket_results = {
-            "schema_version": qh.SCHEMA_VERSION,
-            "kind": "ticket-results",
-            "run_id": plan["run_id"],
-            "manifest_digest": qh.document_digest(ticket_manifest),
-            "results": [
-                {
-                    "tracking_key": ticket_entry["tracking_key"],
-                    "ticket_action_digest": ticket_actions[ticket_entry["tracking_key"]],
-                    "status": "created",
-                    "verified": True,
-                    "url": "https://github.com/example/web-app/issues/23",
-                    "external_id": "23",
-                    "attachments": attachment_results(ticket_entry, "23"),
-                }
-            ],
-        }
+        ticket_results = None
         remediation = qh.build_remediation_plan(
             plan,
             ledger,
@@ -119,6 +92,7 @@ class HarnessRemediationTests(unittest.TestCase):
         self.assertEqual(1, len(remediation["clusters"]))
         self.assertEqual([], remediation["decisions"])
         cluster = remediation["clusters"][0]
+        self.assertEqual([], cluster["tickets"])
         fix_handoff = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "fix-handoff",
@@ -141,7 +115,7 @@ class HarnessRemediationTests(unittest.TestCase):
                 "message": (
                     "fix(checkout): prevent duplicate order submission\n\n"
                     "Lock the action after the first accepted request.\n\n"
-                    "Refs: #23\n"
+                    f"Refs: {cluster['finding_keys'][0]}\n"
                     f"QA-Run: {plan['run_id']}\n"
                     "Tests: pnpm test passed"
                 ),
@@ -323,9 +297,7 @@ class HarnessRemediationTests(unittest.TestCase):
                     "pr_ready": True,
                     "provider_state": "ready",
                     "provider_state_verified": True,
-                    "tracker_links_verified": True,
-                    "ticket_state": "open",
-                    "provider_readback_evidence": "PR and ticket links were read back.",
+                    "provider_readback_evidence": "PR readiness was read back from the source provider.",
                     "verification_summary": "Repository checks and browser retest passed.",
                 }
             ],
@@ -349,7 +321,7 @@ class HarnessRemediationTests(unittest.TestCase):
         )
         self.assertEqual(qh.FINAL_FAIL, exit_code)
         self.assertEqual("complete", report["completion_status"])
-        self.assertEqual("continue-remediation", report["tickets"]["next_action"]["kind"])
+        self.assertEqual("ticketing-off", report["tickets"]["status"])
         self.assertEqual("ready-for-review", report["remediation"]["clusters"][0]["status"])
         self.assertEqual("c" * 40, report["remediation"]["clusters"][0]["commit_sha"])
 
@@ -376,7 +348,7 @@ class HarnessRemediationTests(unittest.TestCase):
         fix_two["commit"]["message"] = (
             "fix(checkout): harden duplicate order prevention\n\n"
             "Cover the independent retest failure.\n\n"
-            "Refs: #23\n"
+            f"Refs: {cluster['finding_keys'][0]}\n"
             f"QA-Run: {plan['run_id']}\n"
             "Tests: pnpm test passed"
         )
@@ -513,7 +485,7 @@ class HarnessRemediationTests(unittest.TestCase):
             any("commit results are missing" in reason for reason in incomplete_report["incomplete_reasons"])
         )
 
-    def test_screenshot_attachment_failure_records_partial_and_blocks_created(self) -> None:
+    def test_created_ticket_needs_no_screenshot_uploads(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
@@ -523,20 +495,7 @@ class HarnessRemediationTests(unittest.TestCase):
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )
-        failed_attachments = [
-            {
-                "evidence_id": attachment["evidence_id"],
-                "status": "failed",
-                "verified": False,
-                "reason": "The provider did not expose an attachment upload endpoint.",
-                **(
-                    {"sha256": attachment["sha256"]}
-                    if attachment["kind"] == "screenshot"
-                    else {}
-                ),
-            }
-            for attachment in entry["attachments"]
-        ]
+        self.assertEqual([], entry["attachments"])
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -550,7 +509,6 @@ class HarnessRemediationTests(unittest.TestCase):
                     "verified": False,
                     "url": "https://github.com/example/web-app/issues/25",
                     "external_id": "25",
-                    "attachments": failed_attachments,
                 }
             ],
         }
@@ -565,15 +523,13 @@ class HarnessRemediationTests(unittest.TestCase):
         invalid_created = copy.deepcopy(results)
         invalid_created["results"][0]["status"] = "created"
         invalid_created["results"][0]["verified"] = True
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.validate_ticket_results(
-                invalid_created,
-                self.plan["run_id"],
-                manifest=manifest,
-                authorized_actions=actions,
-                authorized_ticket_action_digests=ticket_actions,
-            )
-        self.assertEqual("TICKET_ATTACHMENT_REQUIRED", caught.exception.error_code)
+        qh.validate_ticket_results(
+            invalid_created,
+            self.plan["run_id"],
+            manifest=manifest,
+            authorized_actions=actions,
+            authorized_ticket_action_digests=ticket_actions,
+        )
 
     def test_fix_retry_history_selects_only_the_second_attempt(self) -> None:
         first = {"cluster_id": "checkout-submit", "attempt": 1, "status": "failed"}

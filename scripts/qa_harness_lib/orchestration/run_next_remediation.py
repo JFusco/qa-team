@@ -57,7 +57,6 @@ def _remediation_authority_flags(
 ) -> list[str]:
     flags = [
         *ticket_flags(run_dir),
-        "--ticket-results", str(run_dir / "tickets" / "results.json"),
         "--remediation-plan", str(run_dir / "tickets" / "remediation-plan.json"),
     ]
     if include_fixes:
@@ -77,7 +76,7 @@ def _load_remediation_plan(
     plan: dict[str, Any],
     ledger: dict[str, Any],
     manifest: dict[str, Any],
-    results: dict[str, Any],
+    results: dict[str, Any] | None,
     scan: dict[str, Any] | None,
     review: dict[str, Any],
     selection: dict[str, Any],
@@ -93,7 +92,6 @@ def _load_remediation_plan(
             arguments.extend(["--tracker-scan", str(run_dir / "tickets" / "tracker-scan.json")])
         arguments.extend(
             [
-                "--results", str(run_dir / "tickets" / "results.json"),
                 "--action-review", str(run_dir / "tickets" / "action-review.json"),
                 "--action-selection", str(run_dir / "tickets" / "action-selection.json"),
                 "--out", str(path),
@@ -643,8 +641,8 @@ def reduce_remediation_delivery(
         return None
     if selection is None or not selection["fix"]:
         return None
-    if results is None or review is None:
-        fail("FIX selection requires verified ticket delivery authority", "remediation:$")
+    if review is None:
+        fail("FIX selection requires the current validated action review", "remediation:$")
     action, remediation = _load_remediation_plan(
         run_dir=run_dir,
         run_id=run_id,

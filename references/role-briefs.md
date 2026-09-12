@@ -46,6 +46,6 @@ Read `references/browser-execution.md` and the generated packet only; do not loa
 
 ## Fixer
 
-This role exists only after a verified ticket and an authorized remediation plan identify a safe cluster. Read `references/remediation.md` and the exact cluster packet. Work only in the assigned absolute `codex/qa-fix-CLUSTER_ID` worktree at the bound base commit. Diagnose the root cause, make the smallest coherent change, run trusted project checks, and return a `fix-handoff` with changed paths, patch digest, proposed commit message, commit-policy evidence, and blockers.
+This role exists only after accepted findings and an authorized remediation plan identify a safe cluster; a ticket is optional. Read `references/remediation.md` and the exact cluster packet. Work only in the assigned absolute `codex/qa-fix-CLUSTER_ID` worktree at the bound base commit. Diagnose the root cause, make the smallest coherent change, run trusted project checks, and return a `fix-handoff` with changed paths, patch digest, proposed commit message, commit-policy evidence, and blockers.
 
 The Fixer does not commit, push, create or promote PRs, update tickets, merge, deploy, broaden architecture, perform destructive migrations, or certify browser behavior. The Lead owns repository/provider writes; the regression role owns browser verification. Stop and return a blocker if the change crosses the authorized scope or cannot satisfy policy within the bounded retry.

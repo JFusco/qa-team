@@ -4,11 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..core import (
-    CAPTURE_SCHEMA_VERSION,
-    CHROMIUM_VERSION,
-    PLAYWRIGHT_VERSION,
     SCHEMA_VERSION,
-    document_digest,
     finding_key,
 )
 

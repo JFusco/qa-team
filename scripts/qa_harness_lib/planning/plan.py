@@ -76,6 +76,20 @@ def derive_knowledge_dependencies(
             {cases[case_id][0] for case_id in case_ids},
         )
 
+    if plan.get("knowledge_policy") == "explicit":
+        from .dependencies import case_dependency_waves
+        by_case = {row["case_id"]: row for row in coverage}
+        case_dependency_waves(by_case)
+        owner = {case_id: row["agent_id"] for row in assignments for case_id in row["case_ids"]}
+        return {
+            row["agent_id"]: sorted({
+                owner[source]
+                for case_id in row["case_ids"]
+                for source in by_case[case_id].get("depends_on_case_ids", [])
+                if owner[source] != row["agent_id"]
+            })
+            for row in assignments
+        }
     dependencies: dict[str, list[str]] = {}
     for target_id in sorted(assignment_facts):
         target_risk, target_scopes = assignment_facts[target_id]
@@ -207,8 +221,20 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
         "plan",
         path,
         required={"contract", "workflows", "coverage", "agent_assignments"},
-        optional={"model_capability_blocks"},
+        optional={"model_capability_blocks", "knowledge_policy", "referral_policy", "referral_context"},
     )
+    if "referral_context" in plan:
+        from .referral_contract import validate_referral_context
+        validate_referral_context(plan["referral_context"], f"{path}.referral_context")
+    if "knowledge_policy" in plan:
+        expect_enum(plan["knowledge_policy"], f"{path}.knowledge_policy", {"explicit", "risk-ordered"})
+    if "referral_policy" in plan:
+        from ..core import expect_int, expect_keys
+        policy = expect_object(plan["referral_policy"], "referral_policy")
+        expect_keys(policy, "referral_policy", required={"max_children", "max_depth"})
+        for field, ceiling in (("max_children", 16), ("max_depth", 4)):
+            if expect_int(policy[field], f"referral_policy.{field}", minimum=0) > ceiling:
+                fail("referral policy exceeds its bounded ceiling", f"referral_policy.{field}")
     blocks = validate_model_capability_blocks(plan, path)
     contract = validate_contract(plan, blocks, path)
     workflows = validate_workflows(plan, contract["discovery_evidence_ids"], path)

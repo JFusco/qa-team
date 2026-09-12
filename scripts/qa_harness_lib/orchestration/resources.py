@@ -35,17 +35,11 @@ TAB_ID_SOURCES = {"provider-tab-id", "adapter-tab-id"}
 
 def validate_browser_identity(value: Any, path: str) -> dict[str, str]:
     identity = expect_object(value, path)
-    expect_keys(
-        identity,
-        path,
-        required={"browser_family", "profile_name", "extension_instance_id"},
-    )
+    identity_key = "cdp_endpoint_id" if "cdp_endpoint_id" in identity else "extension_instance_id"
+    expect_keys(identity, path, required={"browser_family", "profile_name", identity_key})
     return {
-        "browser_family": expect_string(identity["browser_family"], f"{path}.browser_family"),
-        "profile_name": expect_string(identity["profile_name"], f"{path}.profile_name"),
-        "extension_instance_id": expect_string(
-            identity["extension_instance_id"], f"{path}.extension_instance_id"
-        ),
+        field: expect_string(identity[field], f"{path}.{field}")
+        for field in ("browser_family", "profile_name", identity_key)
     }
 
 
@@ -150,7 +144,7 @@ def validate_browser_resources(
         resource_id = expect_stable_id(resource["resource_id"], f"{item_path}.resource_id")
         if resource_id in resources:
             fail("duplicate browser resource_id", f"{item_path}.resource_id")
-        browser_id = expect_string(resource["browser_id"], f"{item_path}.browser_id")
+        expect_string(resource["browser_id"], f"{item_path}.browser_id")
         tab_id = expect_string(resource["tab_id"], f"{item_path}.tab_id")
         expect_enum(
             resource["tab_id_source"], f"{item_path}.tab_id_source", TAB_ID_SOURCES
@@ -161,7 +155,7 @@ def validate_browser_resources(
         coordinate = (
             identity["browser_family"],
             identity["profile_name"],
-            identity["extension_instance_id"],
+            identity.get("extension_instance_id", identity.get("cdp_endpoint_id")),
             tab_id,
         )
         aliases: list[dict[str, str]] = []
@@ -265,7 +259,9 @@ def _validate_assignment(
             "knowledge_depends_on_assignment_ids",
             "knowledge_wave",
         },
+        optional={"priority"},
     )
+    expect_int(assignment.get("priority", 0), f"{path}.priority", minimum=0)
     assignment_id = expect_stable_id(
         assignment["assignment_id"], f"{path}.assignment_id"
     )

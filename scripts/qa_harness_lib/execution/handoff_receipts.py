@@ -53,6 +53,8 @@ class AcceptedHandoffs(list[tuple[str, dict[str, Any]]]):
         super().__init__(values)
         self.validation_receipts = dict(validation_receipts)
         self.orchestration_state = orchestration_state
+        self.referral_results: list[dict[str, Any]] = []
+        self.referral_summary: dict[str, Any] | None = None
 
 
 def handoff_assignment_id(handoff: dict[str, Any]) -> str:

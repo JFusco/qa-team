@@ -5,7 +5,7 @@ __pycache__/
 *.py[cod]
 .qa-runs/
 .qa/
-node_modules/
+node_modules
 .pnpm-store/
 /graphify-out/*
 !/graphify-out/graph.html

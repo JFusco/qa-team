@@ -356,7 +356,7 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
     query_value = validate_memory_artifact(dict(query), "memory-query")
     store = MemoryStore(memory_dir, query_value["namespace"])
     catalog = store.load()
-    records, backend = store.records_for_read(catalog)
+    records = catalog["records"]
     evaluated_at = query_value["as_of"]
     now = timestamp_value(evaluated_at)
     ranking_as_of = now
@@ -369,7 +369,7 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
         "eligible_matches": 0,
         "omitted_by_count_cap": 0,
         "omitted_by_byte_cap": 0,
-        "backend": backend,
+        "backend": "json",
     }
     matches = []
     for record in records:

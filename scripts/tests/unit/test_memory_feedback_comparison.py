@@ -195,8 +195,9 @@ class MemoryFeedbackComparisonTests(unittest.TestCase):
         )
 
         self.assertEqual("confirmed", evaluation["validation"])
-        self.assertEqual("applied", evaluation["use"])
-        self.assertEqual("focused-retest", evaluation["impact"])
+        self.assertEqual("pass", evaluation["comparison"]["product_conformance"])
+        self.assertEqual("exercised", evaluation["use"])
+        self.assertEqual("none", evaluation["impact"])
         self.assertEqual(
             ["open", "order-submitted", "payment-ready"],
             evaluation["checkpoint_ids"],
@@ -208,6 +209,20 @@ class MemoryFeedbackComparisonTests(unittest.TestCase):
         self.assertEqual(
             "machine-comparable", evaluation["comparison"]["comparability"]
         )
+
+    def test_partial_checkpoint_execution_cannot_confirm_product_or_workflow(self) -> None:
+        plan = _plan()
+        record = memory_record("workflow", plan, suffix="partial-checkpoints")
+        execution = passing_handoff("functional", CASE_ID, "partial")["executions"][0]
+        ledger = _ledger(execution, plan)
+        execution["checkpoint_results"].pop()
+        evaluation = derive_feedback_evaluation(
+            plan=plan, ledger=ledger, packets=_packets(record, plan),
+            assignment_id="functional-a", case_id=CASE_ID, memory_id=record["memory_id"],
+        )
+        self.assertEqual("not-evaluated", evaluation["comparison"]["product_conformance"])
+        self.assertEqual("not-evaluated", evaluation["validation"])
+        self.assertEqual("none", evaluation["impact"])
 
     def test_confirmed_to_contradicted_enum_flip_is_rejected(self) -> None:
         plan = _plan()
@@ -277,7 +292,7 @@ class MemoryFeedbackComparisonTests(unittest.TestCase):
             )
         self.assertEqual("feedback.entries[0].impact", raised.exception.path)
 
-    def test_typed_checkpoint_failure_is_the_only_workflow_contradiction(self) -> None:
+    def test_product_failure_does_not_contradict_the_remembered_workflow(self) -> None:
         plan = _plan()
         record = memory_record("workflow", plan, suffix="machine-contradicted")
         execution = passing_handoff(
@@ -298,9 +313,11 @@ class MemoryFeedbackComparisonTests(unittest.TestCase):
             memory_id=record["memory_id"],
         )
 
-        self.assertEqual("contradicted", evaluation["validation"])
+        self.assertEqual("not-evaluated", evaluation["validation"])
+        self.assertEqual("fail", evaluation["comparison"]["product_conformance"])
+        self.assertTrue(evaluation["evidence_ids"])
         self.assertEqual(
-            "workflow-checkpoint-failed",
+            "product-checkpoint-failed-memory-validity-unresolved",
             evaluation["comparison"]["reason_code"],
         )
 

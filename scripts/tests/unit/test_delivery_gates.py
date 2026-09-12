@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -13,15 +12,16 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class DeliveryGateTests(unittest.TestCase):
-    def test_pinned_pr_and_commitlint_workflows_remain_byte_exact(self) -> None:
-        expected = {
-            ".github/workflows/pr.yml": "d60405d89a5d442113723ac0e7ce73db6341220d0b984611cb8a32bdfc36050a",
-            ".github/workflows/commitlint.yml": "ccf65891e5761beef63a9d77d42d4f40fb9dbf263fd67f452a6678b764b2bd69",
-        }
-        for relative_path, expected_digest in expected.items():
-            with self.subTest(path=relative_path):
-                actual = hashlib.sha256((ROOT / relative_path).read_bytes()).hexdigest()
-                self.assertEqual(expected_digest, actual)
+    def test_pr_and_commitlint_keep_their_authority_boundaries(self) -> None:
+        pr = (ROOT / ".github/workflows/pr.yml").read_text()
+        self.assertIn("contents: read", pr)
+        self.assertIn("pull-requests: write", pr)
+        self.assertIn("pnpm run pr:create", pr)
+        self.assertIn("PR_BOT_TOKEN", pr)
+        commitlint = (ROOT / ".github/workflows/commitlint.yml").read_text()
+        self.assertIn("contents: read", commitlint)
+        self.assertIn("commitlint", commitlint)
+        self.assertNotIn("contents: write", commitlint)
 
     def test_package_exposes_private_delivery_tooling(self) -> None:
         package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))

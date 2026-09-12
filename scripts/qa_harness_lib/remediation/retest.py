@@ -504,10 +504,9 @@ def validate_resolution_results(
             item_path,
             required={
                 "cluster_id", "status", "pr_ready", "provider_state", "provider_state_verified",
-                "tracker_links_verified",
-                "ticket_state", "provider_readback_evidence", "verification_summary",
+                "provider_readback_evidence", "verification_summary",
             },
-            optional={"pr_url"},
+            optional={"pr_url", "tracker_links_verified", "ticket_state"},
         )
         cluster_id = expect_stable_id(item["cluster_id"], f"{item_path}.cluster_id")
         if cluster_id in seen or cluster_id not in expected_clusters:
@@ -525,8 +524,11 @@ def validate_resolution_results(
             fail("provider PR state verification is inconsistent", f"{item_path}.provider_state_verified")
         if pr_ready != (provider_state == "ready" and provider_state_verified):
             fail("pr_ready requires verified provider state ready", f"{item_path}.pr_ready")
-        links_verified = expect_bool(item["tracker_links_verified"], f"{item_path}.tracker_links_verified")
-        expect_enum(item["ticket_state"], f"{item_path}.ticket_state", {"open"})
+        cluster = next(row for row in remediation_plan["clusters"] if row["cluster_id"] == cluster_id)
+        linked_tickets = bool(cluster.get("tickets"))
+        links_verified = expect_bool(item.get("tracker_links_verified", not linked_tickets), f"{item_path}.tracker_links_verified")
+        if "ticket_state" in item:
+            expect_enum(item["ticket_state"], f"{item_path}.ticket_state", {"open", "not-applicable"})
         expect_string(item["provider_readback_evidence"], f"{item_path}.provider_readback_evidence")
         expect_string(item["verification_summary"], f"{item_path}.verification_summary")
         recorded_pr_url = (pr_map.get(cluster_id) or {}).get("url")
@@ -540,7 +542,7 @@ def validate_resolution_results(
             pr_result = pr_map.get(cluster_id) or {}
             if (
                 not pr_ready
-                or not links_verified
+                or (linked_tickets and not links_verified)
                 or pr_result.get("status") not in {"created", "updated"}
                 or pr_result.get("verified") is not True
                 or (retest_map.get(cluster_id) or {}).get("status") != "pass"

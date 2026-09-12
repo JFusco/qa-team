@@ -592,7 +592,7 @@ class MemoryPacketDeliveryV2Tests(unittest.TestCase):
         )
         self.assertEqual(
             1,
-            with_memory["learning"]["feedback"]["use"]["consulted-no-change"],
+            with_memory["learning"]["feedback"]["use"]["delivered"],
         )
         self.assertEqual(
             1, with_memory["learning"]["feedback"]["validation"]["confirmed"]

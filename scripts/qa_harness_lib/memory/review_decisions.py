@@ -122,7 +122,7 @@ def validate_memory_review_queue(
             )
         expect_digest(item["candidate_digest"], f"{item_path}.candidate_digest")
         expect_enum(item["memory_kind"], f"{item_path}.memory_kind", MEMORY_KINDS)
-        trigger = expect_enum(
+        expect_enum(
             item["trigger"],
             f"{item_path}.trigger",
             {"review-required", "quarantined"},

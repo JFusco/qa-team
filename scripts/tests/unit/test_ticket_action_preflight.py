@@ -48,8 +48,8 @@ class TicketActionPreflightTests(unittest.TestCase):
             fix=("Q1",) if action == "FIX" else (),
         )
 
-    def test_file_and_fix_seal_the_exact_create_payload(self) -> None:
-        for selected_action in ("FILE", "FIX"):
+    def test_file_seals_the_exact_create_payload_without_attachments(self) -> None:
+        for selected_action in ("FILE",):
             with self.subTest(selected_action=selected_action):
                 result = qh.build_ticket_action(
                     self.plan,
@@ -65,10 +65,11 @@ class TicketActionPreflightTests(unittest.TestCase):
                 self.assertEqual("create", result["provider_operation"])
                 self.assertEqual(self.manifest["target"], result["provider_payload"]["target"])
                 for field in (
-                    "title", "body_markdown", "body_html", "azure_fields", "attachments",
+                    "title", "body_markdown", "body_html", "azure_fields",
                     "requested_labels", "requested_tags", "retry_policy",
                 ):
                     self.assertEqual(self.entry[field], result["provider_payload"][field])
+                self.assertNotIn("attachments", result["provider_payload"])
                 qh.verify_artifact_seal(result, "ticket-action:$")
 
     def test_none_and_held_or_unscanned_items_never_authorize(self) -> None:
@@ -342,7 +343,9 @@ class TicketActionPreflightTests(unittest.TestCase):
             code, _, errors = run_cli(
                 "ticket-action", *fix_args, "--out", str(fix_output)
             )
-            self.assertEqual(qh.EXIT_OK, code, errors)
+            self.assertEqual(qh.EXIT_VALIDATION, code, errors)
+            self.assertFalse(fix_output.exists())
+            qh.verify_fix_source_base(plan, {"selected_action": "FIX"})
 
             (repository / "README.md").write_text("changed\n", encoding="utf-8")
             subprocess.run(
@@ -358,7 +361,10 @@ class TicketActionPreflightTests(unittest.TestCase):
             )
             self.assertEqual(qh.EXIT_VALIDATION, code)
             self.assertEqual([], output)
-            self.assertIn("base ref no longer resolves", errors[0]["error"]["message"])
+            self.assertIn("explicit FILE selection", errors[0]["error"]["message"])
+            with self.assertRaises(qh.HarnessError) as caught:
+                qh.verify_fix_source_base(plan, {"selected_action": "FIX"})
+            self.assertIn("base ref no longer resolves", caught.exception.message)
             self.assertFalse(stale_output.exists())
 
 

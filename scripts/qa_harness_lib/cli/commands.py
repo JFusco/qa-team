@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import json
 from typing import Any, Callable
+from datetime import datetime, timezone
 
-from ..execution.capture import validate_finding_identity, validate_manifest_capture_files
+from ..execution.capture import validate_finding_identity
 from .authority import (
     _effective_retest_artifacts_root,
     _read_retry_retests,
+    canonical_run_finalization_args,
     load_action_selection_authority,
     load_ledger_authority,
     load_remediation_authority,
@@ -48,7 +50,6 @@ from ..core import (
     EXIT_USAGE,
     HarnessError,
     SCHEMA_VERSION,
-    TICKET_RESULT_VALUES,
     atomic_write_json,
     document_digest,
     expect_list,
@@ -60,7 +61,8 @@ from ..core import (
 )
 from ..execution.handoff import validate_handoff
 from ..execution.handoff_receipts import build_handoff_validation_receipt
-from ..orchestration import validate_orchestration_state
+from ..orchestration.host_executor import execute_browser_queue
+from ..orchestration.state_store import OrchestrationStore
 from ..execution.observations import (
     append_network_observation,
     build_observation_log,
@@ -81,7 +83,6 @@ from ..remediation.workflow import (
     build_remediation_plan,
     load_fix_handoffs,
     validate_commit_results,
-    validate_remediation_plan,
 )
 from ..remediation.retest import build_decision_queue, load_retest_handoffs
 from ..execution.scan import build_scan_plan
@@ -91,11 +92,11 @@ from ..tickets.manifest import build_manifest, validate_manifest
 from ..tickets.action_review import (
     build_action_selection_from_input,
     build_developer_action_review,
-    selected_actions_by_tracking,
     validate_action_review,
     validate_action_selection,
 )
-from ..tickets.ticket_action import build_ticket_action, ticket_action_digests_by_tracking, verify_fix_source_base
+from ..core import result_file_lock
+from ..tickets.ticket_action import build_ticket_action, verify_fix_source_base
 from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_outcomes
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
@@ -103,7 +104,7 @@ from .memory_commands import MEMORY_COMMANDS
 from .performance_commands import PERFORMANCE_COMMANDS
 from .mapper_commands import validate_mapper_result_command
 from .learning_commands import LEARNING_COMMANDS, validate_handoff_peer_delivery
-from .finalization_learning import finalize_command
+from .finalization_learning import finalize_command, rederive_persisted_final_report
 from ..memory import recall_mapper_memory
 
 Emit = Callable[[Any], None]
@@ -123,13 +124,17 @@ def _record_observation(args: Any, emit: Emit) -> int:
     run_dir, run_id = validated_run_dir(args.run_dir)
     occurrence = validate_network_occurrence(read_json(args.input), "occurrence:$")
     log_path = run_dir / "observations" / "runtime-observations.json"
-    current = (
-        validate_observation_log(read_json(log_path), run_id)
-        if log_path.exists()
-        else build_observation_log(run_id)
-    )
-    updated = append_network_observation(current, occurrence)
-    atomic_write_json(log_path, updated)
+    # Atomic replacement alone cannot protect a read/modify/write operation.
+    # Share the run's interprocess mutation lock so parallel specialist results
+    # and exact retries cannot overwrite an already accepted observation.
+    with OrchestrationStore(run_dir).lock(required=True):
+        current = (
+            validate_observation_log(read_json(log_path), run_id)
+            if log_path.exists()
+            else build_observation_log(run_id)
+        )
+        updated = append_network_observation(current, occurrence)
+        atomic_write_json(log_path, updated)
     emit(
         {
             "ok": True,
@@ -314,6 +319,15 @@ def _merge(args: Any, emit: Emit) -> int:
             "the plan run_id must match the canonical --run-dir",
         )
     handoffs = load_handoffs(args.handoffs_dir, plan, run_dir=run_dir)
+    from ..orchestration.referrals import load_referral_authority
+
+    load_referral_authority(
+        run_dir, plan, handoffs,
+        evaluated_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        verify_child_report=lambda child, stamp: rederive_persisted_final_report(
+            canonical_run_finalization_args(child, evaluated_at=stamp)
+        ),
+    )
     triage = validate_triage(read_json(args.triage), plan, "triage:$") if args.triage else None
     ledger = merge_run(plan, handoffs, triage, handoffs.validation_receipts)
     atomic_write_json(args.out, ledger)
@@ -372,7 +386,6 @@ def _manifest(args: Any, emit: Emit) -> int:
     manifest = build_manifest(
         plan, ledger, scan, screenshot_outcomes=screenshot_outcomes
     )
-    validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
     atomic_write_json(args.out, manifest)
     emit({"ok": True, "command": "manifest", "output": str(args.out), "counts": manifest["counts"]})
     return EXIT_OK
@@ -437,7 +450,6 @@ def _action_selection(args: Any, emit: Emit) -> int:
 def _ticket_action(args: Any, emit: Emit) -> int:
     plan, handoffs, _, ledger, scan = _ledger_context(args)
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
-    validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
     authorization = build_ticket_action(
         plan, ledger, manifest, read_json(args.action_review),
         read_json(args.action_selection), args.tracking_key, scan,
@@ -467,18 +479,20 @@ def _ticket_record(args: Any, ticket_action: dict[str, Any]) -> dict[str, Any]:
         record["verified_fields"] = parse_verified_field_arguments(args.verified_field)
     if args.field_verification_evidence is not None:
         record["field_verification_evidence"] = args.field_verification_evidence
-    if args.attachments_file is not None:
-        record["attachments"] = expect_list(read_json(args.attachments_file), "attachments-file:$")
     return record
 
 
 def _record_ticket(args: Any, emit: Emit) -> int:
+    with result_file_lock(args.results):
+        return _record_ticket_locked(args, emit)
+
+
+def _record_ticket_locked(args: Any, emit: Emit) -> int:
     plan, handoffs, _, ledger, scan = _ledger_context(args)
     manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
     selected_action, authorized_actions, authorized_ticket_actions, ticket_action = load_ticket_action_authority(
         args, plan, ledger, manifest, scan, args.tracking_key
     )
-    validate_manifest_capture_files(manifest, handoffs, args.handoffs_dir.parent, plan=plan)
     record = _ticket_record(args, ticket_action)
     candidate = {
         "schema_version": SCHEMA_VERSION,
@@ -511,24 +525,6 @@ def _record_ticket(args: Any, emit: Emit) -> int:
         "output": str(args.results),
         "tracking_key": args.tracking_key,
     }
-    if args.status == "partial":
-        result["decision_card"] = {
-            "blocker": "attachment-verification-failed",
-            "question": "How should QA continue after screenshot attachment verification failed?",
-            "recommended_option": "retry-attachment",
-            "options": [
-                {
-                    "option_id": "retry-attachment",
-                    "label": "Retry attachment",
-                    "description": "Retry the provider upload and remote digest-verification stage.",
-                },
-                {
-                    "option_id": "keep-blocked",
-                    "label": "Keep blocked",
-                    "description": "Keep the finding unfinalized without creating a replacement ticket.",
-                },
-            ],
-        }
     result["selected_action"] = selected_action
     emit(result)
     return EXIT_OK
@@ -545,20 +541,10 @@ def _remediation_plan(args: Any, emit: Emit) -> int:
             EXIT_USAGE, "ACTION_SELECTION_REQUIRED",
             "remediation requires a current developer action review and selection",
         )
-    results = (
-        validate_ticket_results(
-            read_json(args.results),
-            plan["run_id"],
-            "ticket-results:$",
-            expected_manifest_digest=document_digest(manifest),
-            manifest=manifest,
-            authorized_actions=selected_actions_by_tracking(action_selection),
-            authorized_ticket_action_digests=ticket_action_digests_by_tracking(
-                plan, ledger, manifest, action_review, action_selection, scan),
-        )
-        if args.results
-        else None
-    )
+    # Deprecated --results is accepted but has no remediation authority.
+    results = None
+    if action_selection["fix"]:
+        verify_fix_source_base(plan, {"selected_action": "FIX"})
     remediation = build_remediation_plan(
         plan,
         ledger,
@@ -615,6 +601,11 @@ def _pr_manifest(args: Any, emit: Emit) -> int:
 
 
 def _record_pr(args: Any, emit: Emit) -> int:
+    with result_file_lock(args.results):
+        return _record_pr_locked(args, emit)
+
+
+def _record_pr_locked(args: Any, emit: Emit) -> int:
     plan, remediation, fix_handoffs, retries = _remediation_context(args)
     commits = validate_commit_results(
         read_json(args.commit_results),
@@ -728,7 +719,22 @@ def _decision_queue(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def _execute_browser_queue(args: Any, emit: Emit) -> int:
+    from ..orchestration.run_next_contract import HARNESS_PATH
+    from .parser import build_parser
+
+    def invoke(action: dict[str, Any]) -> list[dict[str, Any]]:
+        if action["command"] != "python3" or action["argv"][0] != HARNESS_PATH:
+            fail("host accepts only emitted harness commands", "action")
+        output: list[dict[str, Any]] = []
+        dispatch(build_parser().parse_args(action["argv"][1:]), output.append)
+        return output
+
+    return execute_browser_queue(args, emit, invoke=invoke, complete=complete_call)
+
+
 COMMANDS = {
+    "execute-browser-queue": _execute_browser_queue,
     "template": _template,
     "init-reference-set": init_reference_set,
     "init-run": init_run,

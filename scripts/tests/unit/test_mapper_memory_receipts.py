@@ -171,11 +171,38 @@ class MapperMemoryReceiptTests(unittest.TestCase):
             self.assertEqual("applied", row["use"])
             self.assertEqual("focused-retest", row["impact"])
             self.assertEqual("confirmed", row["validation"])
+            self.assertEqual("pass", row["product_conformance"])
             self.assertEqual(
                 sorted(probe["action_id"] for probe in probes),
                 row["executed_probe_action_ids"],
             )
             self.assertEqual("mapper-path", row["evidence"][0]["evidence_id"])
+
+    def test_product_probe_mismatch_does_not_invalidate_the_workflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = plan_fixture(mode="off")
+            intake = _mapper_intake(plan)
+            packet, _ = _packet_with_records(root, plan, intake, 1)
+            proofs = []
+            for index, probe in enumerate(packet["memory"]["probes"]):
+                observed = dict(probe["expected"])
+                if index == 0:
+                    observed["value"] = (
+                        not observed["value"] if isinstance(observed["value"], bool)
+                        else str(observed["value"]) + "-changed"
+                    )
+                proofs.append(qh.build_mapper_memory_probe_result(
+                    probe, observed, ["mapper-path"], observed_at=OBSERVED_AT,
+                ))
+            result = _result(packet, intake, plan, probe_results=proofs)
+            receipt = qh.build_mapper_validation_receipt(
+                result, packet, intake, evaluated_at=EVALUATED_AT,
+            )
+            row = receipt["memory"]["records"][0]
+            self.assertEqual("fail", row["product_conformance"])
+            self.assertEqual("not-evaluated", row["validation"])
+            self.assertTrue(row["evidence"])
 
     def test_partial_probe_set_cannot_confirm_or_apply_a_record(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -198,7 +225,7 @@ class MapperMemoryReceiptTests(unittest.TestCase):
             )
 
             row = receipt["memory"]["records"][0]
-            self.assertEqual("consulted-no-change", row["use"])
+            self.assertEqual("delivered", row["use"])
             self.assertEqual("not-evaluated", row["validation"])
             self.assertEqual("none", row["impact"])
             self.assertEqual([probe["action_id"]], row["executed_probe_action_ids"])

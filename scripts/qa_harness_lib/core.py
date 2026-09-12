@@ -8,9 +8,10 @@ import os
 import re
 import tempfile
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Iterable
-from urllib.parse import unquote, urlsplit
+from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 __all__ = [
     "AZURE_NAME_RE",
@@ -289,6 +290,30 @@ def read_json(path: Path) -> Any:
             path=str(path),
             details={"line": exc.lineno, "column": exc.colno},
         ) from exc
+
+
+@contextmanager
+def result_file_lock(path: Path):
+    """Serialize complete provider-result transactions across processes.
+
+    Atomic replace protects readers; this lock additionally protects concurrent
+    read/validate/modify/write writers. The lock inode must remain in place.
+    """
+    try:
+        import fcntl
+    except ImportError as error:
+        raise HarnessError(EXIT_VALIDATION, "RESULT_LOCK_UNAVAILABLE", "provider result writes require file locking") from error
+    path = path.absolute()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        fail("provider result path must not be a symlink", str(path))
+    descriptor = os.open(path.with_name(f".{path.name}.lock"), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def atomic_write_json(path: Path, value: Any, *, compact: bool = False) -> None:

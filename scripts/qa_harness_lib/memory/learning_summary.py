@@ -173,6 +173,7 @@ def summarize_memory_learning(
     use_counts = _counts(MEMORY_USE_OUTCOMES)
     validation_counts = _counts(MEMORY_VALIDATION_OUTCOMES)
     impact_counts = _counts(MEMORY_IMPACT_OUTCOMES)
+    product_counts = _counts({"pass", "fail", "not-evaluated"})
     outcomes = [
         *feedback["entries"],
         *mapper_records,
@@ -190,6 +191,9 @@ def summarize_memory_learning(
         use_counts[row["use"]] += 1
         validation_counts[row["validation"]] += 1
         impact_counts[row["impact"]] += 1
+        product_counts[row.get("product_conformance", row.get("comparison", {}).get(
+            "product_conformance", "not-evaluated"
+        ))] += 1
     contradicted_ids = sorted(
         {
             row["memory_id"]
@@ -311,6 +315,7 @@ def summarize_memory_learning(
             "use": use_counts,
             "validation": validation_counts,
             "impact": impact_counts,
+            "product_conformance": product_counts,
         },
         "lead_only_record_count": len(lead_matches),
     }
@@ -475,6 +480,7 @@ def disabled_memory_learning_summary() -> dict[str, Any]:
             "use": _counts(MEMORY_USE_OUTCOMES),
             "validation": _counts(MEMORY_VALIDATION_OUTCOMES),
             "impact": _counts(MEMORY_IMPACT_OUTCOMES),
+            "product_conformance": _counts({"pass", "fail", "not-evaluated"}),
         },
         "lead_only_record_count": 0,
     }

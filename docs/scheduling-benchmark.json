@@ -1,0 +1,68 @@
+{
+  "kind": "scheduling-microbenchmark-comparison",
+  "baseline_revision": "731a635",
+  "implementation_branch": "codex/qa-execution-simplification",
+  "repetitions": 10,
+  "warm_up_pairs": 1,
+  "results": {
+    "before": {
+      "counts_per_batch": {
+        "validate_plan": 6,
+        "build_assignment_execution_queue": 21,
+        "reduce_run_next": 2,
+        "build_agent_packets": 2
+      },
+      "next_actions": [
+        "browser-binding-open-required",
+        "browser-binding-open-required"
+      ],
+      "median_ms": 109.020562,
+      "measured_ms": [
+        108.099875,
+        139.454292,
+        126.074625,
+        118.641541,
+        183.742292,
+        95.244,
+        96.056292,
+        105.056042,
+        108.881958,
+        109.159166
+      ]
+    },
+    "after": {
+      "counts_per_batch": {
+        "load_run_next_snapshot": 1,
+        "validate_plan": 2,
+        "build_assignment_execution_queue": 9,
+        "build_agent_packets": 1,
+        "reduce_run_next": 2
+      },
+      "next_actions": [
+        "browser-binding-open-required",
+        "browser-binding-open-required"
+      ],
+      "median_ms": 61.0414165,
+      "measured_ms": [
+        62.601041,
+        62.645958,
+        63.986791,
+        124.274833,
+        58.35575,
+        58.156625,
+        54.841083,
+        59.562625,
+        61.059583,
+        61.02325
+      ]
+    }
+  },
+  "limitations": [
+    "Synthetic accepted coverage and browser authority; no browser work or finding verification measured.",
+    "Profiler enabled identically on both revisions; durations are diagnostic, not end-to-end speedup."
+  ],
+  "completed_coverage": 0,
+  "time_to_first_verified_finding": null,
+  "recovery_correctness": null,
+  "browser_launches": 0
+}

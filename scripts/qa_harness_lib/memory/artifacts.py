@@ -216,7 +216,7 @@ def _validate_results(artifact: dict[str, Any], path: str) -> dict[str, Any]:
     expect_keys(diagnostics, f"{path}.diagnostics", required=diagnostic_counts | {"backend"})
     for field in diagnostic_counts:
         expect_int(diagnostics[field], f"{path}.diagnostics.{field}", minimum=0)
-    expect_enum(diagnostics["backend"], f"{path}.diagnostics.backend", {"sqlite", "json-fallback"})
+    expect_enum(diagnostics["backend"], f"{path}.diagnostics.backend", {"json", "sqlite", "json-fallback"})
     matches = expect_list(artifact["matches"], f"{path}.matches")
     for index, item in enumerate(matches):
         validate_match(item, f"{path}.matches[{index}]")

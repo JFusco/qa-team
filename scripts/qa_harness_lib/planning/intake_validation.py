@@ -119,9 +119,9 @@ def _validate_revision_and_complexity(
         complexity["interview_required"], f"{path}.complexity.interview_required"
     )
     expect_string_list(complexity["reasons"], f"{path}.complexity.reasons", nonempty=True)
-    if interview_required != (bool(signals) and unknowns):
+    if interview_required != unknowns:
         fail(
-            "interview_required must equal complexity signals plus material unknowns",
+            "interview_required must reflect material unknowns even for a simple check",
             f"{path}.complexity.interview_required",
         )
     return status, signals, interview_required

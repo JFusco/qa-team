@@ -49,7 +49,7 @@ def terminal_decision_cluster_ids(
 def remediation_decision(blocker: str, finding: dict[str, Any], tracking: str) -> dict[str, Any]:
     option_map = {
         "ambiguous-expected-behavior": [
-            ("keep-ticket-only", "Keep ticket only", "Preserve the ticket and skip automatic code changes."),
+            ("keep-ticket-only", "Keep finding only", "Preserve the finding and skip automatic code changes."),
             ("confirm-expectation", "Confirm expectation", "Supply an authoritative expected behavior and resume remediation."),
             ("suppress-finding", "Suppress finding", "Record that this should not proceed as a defect."),
         ],
@@ -58,53 +58,47 @@ def remediation_decision(blocker: str, finding: dict[str, Any], tracking: str) -
             ("select-private-route", "Select private route", "Use an explicitly approved private tracker and resume review."),
             ("stop-remediation", "Stop remediation", "Stop the remediation stage for this run."),
         ],
-        "ticket-not-verified": [
-            ("resolve-ticket", "Resolve ticket first", "Repair or verify ticket publication before code work starts."),
-            ("keep-ticket-only", "Keep ticket only", "End automatic remediation for this finding."),
-        ],
         "architectural-risk": [
-            ("keep-ticket-only", "Keep ticket only", "Leave the broader architectural work for planned engineering review."),
+            ("keep-ticket-only", "Keep finding only", "Leave the broader architectural work for planned engineering review."),
             ("authorize-expanded-scope", "Authorize expanded scope", "Explicitly approve the broader remediation boundary."),
             ("hold", "Keep on hold", "Retain the finding without changing its current state."),
         ],
         "destructive-change": [
-            ("keep-ticket-only", "Keep ticket only", "Do not automate the destructive or irreversible change."),
+            ("keep-ticket-only", "Keep finding only", "Do not automate the destructive or irreversible change."),
             ("authorize-expanded-scope", "Authorize expanded scope", "Explicitly authorize the consequential change boundary."),
             ("stop-remediation", "Stop remediation", "Stop remediation for the affected cluster."),
         ],
         "source-repository-unresolved": [
             ("choose-discovered-repository", "Choose repository", "Select one of the repositories discovered from the workspace."),
-            ("keep-ticket-only", "Keep ticket only", "Skip code changes until a repository is resolved."),
+            ("keep-ticket-only", "Keep finding only", "Skip code changes until a repository is resolved."),
         ],
         "commit-policy-blocked": [
             ("keep-draft", "Keep PR draft", "Preserve the change without claiming commit-policy compliance."),
             ("run-repository-validator", "Run repository validator", "Use the repository-defined validator after its dependency is available."),
-            ("keep-ticket-only", "Keep ticket only", "Abandon the automatic patch while retaining the ticket."),
+            ("keep-ticket-only", "Keep finding only", "Abandon the automatic patch while retaining the finding."),
         ],
         "pr-template-ambiguous": [
             ("choose-template", "Choose template", "Select one of the repository templates discovered for this change."),
             ("use-built-in-template", "Use QA template", "Use the deterministic qa-fix-pr/v1 template."),
-            ("keep-ticket-only", "Keep ticket only", "Skip pull-request delivery."),
+            ("keep-ticket-only", "Keep finding only", "Skip pull-request delivery."),
         ],
         "verification-target-unavailable": [
             ("keep-draft", "Keep PR draft", "Retain the draft until a browser target becomes available."),
             ("choose-trusted-command", "Choose local command", "Select a trusted repository-defined local startup command."),
-            ("keep-ticket-only", "Keep ticket only", "Abandon the automatic patch while retaining the ticket."),
+            ("keep-ticket-only", "Keep finding only", "Abandon the automatic patch while retaining the finding."),
         ],
         "fix-attempts-exhausted": [
             ("keep-draft", "Keep PR draft", "Preserve the failed verification evidence on the draft PR."),
             ("authorize-another-attempt", "Try another fix", "Explicitly authorize one additional fix attempt."),
-            ("abandon-patch", "Abandon patch", "Keep the ticket and stop work on the current patch."),
+            ("abandon-patch", "Abandon patch", "Keep the finding and stop work on the current patch."),
         ],
         "capture-failed": [
             ("retry-capture", "Retry capture", "Retry the Playwright capture or local integrity-verification stage."),
-            ("keep-blocked", "Keep blocked", "Keep the finding unfiled until qualifying screenshot evidence is available."),
-        ],
-        "attachment-verification-failed": [
-            ("retry-attachment", "Retry attachment", "Retry the provider upload and remote digest-verification stage."),
-            ("keep-blocked", "Keep blocked", "Keep the finding unfinalized without creating a replacement ticket."),
+            ("keep-blocked", "Keep blocked", "Keep the QA result blocked until qualifying screenshot evidence is available."),
         ],
     }
+    if blocker not in option_map:
+        fail("unsupported remediation blocker", "remediation:$.blocker", details=blocker)
     options = option_map[blocker]
     decision_id = digest(
         "decision",

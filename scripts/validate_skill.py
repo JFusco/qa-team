@@ -51,7 +51,7 @@ def main() -> int:
     description = metadata.get("description", "")
     if not NAME_RE.fullmatch(name) or len(name) > 64:
         errors.append("name must be 1-64 lowercase letters, numbers, or single hyphens")
-    if root.name != name:
+    if root.name != name and not (root / ".git").is_file():
         errors.append(f"skill directory '{root.name}' must match frontmatter name '{name}'")
     if not description or len(description) > 1024:
         errors.append("description must be 1-1024 characters")

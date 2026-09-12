@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path, PurePosixPath
-from typing import Any, Callable, Iterable
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from ..core import (
@@ -226,7 +226,11 @@ def validate_action_context(
             "fix_source_repository",
         },
     )
-    target = validate_ticket_target(context["ticket_target"], f"{path}.ticket_target")
+    target = context["ticket_target"]
+    if target is not None:
+        target = validate_ticket_target(target, f"{path}.ticket_target")
+    elif "FILE" in actions:
+        fail("FILE requires an exact ticket destination", f"{path}.ticket_target")
     expect_string_list(context["requested_labels"], f"{path}.requested_labels")
     expect_string_list(context["requested_tags"], f"{path}.requested_tags")
     existing = context["existing_ticket"]
@@ -235,7 +239,7 @@ def validate_action_context(
         expect_keys(existing, f"{path}.existing_ticket", required={"external_id", "url"})
         external_id = expect_string(existing["external_id"], f"{path}.existing_ticket.external_id")
         url = expect_string(existing["url"], f"{path}.existing_ticket.url")
-        if not ticket_url_matches_target(url, external_id, target):
+        if target is None or not ticket_url_matches_target(url, external_id, target):
             fail("existing ticket does not match the visible destination", f"{path}.existing_ticket")
     if (ticket_readiness == "existing-ticket") != (existing is not None):
         fail("existing-ticket readiness requires its exact ID and URL", f"{path}.existing_ticket")
@@ -248,7 +252,7 @@ def validate_action_context(
 
 
 def build_action_context(
-    ticket_target: dict[str, Any],
+    ticket_target: dict[str, Any] | None,
     requested_labels: list[str],
     requested_tags: list[str],
     dedupe: dict[str, Any],
@@ -323,8 +327,6 @@ def validate_remediation_contract(value: Any, ticketing: dict[str, Any], path: s
             fail("remediation off must not contain execution authority or delivery configuration", path, details=sorted(forbidden))
         return remediation
 
-    if ticketing.get("mode") != "auto" or not ticketing.get("authorization_source") or not ticketing.get("target"):
-        fail("automatic remediation requires authorized auto ticketing with an exact target", path)
     for field in ("authorization_source", "source_repository", "commit_policy", "pull_request", "verification"):
         if field not in remediation:
             fail(f"automatic remediation requires {field}", path)

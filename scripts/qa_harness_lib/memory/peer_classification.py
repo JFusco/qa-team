@@ -249,11 +249,11 @@ def _console_events(
 ) -> list[dict[str, Any]]:
     executions, evidence = _execution_evidence(handoff)
     events: list[dict[str, Any]] = []
-    for observations, annotations in console_authorities:
+    for observations, annotation_artifact in console_authorities:
         observations_by_id = {
             row["observation_id"]: row for row in observations["observations"]
         }
-        for annotation in annotations["annotations"]:
+        for annotation in annotation_artifact["annotations"]:
             observation = observations_by_id[annotation["observation_id"]]
             execution = executions.get(observation["attempt_id"])
             if execution is None:

@@ -8,7 +8,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -16,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
 
 from scripts.tests.unit import test_orchestration_contract as orchestration_fixtures
-from scripts.tests.unit import test_orchestration_recovery_edges as recovery_fixtures
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
 from scripts.tests.unit.harness_execution_fixtures import (
     bind_handoff_action_results,
@@ -546,6 +544,43 @@ class LeadTakeoverHandoffTests(
         ordinary["executions"][0].pop("segment_id")
         with self.assertRaises(qh.HarnessError):
             qh.validate_handoff(ordinary, plan, orchestration_state=state)
+
+    def test_lead_runtime_provenance_survives_receipt_and_ledger_without_guessing(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        refresh_plan_intake(plan)
+        packet = qh.build_agent_packets(plan)["packets"][0]
+        state = self._lead_owned_degraded_state(plan, packet)
+        for model, effort in (("unreported", "unreported"), ("host-reported-model", "high")):
+            with self.subTest(model=model):
+                handoff = self._lead_handoff(plan, packet, state)
+                handoff["source"].update(model=model, reasoning_effort=effort)
+                receipt = qh.build_handoff_validation_receipt(plan, handoff, orchestration_state=state)
+                ledger = qh.merge_run(
+                    plan, [("lead.json", handoff)], None,
+                    {packet["attempt_lineage_id"]: receipt}, orchestration_state=state,
+                )
+                qh.validate_ledger(ledger, plan)
+                self.assertEqual((model, effort), tuple(ledger["sources"][0][key] for key in ("model", "reasoning_effort")))
+                ordinary = copy.deepcopy(handoff)
+                ordinary.pop("execution_authority")
+                with self.assertRaises(qh.HarnessError):
+                    qh.validate_handoff(ordinary, plan, orchestration_state=state)
+
+    def test_planned_specialist_cannot_use_unreported_runtime_provenance(self) -> None:
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = [plan["coverage"][0]]
+        plan["agent_assignments"] = [plan["agent_assignments"][0]]
+        refresh_plan_intake(plan)
+        packet = qh.build_agent_packets(plan)["packets"][0]
+        handoff = self._ordinary_handoff(packet)
+        state = self._specialist_orchestration_state(plan, packet, handoff)
+        handoff["source"].update(model="unreported", reasoning_effort="unreported")
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_handoff(handoff, plan, orchestration_state=state)
 
     def test_mutation_free_lead_owned_handoff_needs_no_artifact_inventory(self) -> None:
         plan = plan_fixture(mode="off")

@@ -1,7 +1,7 @@
 """Run completion, orchestration, cleanup, and verdict reporting."""
 from __future__ import annotations
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -12,7 +12,6 @@ from ..core import (
     FINAL_PASS,
     FINAL_PASS_WITH_ISSUES,
     SCHEMA_VERSION,
-    TICKET_RESULT_VALUES,
     canonical_json,
     document_digest,
     fail,
@@ -41,6 +40,9 @@ from ..remediation.retest import (
 )
 from ..memory.feedback import finalize_memory_learning_summary, resolve_memory_learning
 from .agent_summary import summarize_agents
+from .result_handoff import build_result_handoff, render_result_handoff
+from .referral_report import append_referral_coverage, merge_referral_outcomes, referral_gaps
+from ..tickets.readiness import build_finding_readiness
 from .outcomes import derive_independent_verdicts, with_orchestration_blockers
 from .report_context import append_runtime_observation_action_board, summarize_runtime_observations
 __all__ = [
@@ -443,6 +445,7 @@ def finalize_run(
     observation_triage: dict[str, Any] | None = None,
     action_review: dict[str, Any] | None = None,
     action_selection: dict[str, Any] | None = None,
+    referral_summary: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], int]:
     validate_ledger(ledger, plan, "ledger:$")
     validate_manifest(manifest, plan, ledger, scan, "manifest:$")
@@ -502,6 +505,10 @@ def finalize_run(
     ) = _summarize_tickets_findings_cleanup(
         plan, ledger, manifest, result_map, discovery, residual, authorized_actions
     )
+    referral_incomplete, referral_cleanup = referral_gaps(referral_summary)
+    critical_gaps.extend(referral_incomplete)
+    cleanup_gaps.extend(referral_cleanup)
+    cleanup_incomplete.extend(referral_cleanup)
     remediation_contract, remediation_incomplete, remediation_summary = _summarize_remediation(
         plan, ledger, manifest, results, scan, remediation_plan, pr_manifest, pr_results,
         fix_handoffs, commit_results, retest_handoffs, retest_artifacts_root,
@@ -534,6 +541,10 @@ def finalize_run(
                     f"{blocker['domain']}: {blocker['code']}"
                 )
         incomplete_reasons = sorted(set(incomplete_reasons))
+    independent["product_verdict"], known_test_outcome, verdict, exit_code = merge_referral_outcomes(
+        independent["product_verdict"], known_test_outcome, verdict, exit_code,
+        completion_status=completion_status, summary=referral_summary,
+    )
     learning = finalize_memory_learning_summary(
         learning, plan=plan, ledger=ledger, completion_status=completion_status,
         effective_mode=learning_effective_mode,
@@ -544,15 +555,22 @@ def finalize_run(
         render_developer_action_board(action_review), observations
     )
     selected_fix = action_selection is None or bool(action_selection["fix"])
-    if remediation_contract["mode"] == "auto" and ticket_summary["status"] == "published" and selected_fix:
+    if remediation_contract["mode"] == "auto" and selected_fix and action_selection is not None:
         ticket_summary["next_action"] = {
             "kind": "continue-remediation",
             "required": False,
-            "instruction": "Verified tickets continue automatically into isolated remediation clusters.",
+            "instruction": "Selected validated findings continue into authorized isolated remediation clusters.",
         }
+    result_handoff = build_result_handoff(
+        plan, ledger, build_finding_readiness(plan, ledger, manifest, scan, results=results)
+    )
+    append_referral_coverage(result_handoff, referral_summary)
+    result_handoff["markdown"] = render_result_handoff(result_handoff)
     report = {
         "schema_version": SCHEMA_VERSION,
         "kind": "final-report",
+        "result_handoff": result_handoff,
+        "referrals": referral_summary if (referral_summary or {}).get("entries") else {"entries": [], "pending": 0, "blocked": 0},
         "run_id": plan["run_id"],
         "verdict": verdict,
         "known_test_outcome": known_test_outcome,

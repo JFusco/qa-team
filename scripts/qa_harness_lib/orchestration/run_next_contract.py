@@ -60,6 +60,7 @@ ACTION_REASONS = {
     "release-request-required",
     "release-confirm-required",
     "handoff-required",
+    "referral-child-progress-required",
     "handoff-validation-required",
     "observation-triage-required",
     "console-annotation-required",

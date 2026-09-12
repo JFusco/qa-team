@@ -3,12 +3,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,20 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
 
 from scripts.tests.unit.harness_plan_fixtures import (
-    cms_plan_fixture,
-    cms_publish_trace_fixture,
     plan_fixture,
-    refresh_plan_intake,
-    remediation_plan_fixture,
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
     attachment_results,
-    capture_index_fixture,
     existing_screenshot_evidence,
     handoff_fixture,
-    materialize_capture_index_files,
     merge_run_fixture,
     provider_field_validation_fixture,
     scan_fixture,
@@ -377,51 +367,25 @@ class HarnessTicketProviderTests(unittest.TestCase):
             )
         self.assertEqual("REUSE_RESULT_MISMATCH", caught.exception.error_code)
 
-    def test_created_attachment_requires_relation_proof_for_exact_ticket(self) -> None:
+    def test_created_ticket_needs_no_attachment_relations(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         entry = manifest["entries"][0]
-        actions, action_digests = self.ticket_authority(
-            self.plan, ledger, manifest, scan
-        )
+        actions, action_digests = self.ticket_authority(self.plan, ledger, manifest, scan)
+        self.assertEqual([], entry["attachments"])
         record = {
             "tracking_key": entry["tracking_key"],
             "ticket_action_digest": action_digests[entry["tracking_key"]],
-            "status": "created",
-            "verified": True,
-            "url": "https://github.com/example/web-app/issues/31",
-            "external_id": "31",
-            "attachments": attachment_results(entry, "31"),
+            "status": "created", "verified": True,
+            "url": "https://github.com/example/web-app/issues/31", "external_id": "31",
         }
-
-        missing = copy.deepcopy(record)
-        del missing["attachments"][0]["relation"]
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(
-                self.plan, ledger, manifest, scan, None, missing,
-                authorized_actions=actions,
-                authorized_ticket_action_digests=action_digests,
-            )
-        self.assertIn("relation proof", caught.exception.message)
-
-        wrong_ticket = copy.deepcopy(record)
-        wrong_ticket["attachments"][0]["relation"]["ticket_external_id"] = "32"
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(
-                self.plan, ledger, manifest, scan, None, wrong_ticket,
-                authorized_actions=actions,
-                authorized_ticket_action_digests=action_digests,
-            )
-        self.assertEqual("TICKET_ATTACHMENT_RELATION_MISMATCH", caught.exception.error_code)
-
         results, operation = qh.record_ticket_result(
             self.plan, ledger, manifest, scan, None, record,
-            authorized_actions=actions,
-            authorized_ticket_action_digests=action_digests,
+            authorized_actions=actions, authorized_ticket_action_digests=action_digests,
         )
         self.assertEqual("created", operation)
-        self.assertEqual("31", results["results"][0]["attachments"][0]["relation"]["ticket_external_id"])
+        self.assertNotIn("attachments", results["results"][0])
 
     def test_best_effort_missing_relation_proof_does_not_block_filing(self) -> None:
         plan = copy.deepcopy(self.plan)
@@ -464,9 +428,9 @@ class HarnessTicketProviderTests(unittest.TestCase):
             authorized_ticket_action_digests=action_digests,
         )
         self.assertEqual("created", results["results"][0]["status"])
-        self.assertFalse(results["results"][0]["attachments"][0]["verified"])
+        self.assertEqual([], results["results"][0]["attachments"])
 
-    def test_reused_ticket_rejects_attachment_backfill(self) -> None:
+    def test_reused_ticket_needs_no_screenshot_evidence(self) -> None:
         key = qh.tracking_key(
             self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY)
         )
@@ -479,18 +443,14 @@ class HarnessTicketProviderTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         ledger = self.merge()
         scan = scan_fixture(self.plan, matches=[match])
         manifest = qh.build_manifest(self.plan, ledger, scan)
-        entry = manifest["entries"][0]
         actions, action_digests = self.ticket_authority(
             self.plan, ledger, manifest, scan
         )
-        with self.assertRaises(qh.HarnessError) as caught:
-            qh.record_ticket_result(
+        results, _ = qh.record_ticket_result(
                 self.plan,
                 ledger,
                 manifest,
@@ -503,12 +463,12 @@ class HarnessTicketProviderTests(unittest.TestCase):
                     "verified": True,
                     "url": match["url"],
                     "external_id": match["external_id"],
-                    "attachments": attachment_results(entry, "17"),
                 },
                 authorized_actions=actions,
                 authorized_ticket_action_digests=action_digests,
             )
-        self.assertEqual("REUSE_ATTACHMENT_BACKFILL_FORBIDDEN", caught.exception.error_code)
+        self.assertEqual("reused", results["results"][0]["status"])
+        self.assertNotIn("attachments", results["results"][0])
 
     def test_finalize_revalidates_result_operation_destination_and_verification(self) -> None:
         ledger = self.merge()

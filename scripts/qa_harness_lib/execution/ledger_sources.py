@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Any
 
 from ..core import (
-    MODEL_REASONING_EFFORTS,
     expect_digest,
     expect_enum,
     expect_int,
@@ -15,6 +14,7 @@ from ..core import (
     expect_string,
     fail,
 )
+from .provenance import validate_lead_runtime_provenance
 from ..orchestration.lineage import (
     validate_execution_proof,
     validate_lead_takeover_authority,
@@ -77,14 +77,7 @@ def validate_ledger_sources(
             )
             if takeover["assignment_id"] != assignment_id:
                 fail("Lead takeover authority names a different assignment", source_path)
-            model = expect_enum(
-                source["model"], f"{source_path}.model", set(MODEL_REASONING_EFFORTS)
-            )
-            effort = expect_string(
-                source["reasoning_effort"], f"{source_path}.reasoning_effort"
-            )
-            if effort not in MODEL_REASONING_EFFORTS[model]:
-                fail("Lead takeover source model and reasoning effort are incompatible", source_path)
+            validate_lead_runtime_provenance(source, source_path)
         proof = expect_object(source["validation"], f"{source_path}.validation")
         expect_keys(
             proof,

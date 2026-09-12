@@ -327,9 +327,7 @@ DECISION_BLOCKERS = {
     "pr-template-ambiguous",
     "verification-target-unavailable",
     "fix-attempts-exhausted",
-    "ticket-not-verified",
     "capture-failed",
-    "attachment-verification-failed",
 }
 
 

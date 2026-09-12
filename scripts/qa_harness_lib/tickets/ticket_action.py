@@ -121,7 +121,6 @@ def _provider_payload(
         "body_markdown": entry["body_markdown"],
         "body_html": entry["body_html"],
         "azure_fields": entry["azure_fields"],
-        "attachments": entry["attachments"],
         "requested_labels": entry["requested_labels"],
         "requested_tags": entry["requested_tags"],
         "retry_policy": entry["retry_policy"],
@@ -151,9 +150,9 @@ def build_ticket_action(
     action = selected_action_for_tracking(
         validated_selection, tracking_key, "ticket-action:$.tracking_key"
     )
-    if action not in {"FILE", "FIX"}:
+    if action != "FILE":
         fail(
-            "provider work is not authorized for a deferred finding",
+            "provider work requires an explicit FILE selection",
             "ticket-action:$.selected_action",
             details=tracking_key,
         )
@@ -258,5 +257,5 @@ def ticket_action_digests_by_tracking(
             )
         )
         for binding in selection["bindings"]
-        if binding["action"] in {"FILE", "FIX"}
+        if binding["action"] == "FILE"
     }

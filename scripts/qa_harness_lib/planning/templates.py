@@ -7,7 +7,7 @@ from ..core import EXIT_USAGE, HarnessError
 from ..memory import build_memory_template
 from .execution_templates import build_handoff_template
 from .intake import build_intake_template
-from .plan_templates import build_plan_template
+from .plan_templates import build_plan_input_template, build_plan_template
 from .result_templates import build_result_template
 
 __all__ = ["build_template"]
@@ -18,6 +18,8 @@ def build_template(kind: str, run_id: str) -> dict[str, Any]:
 
     if kind == "intake":
         return build_intake_template(run_id)
+    if kind == "plan-input":
+        return build_plan_input_template(run_id)
     if kind == "plan":
         return build_plan_template(run_id)
     if kind == "handoff":

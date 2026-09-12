@@ -189,7 +189,7 @@ def memory_effect_for_binding(
         "memory_id": record_value["memory_id"],
         "record_digest": record_value["content_digest"],
         "effect_kind": "exact-workflow" if exact_workflow else "none",
-        "planned_impact": "focused-retest" if exact_workflow else "none",
+        "planned_impact": "none",
         "target_action_ids": (
             sorted(action["action_id"] for action in actions)
             if exact_workflow
@@ -249,9 +249,9 @@ def validate_memory_effect(
             f"{path}.target_checkpoint_ids",
         )
     if kind == "exact-workflow":
-        if impact != "focused-retest" or not action_ids or not checkpoint_ids:
+        if not action_ids or not checkpoint_ids:
             fail(
-                "exact workflow effect requires focused-retest action and checkpoint targets",
+                "exact workflow binding requires action and checkpoint targets",
                 path,
             )
     elif impact != "none" or action_ids or checkpoint_ids:

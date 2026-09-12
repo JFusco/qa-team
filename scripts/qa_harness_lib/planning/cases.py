@@ -229,6 +229,7 @@ def _validate_case(
             "module_id",
             "capture_spec_id",
             "independent_from_case_ids",
+            "depends_on_case_ids",
             "cms_case_kind",
             "cms_actor_roles",
         },

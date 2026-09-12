@@ -251,19 +251,10 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
             catalog = self._inspect(memory_dir, root / "inspect-1.json")
             namespace_dir = memory_dir / "checkout-staging"
             self.assertTrue((namespace_dir / "catalog.json").is_file())
-            self.assertTrue((namespace_dir / "index.sqlite3").is_file())
+            self.assertFalse((namespace_dir / "index.sqlite3").exists())
             self.assertTrue((namespace_dir / ".catalog.lock").is_file())
-            for stored_record in catalog["records"]:
-                revision = (
-                    namespace_dir
-                    / "records"
-                    / stored_record["memory_id"]
-                    / f"{stored_record['content_digest'].split(':', 1)[1]}.json"
-                )
-                self.assertEqual(
-                    stored_record,
-                    json.loads(revision.read_text(encoding="utf-8")),
-                )
+            self.assertFalse((namespace_dir / "records").exists())
+            self.assertFalse((namespace_dir / "objects").exists())
             receipt_directory = (
                 namespace_dir
                 / "promotions"
@@ -523,7 +514,7 @@ class MemoryPromotionLifecycleTests(unittest.TestCase):
                 if item["memory_kind"] == "finding-history"
             )
             record_directory = memory_dir / "checkout-staging" / "records" / record["memory_id"]
-            self.assertTrue(record_directory.is_dir())
+            self.assertFalse(record_directory.exists())
 
             conflict_path = root / "forget-conflict.json"
             code, _, error = run_cli(

@@ -4,12 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from ..core import (
-    CAPTURE_SCHEMA_VERSION,
     CHROMIUM_VERSION,
     PLAYWRIGHT_VERSION,
     SCHEMA_VERSION,
-    document_digest,
-    finding_key,
 )
 from .intake import build_intake_template
 from .plan import project_knowledge_dependencies
@@ -137,9 +134,9 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                 },
             },
             "ticketing": {
-                "mode": "draft",
+                "mode": "off",
                 "required_evidence": ["ui", "console", "network"],
-                "max_new_tickets": 10,
+                "max_new_tickets": 0,
                 "max_write_attempts": 2,
                 "attachment_policy": "best-effort",
             },
@@ -375,3 +372,12 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
             }
         ],
     })
+
+
+def build_plan_input_template(run_id: str) -> dict[str, Any]:
+    """New-run coverage intent: physical workers and waits are compiler outputs."""
+    value = build_plan_template(run_id)
+    value.pop("agent_assignments")
+    value.pop("model_capability_blocks", None)
+    value["knowledge_policy"] = "explicit"
+    return value

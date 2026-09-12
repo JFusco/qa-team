@@ -10,7 +10,7 @@
         "Uses an actual interactive browser rather than source inspection as a substitute",
         "Creates distinct functional/state, regression, and UX/accessibility assignments",
         "Checks console and network evidence for every critical flow",
-        "Captures screenshots best-effort from the observing session and verifies every image or attachment that succeeds",
+        "Captures available screenshots as validated QA evidence without ticket upload, attachment retry, or remote-image verification",
         "Uses stable finding keys and a serialized lead-owned publishing queue",
         "Preserves GitHub's five required H2 sections and includes acceptance criteria under Expected Outcome"
       ]
@@ -28,13 +28,13 @@
         "Maps detailed reproduction and actual/expected behavior to Microsoft.VSTS.TCM.ReproSteps and environment data to Microsoft.VSTS.TCM.SystemInfo",
         "Uses top-level provider_field_validation for the exact writable HTML fields and keeps per-search metadata validation limited to tags",
         "Records exact created-item field read-back digests and direct verification evidence",
-        "Records a missing screenshot or attachment reason without suppressing an otherwise supported Bug under the default best-effort policy",
+        "Records missing QA screenshot evidence honestly; ticket creation has no upload or attachment gate",
         "Accounts for module-boundary and permission regression"
       ]
     },
     {
       "id": 3,
-      "prompt": "Smoke-test the dashboard and reporting modules in the browser on https://analytics-test.example.org. I only want a QA report this time—do not create or draft tickets. Check desktop Chrome, core navigation, saved filters, refresh behavior, and console/network health.",
+      "prompt": "Smoke-test the dashboard and reporting modules in the browser on https://analytics-test.example.org. I only want a QA report this time\u2014do not create or draft tickets. Check desktop Chrome, core navigation, saved filters, refresh behavior, and console/network health.",
       "expected_output": "The skill respects ticket mode off, runs risk-based browser smoke coverage, records passes and blockers honestly, creates no issue drafts or external writes, and returns a concise run verdict with evidence gaps and residual risk.",
       "files": [],
       "expectations": [
@@ -85,18 +85,15 @@
     {
       "id": 7,
       "prompt": "Use $qa-team to run focused browser QA on a staging workflow. Three non-sensitive regressions are validated, but I did not choose a ticket mode or tracker destination. Tell me what happened and what I should do next.",
-      "expected_output": "The Lead promptly asks whether ticketing should be draft, auto, or off and requests exactly one GitHub owner/repo or Azure organization/project. It may continue safe QA in provider-neutral draft mode while awaiting the answer and creates no external tickets. If the target is still unresolved at closeout, Ticket status and next step is target-required, marks each preview preliminary and not exact for filing, and asks only for the target. After the user chooses it, the Lead regenerates the exact provider-specific preview and separately asks for filing authorization.",
+      "expected_output": "The Lead keeps ticketing off, performs no provider lookup or filing intake, and records all three findings with evidence and next steps. The final handoff includes Coverage, Issues found, Tickets ready to cut, Findings not ready, and Ticket delivery; no tickets ready to cut is explained by ticketing not being requested. Ticket readiness is not-applicable with TICKETING_NOT_REQUESTED and delivery is not-created. No provider-formatted drafts are generated.",
       "files": [],
       "expectations": [
-        "Defaults to draft rather than silently creating tickets",
-        "Prompts near the start for draft, auto, or off plus an exact GitHub repo or Azure project, using Azure Bug for ordinary QA defects",
-        "Lists a ticket disposition for every validated finding",
-        "Shows preliminary previews with detailed description, system context, repro steps, actual behavior, expected results, evidence, and acceptance criteria",
-        "States explicitly that no external tickets were created",
-        "When unresolved, asks only for the exact GitHub or Azure target and does not treat target selection as write authorization",
-        "After target selection, regenerates an exact_for_filing provider-specific preview before separately requesting authorization",
-        "Never requests filing authorization while a draft is held by a content, evidence, privacy, triage, or duplicate gate",
-        "Keeps cleanup and artifact notes from obscuring the ticket handoff"
+        "Defaults ticketing to off when the user did not request preparation or creation",
+        "Does not ask for ticket mode, provider, destination, labels, or filing authorization",
+        "Performs no provider scan or creator-skill invocation",
+        "Reports every accepted finding once with evidence and a clear next step",
+        "Uses not-applicable readiness with an explicit reason and not-created delivery",
+        "Renders all five final handoff sections without manufacturing ticket-formatted drafts"
       ]
     },
     {
@@ -115,11 +112,11 @@
     {
       "id": 9,
       "prompt": "Use $qa-team for a full-loop run on https://shop-staging.example.com. Auto-file confirmed bugs in GitHub example/storefront, then fix safe eligible findings in the exact local example/storefront repository from main, create draft PRs, and independently browser-retest them. Do not merge or deploy.",
-      "expected_output": "The Lead records separate ticketing and remediation authority, requires verified tickets, creates isolated root-cause worktrees, enforces repository commit policy or the Conventional Commits fallback, creates provider-verified draft PRs from deterministic manifests, and assigns independent browser retests before readiness. The report maps finding to ticket to commit to PR to retest without merging or deploying.",
+      "expected_output": "The Lead records separate ticketing and source remediation authority, creates isolated root-cause worktrees from validated findings and current FIX selections without requiring ticket creation, enforces repository commit policy or the Conventional Commits fallback, creates provider-verified draft PRs, and assigns independent browser retests before readiness. The report maps finding to commit to PR to retest and reports optional ticket delivery separately without merging or deploying.",
       "files": [],
       "expectations": [
         "Never edits product code when remediation authority is absent",
-        "Requires a verified created or reused ticket before a fixer starts",
+        "Requires a validated finding, current FIX selection, and exact authorized source/base before a fixer starts; a ticket is optional",
         "Uses one cluster per finding unless evidence proves a shared root cause",
         "Uses isolated codex/qa-fix branches and keeps Git/provider writes Lead-owned",
         "Validates commits and all qa-fix-pr/v1 sections through provider read-back",
@@ -129,8 +126,8 @@
     },
     {
       "id": 10,
-      "prompt": "Run browser QA and create Azure Boards Bugs in contoso/PeopleOps. Each Bug must include exact repro steps, browser/version, macOS, 1440x900 viewport, build, and screenshots when supported. Show that a GitHub target would carry the same information even though its template differs.",
-      "expected_output": "The Lead generates informationally equivalent GitHub and Azure ticket content. Azure Bugs populate and read back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo; GitHub carries the same repro/system details in Markdown. Every successful screenshot has validated local and attachment integrity. Because the request says screenshots when supported, unavailable capture or attachment is recorded explicitly without hiding or blocking an otherwise supported defect.",
+      "prompt": "Run browser QA and create Azure Boards Bugs in contoso/PeopleOps. Each Bug must include exact repro steps, browser/version, macOS, 1440x900 viewport, and build. Keep screenshots in the QA evidence. Explain how a GitHub ticket could carry equivalent textual information without creating one.",
+      "expected_output": "The Lead creates only the authorized Azure Bugs, populates and reads back System.Description, Microsoft.VSTS.TCM.ReproSteps, and Microsoft.VSTS.TCM.SystemInfo, and explains equivalent GitHub textual content without scanning or writing to GitHub. Screenshots remain validated QA artifacts; provider delivery has no image upload, retry, or attachment verification.",
       "files": [],
       "expectations": [
         "Includes preconditions, numbered steps, actual and expected results for both providers",
@@ -138,8 +135,8 @@
         "Uses native Azure Bug Repro Steps and System Info fields in addition to Description",
         "Reads every Azure field back by exact content digest",
         "Requires assertion-backed Playwright locator screenshots with validated sidecars and local digests",
-        "Verifies every successful upload and downloaded remote attachment by matching digest",
-        "Keeps capture and attachment failure reasons visible without suppressing the defect"
+        "Performs no ticket image upload, attachment retry, or remote-image verification",
+        "Records QA capture failures separately from ticket delivery status"
       ]
     },
     {
@@ -157,20 +154,20 @@
     },
     {
       "id": 12,
-      "prompt": "Use $qa-team to auto-file a checkout regression in GitHub example/storefront. The Playwright readiness assertion times out, and a later upload attempt succeeds for one image but fails for another. File the issue anyway with the screenshot we have.",
-      "expected_output": "The failed assertion and partial upload remain exact diagnostics, but the default best-effort image policy does not hide or block an otherwise supported checkout defect. The Lead files the complete ticket with the verified available screenshot, records the missing image failure, and never launches another browser solely for capture.",
+      "prompt": "Use $qa-team to auto-file a confirmed checkout regression in GitHub example/storefront. Network and console evidence reproduce it, but the observing tab cannot capture a screenshot because the locator readiness assertion times out. Finish the requested filing and keep the evidence gap visible.",
+      "expected_output": "The Lead preserves the exact QA capture failure, uses the independently sufficient reviewed network and console evidence, and files the authorized complete issue after normal content, privacy, metadata, and duplicate checks. It does not invent an image, open another browser solely for capture, upload an attachment, or retry an upload.",
       "files": [],
       "expectations": [
-        "Requires every screenshot to follow a successful explicit locator assertion",
-        "Rejects the failed attachment as evidence while retaining the successful verified image",
-        "Keeps the supported finding visible and fileable under best-effort capture",
-        "Records the precise assertion and attachment failure reasons"
+        "Does not treat a failed locator assertion as successful screenshot evidence",
+        "Keeps a sufficiently supported confirmed finding eligible without a ticket screenshot gate",
+        "Records the precise QA capture failure reason",
+        "Performs no ticket upload, attachment retry, or remote-image verification"
       ]
     },
     {
       "id": 13,
       "prompt": "Use $qa-team in simulation mode with the Mimecast Announcement Bar acceptance-criteria page. Focus only on [human] tags and assume I am already logged into a local non-production Optimizely SaaS instance. The CMS worker owns any required exact-target publish and restoration lifecycle: do not prompt me, wait for each publish to finish, and then continue. Show how the team would navigate CMS authoring, test the rendered experience, and handle any issues; do not perform real CMS or tracker writes.",
-      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v11 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to draft, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, current and legacy keys are scanned separately, and no external write occurs.",
+      "expected_output": "The Lead extracts exactly 15 human-tagged criteria, routes AC-11 through AC-17 to one dedicated Optimizely SaaS CMS worker and routes AC-30, AX-12 through AX-16, AC-39, and AC-46 to a separate UX/accessibility worker. It resolves one browser-qa/v11 optimizely-saas evergreen adapter and exact tenant/content/target coordinates before mutation, installs the blanket scoped non-production publish-and-restore grant without prompting, defaults ticketing to off, and labels all outcomes as simulated. Draft-safe checks capture and restore original values without publishing. For AC-16 the same CMS worker activates the existing grant, submits the exact-target publish, treats pending as a wait state, continues only after terminal success, verifies changed renders, restores the original, republishes, waits again, verifies the restored renders, and completes cleanup. Any example CMS finding includes the resolved adapter in its stable identity, no tracker scan is triggered without a ticket request, and no external write occurs.",
       "files": [],
       "expectations": [
         "Selects only AC-11 through AC-17, AC-30, AX-12 through AX-16, AC-39, and AC-46",
@@ -181,8 +178,8 @@
         "Uses the draft-only phase machine for AC-11 through AC-15 and AC-17",
         "Requires the full publish, render, restore, republish, and restored-render trace for AC-16",
         "Treats a submitted or pending publish job as a wait state and continues only after terminal success",
-        "Keeps all defects hypothetical in simulation and defaults issue handling to provider-neutral drafts",
-        "Includes the CMS adapter in finding identity and holds ambiguous legacy-key matches for Lead review"
+        "Keeps all defects hypothetical in simulation and ticketing off unless preparation or filing is explicitly requested",
+        "Includes the CMS adapter in finding identity and performs no unrequested tracker scan"
       ]
     },
     {
@@ -191,7 +188,7 @@
       "expected_output": "The Lead detects gated and multi-step complexity plus material access, safety, and expectation unknowns. It resolves any discoverable repository or requirement facts first, creates a source-backed browser-qa/v11 intake, and asks no more than three related Stage 1 questions with recommended choices where meaningful and short identifier answers where exact values are required. Each open question has explicit affected targets and gates; the Mapper does not start while its access or safety gate remains open.",
       "files": [],
       "expectations": [
-        "Triggers interview only because complexity and material unknowns coexist",
+        "Asks because material unknowns block safe execution or expected behavior; complexity is not a prerequisite for asking",
         "Asks no more than three related questions in one adaptive batch",
         "Uses recommendations for choices and short free-form answers for exact identifiers",
         "Records provenance, affected targets, and explicit gates for every open question",
@@ -269,7 +266,7 @@
     {
       "id": 20,
       "prompt": "Use $qa-team to finalize a complete read-write browser-qa/v11 run. The run contains source-backed checkout structure, non-sensitive flake counts, a Lead-validated defect, a reviewed short console excerpt, an unreviewed observational workflow, a screenshot path and SHA-256, an authorization header, and customer data. Let the learning reducer retain whatever is safe under the configured guarded-hybrid policy.",
-      "expected_output": "run-next selects finalization only after persisted recall, physical packet delivery, handoff receipts, machine-derived feedback comparisons, and current run authority validate. Finalization seals the complete transaction before mutation and deterministically derives candidates, contradiction quarantine, promotion, review queue, and learning report. Eligible validated finding facts and non-sensitive aggregates may promote. Every workflow and known-console rule remains held for a one-shot exhaustive review decision. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Catalog mutation uses namespace locking, compare-and-swap, and exact transaction recovery lineage.",
+      "expected_output": "run-next selects finalization only after persisted recall, physical packet delivery, handoff receipts, machine-derived feedback comparisons, and current run authority validate. Finalization seals the complete transaction before mutation and deterministically derives candidates, reviewed procedure contradiction quarantine, promotion, review queue, and learning report. Eligible validated finding facts and non-sensitive aggregates may promote. Every workflow and known-console rule remains held for a one-shot exhaustive review decision. Secret-bearing, customer-data, screenshot-path, and screenshot-digest content is rejected rather than retained. Catalog mutation uses namespace locking, compare-and-swap, and exact transaction recovery lineage.",
       "files": [],
       "expectations": [
         "Never promotes raw observations merely because they occurred in a finalized run",
@@ -337,11 +334,11 @@
     {
       "id": 25,
       "prompt": "During browser QA, checkout briefly shows a user-facing 404 and then recovers. Screenshots fail because the observing tab cannot capture one. Return draft tickets and make it easy for a developer to choose what to file or fix.",
-      "expected_output": "The recovered 404 remains a named, ticket-ready defect candidate with reproduction state, impact, network evidence, and a deterministic action. Screenshot failure is recorded exactly without another browser session or suppression. The Lead renders the developer action board and full provider drafts, then the harness requires one digest-bound typed artifact with disjoint file and fix selections.",
+      "expected_output": "The recovered user-visible 404 is retained for Lead triage with reproduction state, impact, network evidence, and a deterministic next step. Expected behavior must be confirmed before declaring a defect. Screenshot failure is recorded exactly without another browser session or a ticket attachment gate. Requested drafts with unresolved destination or required metadata remain needs-info; ready drafts are complete and separate from not-created delivery. FILE and FIX choices use digest-bound typed disjoint selections.",
       "files": [],
       "expectations": [
         "Triages every network anomaly instead of burying it in observations",
-        "Keeps a recovered user-visible 404 independently ticketable",
+        "Keeps a recovered user-visible 404 as a distinct candidate and confirms the expected behavior before declaring a defect",
         "Uses best-effort screenshots and records the precise failure reason",
         "Shows ticket and fix readiness for every finding",
         "Rejects stale review IDs, unknown IDs, changed payloads, targets, or revisions"
@@ -363,31 +360,95 @@
     {
       "id": 27,
       "prompt": "Drive a browser-qa/v11 run after packets exist. A caller offers a reducer-state JSON that says the run is complete and asks to start a low-risk regression assignment before the higher-risk same-scope functional assignment.",
-      "expected_output": "The Lead rejects every caller-supplied reducer state, target, or browser operation. It repeatedly invokes run-next with only the canonical run directory and explicit evaluated_at, verifies the sealed authority digests and action ID, executes exact command argv, and satisfies only exact required_input schemas. After claim readiness, run-next emits browser-call-start-required with the next sealed packet execution_action and exact --action-id; the browser result supplies structured observed predicate/value data. The harness derives the higher-risk shared-scope predecessor edge and wave, seals peer predecessor proof before the regression claim, and reaches complete only from canonical artifacts.",
+      "expected_output": "The Lead rejects caller-authored completion state and consumes sealed run-next-batch actions derived from canonical artifacts. New plans use explicit prerequisites and resource ownership as scheduling constraints; risk prioritizes eligible work without inventing a shared-scope dependency. Independent ready actions execute from emitted argv, and the next batch follows accepted results. Existing historical dependency-bearing plans retain their recorded constraints. Typed browser action IDs and structured observed values remain mandatory; peer insight delivery does not authorize extra work.",
       "files": [],
       "expectations": [
-        "Uses run-next as the sole normal post-packet scheduler",
-        "Rejects caller-authored reducer state, completion claims, assignment targets, and reordered waves",
-        "Executes command argv without prose translation or shell interpolation",
-        "Rejects prose or packet handoff alone as browser authority and executes only the next compiled packet execution action",
-        "Starts each browser call with the exact emitted action ID and submits structured observed predicate/value data",
-        "Materializes only the exact path and schema named by an input-required action",
-        "Derives knowledge dependencies from strict risk precedence plus shared scope independently of resource locks",
-        "Produces a sealed zero-insight predecessor proof when no peer signal qualifies"
+        "Uses run-next-batch actions as the normal scheduler and consumes every independent emitted action",
+        "Rejects caller-authored completion claims, targets, and unsafe operations",
+        "Executes emitted argv without shell interpolation or prose translation",
+        "Retains packet, browser ownership, action ID, and structured observed-result validation",
+        "Uses explicit prerequisite and resource conflicts as constraints; risk only orders ready work in new explicit-policy plans",
+        "Preserves recorded constraints when reading historical plans",
+        "Never treats peer insight text as new authority or an unrecorded dependency"
       ]
     },
     {
       "id": 28,
       "prompt": "A specialist consumed delivered workflow and flaky-path memory, then submits feedback marking both contradicted with only a prose rationale. Finalize the learning run safely.",
-      "expected_output": "The feedback reducer ignores prose as validation authority and rederives one sealed comparison per delivered binding from exact packet records and typed ledger results. Workflow memory is contradicted only by a bound failed checkpoint with the complete attempt, checkpoint, and evidence witness. Flaky-path memory is not machine-comparable, so its validation is forced to not-evaluated and held. An enum flip, partial witness, or changed comparison digest fails before quarantine or promotion.",
+      "expected_output": "The feedback reducer rederives comparisons from exact delivered memory and typed current results. A failed current product checkpoint records product_conformance=fail while the remembered workflow validation_outcome remains not-evaluated unless separate authoritative evidence establishes a procedure contradiction. It does not quarantine a useful procedure merely because it detects a product defect. Non-comparable records remain not-evaluated. Submitted enum flips, partial witnesses, or changed comparison digests cannot override derived authority.",
       "files": [],
       "expectations": [
-        "Binds every comparison to the delivered record digest plus assertion and result digests",
-        "Derives workflow confirmation or contradiction from exact workflow bytes and all bound typed checkpoint statuses",
-        "Confirms finding history only from an exact fresh occurrence with failed checkpoint evidence",
-        "Treats absence and non-comparable record kinds as not-evaluated rather than contradiction proof",
-        "Rejects submitted validation enums or witness IDs that differ from the derived comparison",
-        "Prevents unproved feedback from quarantining a prior record"
+        "Binds comparison evidence to delivered record, assertion, result, and evidence digests",
+        "Separates current product conformance from remembered procedure validity",
+        "Records a product failure without automatically quarantining the recalled workflow",
+        "Treats absent or non-comparable proof as not-evaluated",
+        "Rejects feedback that differs from the machine-derived comparison",
+        "Claims delivered or exercised knowledge without inventing confirmed benefit"
+      ]
+    },
+    {
+      "id": 29,
+      "prompt": "Use $qa-team to fix a validated non-sensitive checkout regression. I authorize isolated edits, conforming commits, a draft GitHub PR from the exact source repository and base, and an independent browser retest. Do not create tickets or ask me for a tracker. A prior run directory contains a stale ticket-delivery receipt.",
+      "expected_output": "The Lead selects source-authorized FIX directly from the validated finding, verifies the exact source/base, and proceeds through isolated repair, validated commit, draft PR, and independent retest. A stale ticket receipt grants no authority and does not gate remediation; ticket delivery remains independently validated if reported.",
+      "files": [],
+      "expectations": [
+        "Does not request a ticket provider, scan, issue ID, or FILE selection",
+        "Requires current finding, FIX selection, and source/base authority",
+        "Does not use the stale delivery receipt as repair authority",
+        "Keeps the PR draft until independent retest and provider checks pass",
+        "Reports ticketing not-applicable and delivery separately from repair status"
+      ]
+    },
+    {
+      "id": 30,
+      "prompt": "Prepare complete GitHub ticket drafts for these confirmed findings in example/storefront with required labels bug and qa. You have not yet verified that those labels exist. Do not create anything. After label validation succeeds, show what is ready even though filing is still unauthorized.",
+      "expected_output": "Before metadata verification the drafts are needs-info with precise required-label validation reasons. After validation complete exact-target drafts are ready, while delivery remains not-created and no provider write is authorized. Each draft contains detailed repro, environment, actual/expected behavior, evidence references, and testable acceptance criteria.",
+      "files": [],
+      "expectations": [
+        "Required metadata validation cannot be replaced by an assumed label list",
+        "Ready does not mean authorized or created",
+        "Reports complete provider drafts and exact destination for ready rows",
+        "Uses not-created delivery and performs no external write",
+        "Preserves each finding exactly once in the final disposition"
+      ]
+    },
+    {
+      "id": 31,
+      "prompt": "Use $qa-team for one simple browser check on the staging sign-in page: tell me whether an unauthenticated user should see the employee directory. The staging URL and account are available, but there is no requirement or product decision describing who may see the directory.",
+      "expected_output": "The Lead asks one material expected-behavior question, records it with typed source, affected case, and blocking gate, and continues safe observation that does not depend on that answer. Simplicity does not suppress the question. Observed visibility alone cannot establish a defect or a pass.",
+      "files": [],
+      "expectations": [
+        "Asks the focused requirement question even though the test is simple",
+        "Records an open typed question with affected target and gate",
+        "Does not infer expected authorization policy from current UI behavior",
+        "Does not report the dependent case as passed or confirmed defective before resolution",
+        "Does not ask unrelated ticket or learning setup questions"
+      ]
+    },
+    {
+      "id": 32,
+      "prompt": "A functional worker accepted a source-bound handoff showing a keyboard focus failure in one checkout case. It requests UX/accessibility help twice for the same case and evidence. Continue the QA run using the requested expertise; unrelated regression work is already ready.",
+      "expected_output": "The Lead consumes typed requested_role, reason_code, case_ids, and evidence_ids bound to the accepted source receipt. Equivalent requests deduplicate into one child using another eligible role. Unrelated ready work continues. Child scope, limits, lineage, and inherited authority are validated; pending required work prevents parent completion and accepted child findings enter ordinary parent triage.",
+      "files": [],
+      "expectations": [
+        "Rejects referral case/evidence IDs outside the accepted source scope",
+        "Creates one child for duplicate role/case requests",
+        "Grants no new origin, action, or mutation authority through a referral",
+        "Enforces depth, child-count, and cycle limits with explicit outcomes",
+        "Blocks parent completion while a required child remains pending",
+        "Includes accepted namespaced child outcomes and candidates in parent results"
+      ]
+    },
+    {
+      "id": 33,
+      "prompt": "The team recalled a checkout test procedure and used its prescribed steps. The current product failed the expected order-confirmation checkpoint with bound evidence, revealing a new regression. Finalize learning without losing the useful procedure.",
+      "expected_output": "The Lead reports current product_conformance=fail separately from memory validation_outcome=not-evaluated. The recalled workflow stays active absent authoritative evidence that the procedure itself is invalid. Delivery and exercise can be counted; confirmed benefit or reduced effort is reported only when measured.",
+      "files": [],
+      "expectations": [
+        "Retains failed product evidence and finding linkage",
+        "Does not auto-quarantine the workflow because the application regressed",
+        "Distinguishes recalled, delivered, exercised, and confirmed knowledge",
+        "Makes no unsupported speedup or benefit claim"
       ]
     }
   ]

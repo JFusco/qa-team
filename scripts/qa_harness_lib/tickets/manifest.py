@@ -2,17 +2,12 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path, PurePosixPath
-from typing import Any, Callable
-from urllib.parse import unquote
+from typing import Any
 
 from ..core import (
-    EXIT_TICKET_CONFLICT,
-    HarnessError,
     RISK_VALUES,
     SCHEMA_VERSION,
     SEVERITY_RANK,
-    TICKET_RESULT_VALUES,
     canonical_json,
     canonical_text,
     digest,
@@ -28,15 +23,10 @@ from ..core import (
     expect_string,
     expect_string_list,
     fail,
-    finding_key,
     has_secret,
-    required_provider_fields,
-    seal_artifact,
     tracking_key,
     verify_artifact_seal,
 )
-from ..cms.contract import cms_legacy_finding_identity
-from ..execution.ledger import validate_ledger
 from .rendering import (
     display_json_value,
     html_list,
@@ -52,10 +42,9 @@ from .rendering import (
 )
 from .screenshots import (
     manifest_screenshot_outcomes,
-    resolve_screenshot_outcome,
     validate_screenshot_outcome,
 )
-from .tracking import validate_ticket_results, validate_tracker_scan
+from .tracking import validate_tracker_scan
 from .manifest_build import build_manifest, gate_reasons
 
 __all__ = [
@@ -104,41 +93,8 @@ def _validate_decision_card(value: Any, path: str) -> None:
 
 
 def _validate_attachments(value: Any, path: str) -> list[dict[str, Any]]:
-    attachments = expect_list(value, path)
-    seen: set[str] = set()
-    capture_fields = {"checkpoint_id", "capture_index_digest", "sidecar_path", "sha256"}
-    for index, raw_attachment in enumerate(attachments):
-        item_path = f"{path}[{index}]"
-        attachment = expect_object(raw_attachment, item_path)
-        expect_keys(
-            attachment,
-            item_path,
-            required={"evidence_id", "kind", "path"},
-            optional=capture_fields,
-        )
-        evidence_id = expect_stable_id(attachment["evidence_id"], item_path + ".evidence_id")
-        if evidence_id in seen:
-            fail("duplicate attachment evidence", item_path + ".evidence_id")
-        seen.add(evidence_id)
-        kind = expect_enum(attachment["kind"], item_path + ".kind", {"screenshot", "video"})
-        evidence_path = expect_string(attachment["path"], item_path + ".path")
-        parsed = PurePosixPath(evidence_path)
-        if parsed.is_absolute() or ".." in parsed.parts:
-            fail("attachment path must stay inside the run directory", item_path + ".path")
-        if kind == "video":
-            if capture_fields & set(attachment):
-                fail("video attachments must not claim Playwright screenshot metadata", item_path)
-            continue
-        missing = sorted(capture_fields - set(attachment))
-        if missing:
-            fail("screenshot attachments require Playwright integrity metadata", item_path, details=missing)
-        expect_stable_id(attachment["checkpoint_id"], item_path + ".checkpoint_id")
-        expect_digest(attachment["capture_index_digest"], item_path + ".capture_index_digest")
-        expect_digest(attachment["sha256"], item_path + ".sha256")
-        sidecar_path = expect_string(attachment["sidecar_path"], item_path + ".sidecar_path")
-        if sidecar_path != f"{evidence_path}.json":
-            fail("screenshot attachment sidecar path must equal image path plus .json", item_path + ".sidecar_path")
-    return attachments
+    # Legacy fields remain readable; no ticket operation consumes attachments.
+    return expect_list(value, path)
 
 
 def _validate_provider_body(
@@ -342,13 +298,7 @@ def validate_manifest(
         validate_screenshot_outcome(
             entry["screenshot"], plan, finding, f"{item_path}.screenshot"
         )
-        attachments = _validate_attachments(entry["attachments"], f"{item_path}.attachments")
-        if (
-            operation == "create"
-            and plan["contract"]["capture"]["screenshots"] == "required"
-            and not any(item["kind"] == "screenshot" for item in attachments)
-        ):
-            fail("new tickets require at least one Playwright screenshot attachment", f"{item_path}.attachments")
+        _validate_attachments(entry["attachments"], f"{item_path}.attachments")
         plain_title = canonical_text(finding["title"])
         expected_title = f"[Bug] {plain_title}" if provider == "github" and not plain_title.startswith("[Bug] ") else plain_title
         if entry["title"] != expected_title:

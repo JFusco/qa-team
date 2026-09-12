@@ -244,7 +244,7 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                     HARNESS_PATH,
                     "agent-packets",
                     "--plan",
-                    str(run_b_dir / "plan.json"),
+                    str(run_b_dir / "plan-input.json"),
                     "--run-dir",
                     str(run_b_dir),
                 ],
@@ -387,8 +387,8 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                 if row["memory_id"] == source_record["memory_id"]
                 and row["assignment_id"] == TARGET_ASSIGNMENT_ID
             )
-            self.assertEqual("applied", confirmed_feedback["use"])
-            self.assertEqual("focused-retest", confirmed_feedback["impact"])
+            self.assertEqual("exercised", confirmed_feedback["use"])
+            self.assertEqual("none", confirmed_feedback["impact"])
             self.assertEqual("confirmed", confirmed_feedback["validation"])
             self.assertEqual(
                 consumer_packet["content_digest"], confirmed_feedback["packet_digest"]
@@ -441,7 +441,7 @@ class MemoryThreeRunLearningLoopTests(unittest.TestCase):
                 report_b["learning"]["feedback"]["validation"]["confirmed"], 1
             )
             self.assertEqual("confirmed", confirmed_trace["validation"])
-            self.assertEqual("applied", confirmed_trace["use"])
+            self.assertEqual("exercised", confirmed_trace["use"])
             self.assertEqual(["ev-regression-ui"], confirmed_trace["evidence_ids"])
             self.assertEqual("active", updated_record["status"])
             self.assertNotEqual(

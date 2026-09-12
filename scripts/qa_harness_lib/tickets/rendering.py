@@ -142,7 +142,6 @@ def render_ticket_body(
     provider: str,
     screenshot: dict[str, Any] | None = None,
 ) -> str:
-    contract = plan["contract"]
     identity = finding["identity"]
     reproduction = finding["primary_reproduction"]
     steps = [step["action"] for step in reproduction["steps"]]
@@ -243,7 +242,6 @@ def render_ticket_html(
 ) -> str:
     """Render Azure Boards content as escaped HTML with real section headings."""
 
-    contract = plan["contract"]
     identity = finding["identity"]
     reproduction = finding["primary_reproduction"]
     evidence_lines = [
@@ -334,6 +332,8 @@ def _fix_source(source: dict[str, Any]) -> str:
 
 
 def _ticket_context_lines(context: dict[str, Any]) -> list[str]:
+    if context["ticket_target"] is None:
+        return []
     lines = [
         f"Destination: {_ticket_destination(context['ticket_target'])}",
         f"Requested labels: {canonical_json(context['requested_labels'])}",
@@ -430,16 +430,6 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
                     "```",
                 ]
             )
-        lines.extend(
-            [
-                "",
-                "Attachments:",
-                "",
-                "```json",
-                canonical_json(draft["attachments"]),
-                "```",
-            ]
-        )
     return "\n".join(lines)
 
 

@@ -5,7 +5,6 @@ import re
 from typing import Any, Mapping
 
 from ..core import (
-    CAPTURE_FILENAME_RE,
     EXIT_TICKET_CONFLICT,
     EXIT_VALIDATION,
     HarnessError,
@@ -54,7 +53,7 @@ def effective_ticket_operation(
     """Resolve a selected scanned draft to create/reuse without mutating it."""
 
     operation = entry["operation"]
-    if operation != "draft" or authorized_action not in {"FILE", "FIX"}:
+    if operation != "draft" or authorized_action != "FILE":
         return operation
     exit_code = EXIT_TICKET_CONFLICT if conflict else EXIT_VALIDATION
 
@@ -182,10 +181,8 @@ def _validate_tracker_match(
             "title_match",
             "observed_tracking_key",
             "key_evidence",
-            "screenshot_evidence_validation",
-            "screenshot_evidence",
         },
-        optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes"},
+        optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes", "screenshot_evidence_validation", "screenshot_evidence"},
     )
     match_url = expect_url(match["url"], f"{match_path}.url")
     external_id = expect_string(match["external_id"], f"{match_path}.external_id")
@@ -209,61 +206,7 @@ def _validate_tracker_match(
             match_path,
         )
     title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
-    screenshot_validation = expect_enum(
-        match["screenshot_evidence_validation"],
-        f"{match_path}.screenshot_evidence_validation",
-        {"passed", "not-required", "failed"},
-    )
-    screenshot_evidence = expect_list(
-        match["screenshot_evidence"],
-        f"{match_path}.screenshot_evidence",
-    )
-    for evidence_index, raw_evidence in enumerate(screenshot_evidence):
-        evidence_path = f"{match_path}.screenshot_evidence[{evidence_index}]"
-        evidence = expect_object(raw_evidence, evidence_path)
-        expect_keys(
-            evidence,
-            evidence_path,
-            required={"filename", "url", "sha256", "remote_sha256", "verification_evidence"},
-        )
-        filename = expect_string(evidence["filename"], f"{evidence_path}.filename")
-        if not CAPTURE_FILENAME_RE.fullmatch(filename):
-            fail("existing screenshot filename must follow the capture convention", f"{evidence_path}.filename")
-        expect_url(evidence["url"], f"{evidence_path}.url")
-        local_digest = expect_digest(evidence["sha256"], f"{evidence_path}.sha256")
-        remote_digest = expect_digest(evidence["remote_sha256"], f"{evidence_path}.remote_sha256")
-        if local_digest != remote_digest:
-            fail("existing screenshot remote digest does not match its recorded digest", evidence_path)
-        expect_string(evidence["verification_evidence"], f"{evidence_path}.verification_evidence")
-    if "screenshot_evidence_notes" in match:
-        expect_string(match["screenshot_evidence_notes"], f"{match_path}.screenshot_evidence_notes")
-    capture_mode = plan["contract"]["capture"]["screenshots"]
-    capture_required = capture_mode == "required"
-    if capture_required and screenshot_validation == "not-required":
-        fail(
-            "existing-ticket screenshot evidence must be checked for screenshot-required runs",
-            f"{match_path}.screenshot_evidence_validation",
-        )
-    if screenshot_validation == "passed" and not screenshot_evidence:
-        fail(
-            "passed screenshot evidence validation requires a digest-verified attachment",
-            f"{match_path}.screenshot_evidence",
-        )
-    if screenshot_validation != "passed" and screenshot_evidence:
-        fail(
-            "only passed screenshot evidence validation may list qualifying attachments",
-            f"{match_path}.screenshot_evidence",
-        )
-    if screenshot_validation == "failed" and not match.get("screenshot_evidence_notes"):
-        fail(
-            "failed screenshot evidence validation requires diagnostic notes",
-            f"{match_path}.screenshot_evidence_notes",
-        )
-    if capture_mode == "off" and screenshot_validation != "not-required":
-        fail(
-            "existing-ticket screenshot evidence must be not-required for screenshot-free runs",
-            f"{match_path}.screenshot_evidence_validation",
-        )
+    # Historical screenshot fields do not gate ticket reuse or delivery.
     if title_match != (canonical_text(match_title) == canonical_text(item["exact_title"])):
         fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
     observed_key = match["observed_tracking_key"]
@@ -455,10 +398,10 @@ def validate_ticket_record_against_manifest(
 
     if entry is None:
         reject("UNKNOWN_TRACKING_KEY", "tracking key is not present in the manifest")
-    if authorized_action not in {"FILE", "FIX"}:
+    if authorized_action != "FILE":
         reject(
             "TICKET_ACTION_NOT_AUTHORIZED",
-            "ticket results require a current FILE or FIX selection",
+            "ticket results require a current FILE selection",
         )
     operation = effective_ticket_operation(
         entry,
@@ -488,19 +431,6 @@ def validate_ticket_record_against_manifest(
                 "REUSE_RESULT_MISMATCH",
                 "reused ticket URL and external ID must match the manifest dedupe result",
             )
-    attachment_records = item.get("attachments", [])
-    if operation == "reuse" and attachment_records:
-        reject(
-            "REUSE_ATTACHMENT_BACKFILL_FORBIDDEN",
-            "reused tickets are read-only and must not record attachment backfills",
-        )
-    if any(attachment["status"] == "attached" for attachment in attachment_records) and not (
-        operation == "create" and status in {"created", "partial"}
-    ):
-        reject(
-            "TICKET_ATTACHMENT_RELATION_UNAVAILABLE",
-            "attached evidence requires an externally created ticket result",
-        )
     if status in {"created", "reused", "partial"}:
         target = manifest.get("target")
         if not target or not ticket_url_matches_target(item.get("url", ""), str(item.get("external_id", "")), target):
@@ -509,44 +439,6 @@ def validate_ticket_record_against_manifest(
                 "ticket result URL does not match the manifest target and external ID",
                 details={"url": item.get("url")},
             )
-    if operation == "create" and status in {"created", "partial"}:
-        expected_attachments = {attachment["evidence_id"] for attachment in entry.get("attachments", [])}
-        observed_attachments = {attachment["evidence_id"] for attachment in attachment_records}
-        if expected_attachments != observed_attachments:
-            reject(
-                "TICKET_ATTACHMENT_RESULT_MISMATCH",
-                "created or partial ticket result must record every screenshot or video attachment candidate",
-                details={"expected": sorted(expected_attachments), "received": sorted(observed_attachments)},
-            )
-        expected_by_id = {attachment["evidence_id"]: attachment for attachment in entry.get("attachments", [])}
-        for attachment in attachment_records:
-            expected_attachment = expected_by_id[attachment["evidence_id"]]
-            if (
-                attachment["status"] == "attached"
-                and (attachment.get("relation") or {}).get("ticket_external_id")
-                != str(item["external_id"])
-            ):
-                reject(
-                    "TICKET_ATTACHMENT_RELATION_MISMATCH",
-                    "attached evidence must prove its relation to the exact created ticket external ID",
-                    details={"evidence_id": attachment["evidence_id"]},
-                )
-            if expected_attachment["kind"] != "screenshot":
-                continue
-            expected_digest = expected_attachment["sha256"]
-            if attachment.get("sha256") != expected_digest:
-                reject(
-                    "TICKET_ATTACHMENT_DIGEST_MISMATCH",
-                    "screenshot attachment result must retain the local capture digest",
-                    details={"evidence_id": attachment["evidence_id"]},
-                )
-            if attachment["status"] == "attached" and attachment.get("remote_sha256") != expected_digest:
-                reject(
-                    "TICKET_ATTACHMENT_DIGEST_MISMATCH",
-                    "attached screenshot must have a downloaded remote digest matching the local capture",
-                    details={"evidence_id": attachment["evidence_id"]},
-                )
-
     if operation == "create" and status == "created":
         requested_labels = set(entry["requested_labels"])
         requested_tags = set(entry["requested_tags"])
@@ -554,22 +446,6 @@ def validate_ticket_record_against_manifest(
             reject(
                 "TICKET_METADATA_MISMATCH",
                 "created ticket result does not verify all requested labels and tags",
-            )
-        if manifest.get("attachment_policy") == "required" and any(
-            attachment["status"] != "attached" or not attachment["verified"]
-            for attachment in attachment_records
-        ):
-            reject(
-                "TICKET_ATTACHMENT_REQUIRED",
-                "required ticket evidence was not attached and verified",
-            )
-        if manifest.get("attachment_policy") == "required" and not any(
-            attachment["kind"] == "screenshot"
-            for attachment in entry.get("attachments", [])
-        ):
-            reject(
-                "TICKET_SCREENSHOT_REQUIRED",
-                "a new ticket requires at least one verified Playwright screenshot attachment",
             )
     target = manifest.get("target")
     field_records = item.get("verified_fields", [])
@@ -692,64 +568,8 @@ def validate_ticket_results(
             expect_digest(field["content_digest"], f"{field_path}.content_digest")
         if "field_verification_evidence" in item:
             expect_string(item["field_verification_evidence"], f"{item_path}.field_verification_evidence")
-        seen_attachments: set[str] = set()
-        for attachment_index, raw_attachment in enumerate(
-            expect_list(item.get("attachments", []), f"{item_path}.attachments")
-        ):
-            attachment_path = f"{item_path}.attachments[{attachment_index}]"
-            attachment = expect_object(raw_attachment, attachment_path)
-            expect_keys(
-                attachment,
-                attachment_path,
-                required={"evidence_id", "status", "verified"},
-                optional={"url", "reason", "sha256", "remote_sha256", "relation"},
-            )
-            evidence_id = expect_stable_id(attachment["evidence_id"], f"{attachment_path}.evidence_id")
-            if evidence_id in seen_attachments:
-                fail("duplicate ticket attachment result", f"{attachment_path}.evidence_id")
-            seen_attachments.add(evidence_id)
-            attachment_status = expect_enum(
-                attachment["status"], f"{attachment_path}.status", {"attached", "unavailable", "failed"}
-            )
-            attachment_verified = expect_bool(attachment["verified"], f"{attachment_path}.verified")
-            if "sha256" in attachment:
-                expect_digest(attachment["sha256"], f"{attachment_path}.sha256")
-            if "remote_sha256" in attachment:
-                expect_digest(attachment["remote_sha256"], f"{attachment_path}.remote_sha256")
-            if attachment_verified != (attachment_status == "attached"):
-                fail("only attached evidence may be verified", f"{attachment_path}.verified")
-            if attachment_status == "attached":
-                if "url" not in attachment:
-                    fail("attached evidence requires a provider URL", attachment_path)
-                expect_url(attachment["url"], f"{attachment_path}.url")
-                if "relation" not in attachment:
-                    fail("attached evidence requires provider relation proof", f"{attachment_path}.relation")
-                relation = expect_object(attachment["relation"], f"{attachment_path}.relation")
-                expect_keys(
-                    relation,
-                    f"{attachment_path}.relation",
-                    required={"ticket_external_id", "verification_evidence"},
-                )
-                expect_string(
-                    relation["ticket_external_id"],
-                    f"{attachment_path}.relation.ticket_external_id",
-                )
-                expect_string(
-                    relation["verification_evidence"],
-                    f"{attachment_path}.relation.verification_evidence",
-                )
-                if "reason" in attachment:
-                    fail("attached evidence must not include a failure reason", f"{attachment_path}.reason")
-            else:
-                if not attachment.get("reason"):
-                    fail("unavailable or failed evidence requires a reason", f"{attachment_path}.reason")
-                expect_string(attachment["reason"], f"{attachment_path}.reason")
-                if "url" in attachment:
-                    fail("unattached evidence must not claim a provider URL", f"{attachment_path}.url")
-                if "remote_sha256" in attachment:
-                    fail("unattached evidence must not claim a remote digest", f"{attachment_path}.remote_sha256")
-                if "relation" in attachment:
-                    fail("unattached evidence must not claim provider relation proof", f"{attachment_path}.relation")
+        if "attachments" in item:
+            expect_list(item["attachments"], f"{item_path}.attachments")
         if has_secret(item):
             fail(
                 "ticket result contains a secret-like value; retain only sanitized verification evidence",

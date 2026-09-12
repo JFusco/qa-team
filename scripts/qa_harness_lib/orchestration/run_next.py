@@ -4,35 +4,27 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from ..constants import SCHEMA_VERSION
-from ..core import document_digest, expect_object, expect_stable_id, fail
+from ..core import expect_object, expect_stable_id, fail
 from ..execution.handoff_receipts import AcceptedHandoffs
 from ..execution.ledger import validate_canonical_ledger
-from ..memory.artifacts import validate_memory_artifact
 from ..memory.configuration import (
     LEARNING_REPORT_RELATIVE_PATH,
     LEARNING_REVIEWED_REPORT_RELATIVE_PATH,
-    LEARNING_SESSION_RELATIVE_PATH,
 )
 from ..memory.console import load_console_authorities
 from ..memory.feedback import validate_memory_feedback
-from ..memory.lifecycle import load_run_learning_session
 from ..memory.review import validate_learning_report
-from ..planning.plan import validate_plan
 from ..tickets.tracking import validate_triage
-from .contract import validate_orchestration_state
 from .lanes import is_pending_binding_recovery
 from .run_next_authority import (
     bind_persisted_attachment_lease_authority,
     ensure_peer,
     handoffs_by_assignment,
-    bind_persisted_bootstrap_authority,
     load_network_authority,
-    load_packets,
     read_regular,
     require_exact_final_report,
     validation_receipt,
 )
-from .run_next_bootstrap import orchestration_start_action
 from .run_next_contract import (
     RUN_NEXT_ACTION_KINDS,
     build_run_next_action,
@@ -52,14 +44,13 @@ from .run_next_execution import (
 )
 from .run_next_delivery import reduce_post_ledger_delivery
 from .run_next_learning import blocked_learning_action
-from .run_next_preplan import reduce_preplan
 from .run_next_remediation import reduce_remediation_delivery
 from .run_next_review import (
     load_reviewed_learning_authority,
     memory_review_action,
 )
 from .scheduler import schedule_ready_assignments
-from .storage import validate_run_layout
+from .run_next_snapshot import RunNextSnapshot, load_run_next_snapshot
 __all__ = ["RUN_NEXT_ACTION_KINDS", "reduce_run_next", "validate_run_next_action"]
 def _finalization_argv(
     run_dir: Path, evaluated_at: str, session: dict[str, Any]
@@ -345,6 +336,30 @@ def _feedback_action(
     )
 
 
+def _advance_referrals(run_dir, plan, accepted, evaluated_at, verify_child_report, authorities):
+    run_id = plan["run_id"]
+    from .referrals import load_referral_authority, reconcile_referrals
+    referrals = reconcile_referrals(
+        run_dir, plan, accepted, evaluated_at=evaluated_at,
+        verify_child_report=verify_child_report,
+    )
+    for referral in referrals["entries"]:
+        if referral["status"] in {"queued", "running"}:
+            command, argv = command_argv(
+                "run-next", "--run-dir", referral["child_run_dir"], "--evaluated-at", evaluated_at
+            )
+            return build_run_next_action(
+                run_id=run_id, evaluated_at=evaluated_at, action_kind="command",
+                reason_code="referral-child-progress-required", command=command, argv=argv,
+                paths={"child-run": referral["child_run_dir"], "referrals": run_dir / "referrals" / "summary.json"},
+                authorities=authorities,
+            )
+    load_referral_authority(
+        run_dir, plan, accepted, evaluated_at=evaluated_at, verify_child_report=verify_child_report,
+    )
+    return None
+
+
 def _reduce_completed_run(
     *,
     run_dir: Path,
@@ -361,6 +376,7 @@ def _reduce_completed_run(
     handoffs: dict[str, tuple[Path, dict[str, Any]]],
     authorities: dict[str, tuple[Path, Mapping[str, Any]]],
     expected_final_report: Mapping[str, Any] | None,
+    verify_child_report: Any = None,
 ) -> dict[str, Any]:
     accepted_or_action = _all_handoff_authority(
         run_dir=run_dir,
@@ -376,6 +392,9 @@ def _reduce_completed_run(
     if isinstance(accepted_or_action, dict):
         return accepted_or_action
     accepted = accepted_or_action
+    referral_action = _advance_referrals(run_dir, plan, accepted, evaluated_at, verify_child_report, authorities)
+    if referral_action is not None:
+        return referral_action
     plan_path = run_dir / "plan.json"
     triage_path = run_dir / "triage.json"
     triage = (
@@ -585,91 +604,30 @@ def reduce_run_next(
     evaluated_at: str,
     expected_final_report: Mapping[str, Any] | None = None,
     assignment_id: str | None = None,
+    snapshot: RunNextSnapshot | None = None,
+    verify_child_report: Any = None,
 ) -> dict[str, Any]:
     """Load canonical run state and reduce it to one exact machine action."""
 
     resolved = Path(run_dir).expanduser().resolve()
-    run_id = resolved.name
+    current = snapshot or load_run_next_snapshot(resolved, evaluated_at=evaluated_at)
+    if current.run_dir != resolved or current.evaluated_at != evaluated_at:
+        fail("run-next snapshot belongs to another run or evaluation", "snapshot")
     requested_assignment_id = (
-        None
-        if assignment_id is None
-        else expect_stable_id(assignment_id, "assignment_id")
+        None if assignment_id is None else expect_stable_id(assignment_id, "assignment_id")
     )
-    validate_run_layout(resolved.parents[2], run_id)
-    authorities: dict[str, tuple[Path, Mapping[str, Any]]] = {}
-    session_path = resolved / LEARNING_SESSION_RELATIVE_PATH
-    session = load_run_learning_session(resolved)
-    authorities["learning-session"] = (session_path, session)
-    preplan_action, intake = reduce_preplan(
-        run_dir=resolved,
-        run_id=run_id,
-        evaluated_at=evaluated_at,
-        session=session,
-        authorities=authorities,
-    )
-    if preplan_action is not None:
+    if current.preliminary_action is not None:
         if requested_assignment_id is not None:
-            fail(
-                "assignment-scoped run-next requires initialized orchestration",
-                "assignment_id",
-            )
-        return preplan_action
-    plan_path = resolved / "plan.json"
-    plan = validate_plan(read_regular(plan_path), "plan:$")
-    if plan["run_id"] != run_id:
-        fail("canonical plan run_id differs from the run directory", "plan:$.run_id")
-    if document_digest(plan["contract"]["intake"]) != document_digest(intake):
-        fail("canonical plan is bound to a different intake", "plan:$.contract.intake")
-    authorities["plan"] = (plan_path, plan)
-    packet_authority = load_packets(resolved, plan, session, authorities)
-    if packet_authority is None:
-        command, argv = command_argv(
-            "agent-packets", "--plan", str(plan_path), "--run-dir", str(resolved)
-        )
-        return build_run_next_action(
-            run_id=run_id,
-            evaluated_at=evaluated_at,
-            action_kind="command",
-            reason_code="packet-generation-required",
-            command=command,
-            argv=argv,
-            paths={"plan": plan_path, "packets": resolved / "packets"},
-            authorities=authorities,
-        )
-    packet_index, packet_set, packets = packet_authority
-    selection = (
-        None
-        if session["effective_mode"] == "off"
-        else validate_memory_artifact(
-            read_regular(resolved / "learning" / "selection.json"),
-            "memory-selection",
-            plan=plan,
-        )
-    )
+            fail("assignment-scoped run-next requires initialized orchestration", "assignment_id")
+        return current.preliminary_action
+    run_id = resolved.name
     state_path = resolved / "orchestration" / "state.json"
-    if not state_path.exists():
-        if requested_assignment_id is not None:
-            fail(
-                "assignment-scoped run-next requires initialized orchestration",
-                "assignment_id",
-            )
-        return orchestration_start_action(
-            run_dir=resolved,
-            run_id=run_id,
-            evaluated_at=evaluated_at,
-            plan=plan,
-            packets=packets,
-            authorities=authorities,
-        )
-    state = validate_orchestration_state(
-        read_regular(state_path),
-        "orchestration-state:$",
-        allow_open_final=True,
-        expected_plan_digest=document_digest(plan),
-        expected_plan=plan,
-    )
-    bind_persisted_bootstrap_authority(resolved, plan, state, authorities)
-    authorities["orchestration-state"] = (state_path, state)
+    authorities = dict(current.authorities)
+    session, plan, state = current.session, current.plan, current.state
+    packet_index, packet_set = current.packet_index, current.packet_set
+    packets, selection = current.packets, current.selection
+    assert session is not None and plan is not None and state is not None
+    assert packet_index is not None and packet_set is not None and packets is not None
     locks = {item["assignment_id"]: item for item in state["assignment_locks"]}
     lanes = {
         item["assignment_id"]: item for item in state["assignment_lanes"]
@@ -790,4 +748,5 @@ def reduce_run_next(
         handoffs=handoffs,
         authorities=authorities,
         expected_final_report=expected_final_report,
+        verify_child_report=verify_child_report,
     )
