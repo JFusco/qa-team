@@ -130,7 +130,7 @@ def _validate_browser_profiles(
             item_path,
             required={"profile_id", "browser", "os", "viewport"}
             | (capture_fields if capture_enabled else set()),
-            optional=set() if capture_enabled else capture_fields,
+            optional=(set() if capture_enabled else capture_fields) | {"screen", "os_release", "user_agent", "system_info_source"},
         )
         profile_id = expect_stable_id(item["profile_id"], f"{item_path}.profile_id")
         if profile_id in profile_ids:
@@ -160,6 +160,14 @@ def _validate_browser_profiles(
         expect_keys(viewport, f"{item_path}.viewport", required={"width", "height"})
         expect_int(viewport["width"], f"{item_path}.viewport.width", minimum=1)
         expect_int(viewport["height"], f"{item_path}.viewport.height", minimum=1)
+        if "screen" in item:
+            screen = expect_object(item["screen"], f"{item_path}.screen")
+            expect_keys(screen, f"{item_path}.screen", required={"width", "height"})
+            for dimension in ("width", "height"):
+                expect_int(screen[dimension], f"{item_path}.screen.{dimension}", minimum=1)
+        for name in ("os_release", "user_agent", "system_info_source"):
+            if name in item:
+                expect_string(item[name], f"{item_path}.{name}")
         if "device_scale_factor" in item:
             scale = item["device_scale_factor"]
             if isinstance(scale, bool) or not isinstance(scale, (int, float)):
@@ -361,9 +369,14 @@ def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
             "requested_labels",
             "requested_tags",
             "max_write_attempts",
+            "jira_screenshots",
         },
     )
     mode = expect_enum(ticketing["mode"], f"{path}.ticketing.mode", TICKET_MODES)
+    if "jira_screenshots" in ticketing:
+        expect_enum(ticketing["jira_screenshots"], f"{path}.ticketing.jira_screenshots", {"off", "finding-evidence"})
+        if ticketing.get("target", {}).get("provider") != "jira":
+            fail("jira_screenshots requires a resolved Jira target", f"{path}.ticketing.jira_screenshots")
     expect_int(ticketing["max_new_tickets"], f"{path}.ticketing.max_new_tickets", minimum=0)
     if "max_write_attempts" in ticketing:
         attempts = expect_int(ticketing["max_write_attempts"], f"{path}.ticketing.max_write_attempts", minimum=1)
@@ -381,6 +394,8 @@ def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
         expect_string(ticketing["authorization_source"], f"{path}.ticketing.authorization_source")
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.ticketing.target")
+        if ticketing["target"]["provider"] == "jira" and ticketing.get("requested_tags"):
+            fail("Jira uses requested_labels, not Azure tags", f"{path}.ticketing.requested_tags")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
         fail("auto ticketing requires authorization_source and an exact target", f"{path}.ticketing")
     for field in ("requested_labels", "requested_tags"):
@@ -388,6 +403,8 @@ def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
             values = expect_string_list(ticketing[field], f"{path}.ticketing.{field}")
             for index, value in enumerate(values):
                 expect_shell_safe_argument(value, f"{path}.ticketing.{field}[{index}]")
+                if field == "requested_labels" and ticketing.get("target", {}).get("provider") == "jira" and any(char.isspace() for char in value):
+                    fail("Jira labels cannot contain whitespace", f"{path}.ticketing.{field}[{index}]")
     validate_remediation_contract(contract["remediation"], ticketing, f"{path}.remediation")
     return ticketing
 

@@ -107,10 +107,13 @@ def _provider_payload(
         "tracking_key": entry["tracking_key"],
         "sequence": entry["sequence"],
         "title": entry["title"],
+        **({"creator_skill": "jira-ticket-creator"} if manifest["target"]["provider"] == "jira" else {}),
+        **({"jira_attachments": entry["jira_attachments"]} if entry.get("jira_attachments") else {}),
     }
     if operation == "reuse":
         return {
             **shared,
+            **({"requested_labels": entry["requested_labels"]} if shared["provider"] == "jira" else {}),
             "external_id": entry["dedupe"]["matched_external_id"],
             "url": entry["dedupe"]["matched_url"],
             "observed_tracking_key": entry["dedupe"]["matched_observed_tracking_key"],
@@ -118,6 +121,7 @@ def _provider_payload(
         }
     return {
         **shared,
+        **({"jira_fields": entry["jira_fields"]} if shared["provider"] == "jira" else {}),
         "body_markdown": entry["body_markdown"],
         "body_html": entry["body_html"],
         "azure_fields": entry["azure_fields"],

@@ -179,8 +179,12 @@ def _summarize_finding(
     if result and result.get("url"):
         item["url"] = result["url"]
         item["external_id"] = result["external_id"]
+        if "jira_issue_id" in result:
+            item["jira_issue_id"] = result["jira_issue_id"]
     if result and result.get("message"):
         item["message"] = result["message"]
+    if result and result.get("jira_attachment_receipts"):
+        item["jira_attachment_receipts"] = result["jira_attachment_receipts"]
     if result and result.get("verified_fields"):
         item["verified_fields"] = sorted(
             field["reference_name"] for field in result["verified_fields"]
@@ -204,10 +208,14 @@ def _summarize_finding(
         }
     if entry.get("azure_fields"):
         item["ticket_preview"]["fields"] = entry["azure_fields"]
+    if entry.get("jira_fields"):
+        item["ticket_preview"]["fields"] = entry["jira_fields"]
     return item
 
 
 def _target_label(target: dict[str, Any] | None) -> str | None:
+    if target and target["provider"] == "jira":
+        return f"Jira {target['site_url']}/{target['project_key']} ({target['issue_type_name']})"
     if target and target["provider"] == "github":
         return f"GitHub {target['owner']}/{target['repo']}"
     if target:

@@ -734,6 +734,8 @@ def validate_capture_binding(value: Any, path: str) -> dict[str, Any]:
 
 
 def canonical_ticket_target(target: dict[str, Any]) -> dict[str, str]:
+    if target["provider"] == "jira":
+        return {"provider": "jira", "cloud_id": target["cloud_id"], "project_id": target["project_id"]}
     if target["provider"] == "github":
         return {
             "provider": "github",
@@ -749,6 +751,10 @@ def canonical_ticket_target(target: dict[str, Any]) -> dict[str, str]:
 
 
 def required_provider_fields(target: dict[str, Any] | None) -> list[str]:
+    if target and target["provider"] == "jira":
+        from .tickets.jira import jira_required_fields
+
+        return jira_required_fields(target)
     if not target or target["provider"] != "azure":
         return []
     fields = ["System.Description"]

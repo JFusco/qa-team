@@ -24,6 +24,9 @@ from .rendering import (
     render_ticket_body,
     render_ticket_html,
 )
+from .jira import render_jira_fields
+from .jira_format import markdown as jira_markdown
+from .jira_attachments import finding_screenshots
 
 __all__ = ["build_manifest", "gate_reasons"]
 
@@ -93,11 +96,11 @@ def gate_reasons(
             metadata_requested and search["metadata_validation"] != "passed"
         ):
             reasons.append("G015_METADATA_VALIDATION_FAILED")
-        if required_provider_fields(target) and (
-            not provider_field_validation
-            or provider_field_validation.get("status") != "passed"
-        ):
-            reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
+    if required_provider_fields(target) and (target["provider"] == "jira" or (search and search.get("performed"))) and (
+        not provider_field_validation
+        or provider_field_validation.get("status") != "passed"
+    ):
+        reasons.append("G022_PROVIDER_FIELD_VALIDATION_FAILED")
     return sorted(set(reasons))
 
 
@@ -206,7 +209,7 @@ def _search_parts(
         legacy_finding_key = finding_key(cms_legacy_finding_identity(finding["identity"]))
         expected_legacy_key = (
             tracking_key(target, legacy_finding_key)
-            if legacy_finding_key != finding["finding_key"]
+            if target["provider"] != "jira" and legacy_finding_key != finding["finding_key"]
             else None
         )
         if search.get("legacy_tracking_key") != expected_legacy_key:
@@ -248,6 +251,8 @@ def _provider_payload(
         if provider == "github" or (provider == "unresolved" and mode == "draft")
         else None
     )
+    if provider == "jira" and mode != "off":
+        body_markdown = jira_markdown(render_jira_fields(plan, finding, key)["description"])
     body_html = render_ticket_html(plan, finding, key) if provider == "azure" else None
     azure_fields = None
     if provider == "azure" and mode != "off":
@@ -323,7 +328,7 @@ def _build_manifest_entry(
         closed,
     )
     severity = (finding.get("triage") or {}).get("severity", finding["severity_proposals"][0])
-    return {
+    entry = {
         "finding_key": finding["finding_key"],
         "tracking_key": key,
         "operation": operation,
@@ -358,6 +363,16 @@ def _build_manifest_entry(
             "partial-or-verification-mismatch": "record-partial-do-not-create-replacement",
         },
     }
+    if provider == "jira" and mode != "off":
+        entry["jira_fields"] = render_jira_fields(plan, finding, key)
+        screenshots = finding_screenshots(plan, finding)
+        if screenshots:
+            entry["jira_attachments"] = screenshots
+        if has_secret(entry["jira_fields"]):
+            entry["reason_codes"] = sorted(set(entry["reason_codes"] + ["G006_REDACTION_NOT_REVIEWED"]))
+            entry["operation"], entry["eligible"] = "hold", False
+        entry["retry_policy"]["no_exact_key_after_search"] = "hold-uncertain-create-until-reconciled"
+    return entry
 
 
 def _sequence_entries(entries: list[dict[str, Any]], max_new_tickets: int) -> None:

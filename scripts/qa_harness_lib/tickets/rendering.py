@@ -76,6 +76,12 @@ def ticket_context(plan: dict[str, Any], finding: dict[str, Any]) -> tuple[list[
             f"timezone {profile.get('timezone_id', 'Not recorded')}; "
             f"color scheme {profile.get('color_scheme', 'Not recorded')}"
         )
+        if "screen" in profile:
+            screen = profile["screen"]
+            profile_lines[-1] += f"; browser-reported screen {screen['width']}x{screen['height']} CSS pixels (may be emulated)"
+        for name, label in (("os_release", "OS release"), ("user_agent", "user agent"), ("system_info_source", "system info source")):
+            if name in profile:
+                profile_lines[-1] += f"; {label} {profile[name]}"
     persona_lines = []
     for persona_id in persona_ids:
         persona = persona_map[persona_id]
@@ -287,6 +293,8 @@ def _table_cell(value: Any) -> str:
 
 
 def _ticket_destination(target: dict[str, Any]) -> str:
+    if target["provider"] == "jira":
+        return f"Jira {target['site_url']}/{target['project_key']} ({target['issue_type_name']}; target {target['target_id']})"
     if target["provider"] == "github":
         identity = f"{target['owner']}/{target['repo']}"
         return f"GitHub {identity} (target {target['target_id']})"
@@ -371,6 +379,10 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
         )
     for item in review["items"]:
         draft = item["ticket_draft"]
+        if item.get("jira_attachments"):
+            lines.extend(["", f"### {item['action_id']} — Screenshots to attach", ""])
+            lines.extend(f"- **{row['filename']}** — {row['caption']}"
+                         for row in item["jira_attachments"])
         if draft is None:
             continue
         context = item["action_context"]

@@ -18,23 +18,25 @@ These are separate fields:
 | Authorization | The current digest-bound `FILE` selection permits only the exact reviewed provider action |
 | Delivery | `not-created`, `created`, `reused`, or `failed`; successful results require verified IDs and URLs |
 
-A ready ticket requires a confirmed finding, complete draft, exact destination, and validated required metadata. Missing labels, tags, writable Azure fields, or unresolved duplicate matches prevent readiness. Readiness does not imply that a ticket exists. An existing verified exact-key match is a read-only reuse candidate; never relabel, reopen, comment, or backfill it implicitly.
+A ready ticket requires a confirmed finding, complete draft, exact destination, and validated required metadata. Missing labels, tags, writable provider fields, or unresolved duplicate matches prevent readiness. Readiness does not imply that a ticket exists. An existing verified exact-key match is a read-only reuse candidate; never relabel, reopen, comment, or backfill it implicitly.
 
 `FIX` selects authorized remediation directly from a validated finding. It is independent of ticket creation and does not grant provider write authority. The existing disjoint `file` and `fix` selection arrays keep each selected operation explicit.
 
 ## Requested provider preparation
 
-Use one user-selected GitHub or Azure target per run. Load `github-issue-creator` or `azure-work-item-creator` only when that provider's ticket preparation or creation is requested. Do not infer the destination from credentials or repository remotes.
+Use one user-selected GitHub, Azure, or Jira Cloud target per run. Load `github-issue-creator`, `azure-work-item-creator`, or the companion `jira-ticket-creator` only when that provider's ticket preparation or creation is requested. A Jira project/board link is sufficient to begin draft preparation; it does not authorize publishing. Do not infer the destination from credentials or repository remotes. Follow [Jira Cloud](jira-cloud.md) to resolve the link into one exact project and issue type through connected authenticated tools.
 
-Before offering a provider write, run the exact-key/title duplicate scan and validate requested metadata. An exact open key match can be reused only with direct observed key and URL evidence. A title-only, closed, conflicting, or ambiguous match requires resolution. Azure field validation must prove the required exact references are writable HTML fields. Missing required metadata is an actionable blocker, not permission to silently omit it.
+Before offering a provider write, run the exact-key/title duplicate scan and validate requested metadata. An exact open key match can be reused only with direct observed key and URL evidence. A title-only, closed, conflicting, or ambiguous match requires resolution. Azure field validation must prove the required exact references are writable HTML fields. Jira validation uses complete paginated create metadata for the selected project and issue type, including field schemas, required values, defaults, allowed options, and create operations. Missing required metadata is an actionable blocker, not permission to silently omit it.
 
 The generated draft includes the title, detailed finding and impact, environment/build/browser context, preconditions, numbered reproduction steps, actual/expected behavior, occurrence, severity, evidence references, testable acceptance criteria, regression scope, run ID, and tracking key. Optional unknown facts are explicitly marked as not recorded. Hypotheses remain labeled as hypotheses.
 
 GitHub uses the creator skill's Markdown template. Azure uses its canonical HTML description; `Bug` additionally maps reproduction to `Microsoft.VSTS.TCM.ReproSteps` and system context to `Microsoft.VSTS.TCM.SystemInfo`. Read every required field back after creation and record exact content digests and verification evidence.
 
+Jira uses `jira_fields` with native reproduction, actual, expected, and system fields when metadata resolves them unambiguously. Description retains complete finding details and a System Information section, so projects without a dedicated system field retain OS, browser/version, viewport, and recorded screen size. Screen dimensions are browser-reported CSS pixels and may be emulated; they are separate from viewport and physical display resolution. Optional missing facts are marked as not recorded. A categorical Project Environment field must never receive OS/browser prose.
+
 ## Evidence and screenshots
 
-Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. Ticket plans, manifests, action boards, results, and provider payloads contain no attachment controls or dedicated screenshot state. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
+Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. For requested Jira screenshot delivery, set `contract.ticketing.jira_screenshots` to `finding-evidence` before preparing drafts. Its default is `off`. The exact capture-bound files, stable filenames, and captions are sealed through the manifest, action review, and FILE action. The creator uploads and reads them back; incomplete verification is partial. See [Jira screenshots](jira-cloud.md#screenshots). Other providers retain their existing evidence-only behavior. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
 
 ## Execute authorized filing
 

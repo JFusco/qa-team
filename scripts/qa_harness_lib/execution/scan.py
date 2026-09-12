@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+import json
 
 from ..core import (
     EXIT_GATE,
@@ -16,6 +17,7 @@ from ..core import (
 )
 from ..cms.contract import cms_legacy_finding_identity
 from .ledger import validate_ledger
+from ..tickets.jira import jira_summary_query
 
 __all__ = [
     "build_scan_plan",
@@ -33,7 +35,7 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
         legacy_finding_key = finding_key(cms_legacy_finding_identity(finding["identity"]))
         legacy_key = (
             tracking_key(target, legacy_finding_key)
-            if legacy_finding_key != finding["finding_key"]
+            if target["provider"] != "jira" and legacy_finding_key != finding["finding_key"]
             else None
         )
         plain_title = canonical_text(finding["title"])
@@ -51,6 +53,10 @@ def build_scan_plan(plan: dict[str, Any], ledger: dict[str, Any]) -> dict[str, A
             }
         )
     searches.sort(key=lambda item: item["tracking_key"])
+    if target["provider"] == "jira":
+        for item in searches:
+            item["tracking_key_query"] = f"project = {target['project_id']} AND labels = {json.dumps(item['tracking_key'])}"
+            item["title_query"] = jira_summary_query(target["project_id"], item["exact_title"])
     return seal_artifact(
         {
             "schema_version": SCHEMA_VERSION,
