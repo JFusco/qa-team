@@ -1,6 +1,8 @@
 ---
 topics: [qa-team-architecture, jira-ticket-delivery, qa-execution-simplification]
 plans: [2026-09-12-github-and-jira-ticketing-with-verified-screenshots-0b4918e004.md]
+issue: "https://github.com/jfusco/qa-team/issues/48"
+issues: ["https://github.com/jfusco/qa-team/issues/48"]
 ---
 # GitHub and Jira ticketing with verified screenshots
 
