@@ -1,3 +1,11 @@
+## [1.8.1](https://github.com/JFusco/qa-team/compare/v1.8.0...v1.8.1) (2026-09-12)
+
+### Bug Fixes
+
+* **qa-team:** Update labels in graphify output files ([bd04430](https://github.com/JFusco/qa-team/commit/bd044309429b634757211b672ef736704f67b655)), closes [#4](https://github.com/JFusco/qa-team/issues/4) [#9](https://github.com/JFusco/qa-team/issues/9) [#59](https://github.com/JFusco/qa-team/issues/59) [#76](https://github.com/JFusco/qa-team/issues/76)
+* **qa:** close adversarial workflow gaps ([779461e](https://github.com/JFusco/qa-team/commit/779461e7accdb38d9918bf07d84d3afeaa22d427))
+* **ticketing:** remove screenshot attachment remnants ([51b35d6](https://github.com/JFusco/qa-team/commit/51b35d6bba8db01a1c648c8ae1d8f4bf4889f348))
+
 ## [1.8.0](https://github.com/JFusco/qa-team/compare/v1.7.0...v1.8.0) (2026-09-12)
 
 ### Features
