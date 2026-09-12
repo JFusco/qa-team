@@ -1,0 +1,1 @@
+../../../skills/jira-ticket-creator/scripts/jira_format.py

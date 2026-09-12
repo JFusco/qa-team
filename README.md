@@ -41,7 +41,9 @@ Ordinary QA defaults to `off`: no provider setup, tracker searches, or ticket qu
 
 The generated final handoff always includes coverage, issues found, tickets ready to cut, findings not ready, and actual ticket delivery. Every accepted finding has a stable ID and one disposition. Ticket readiness is `ready`, `needs-info`, or `not-applicable` with reasons. Ready rows contain complete drafts, exact destinations, and validated metadata. A ready draft remains distinct from a created ticket; successful delivery includes verified IDs/URLs.
 
-Screenshots remain QA evidence for reports and independent retests. Ticket plans, manifests, action boards, results, and provider payloads contain no attachment controls or dedicated screenshot state. See [findings and ticketing](references/findings-and-ticketing.md) for the optional provider boundary.
+Screenshots remain QA evidence for reports and independent retests. Jira filing can optionally attach reviewed screenshots when requested: the draft review lists the exact files and captions, and delivery verifies every saved attachment. Uploads use Jira's REST API with configured credentials, so they require no browser interaction. See [Jira API uploads](references/jira-cloud.md#direct-api-command) for setup and [findings and ticketing](references/findings-and-ticketing.md) for the optional provider boundary.
+
+You can supply a Jira Cloud project or board link with a QA request. The Lead resolves the project, Bug type, and current field metadata through your connected Atlassian account, then prepares a reviewable draft. Description, reproduction, current behavior, expected behavior, and system information map to the project's native fields where available. OS, browser/version, viewport, and any recorded screen dimensions stay in System Information when the project has no dedicated field. A selected `FILE` action authorizes delivery; every written field is read back and checked. See [Jira Cloud](references/jira-cloud.md).
 
 ## Full-loop remediation
 
@@ -91,6 +93,17 @@ bash setup.sh claude --claude-home=/absolute/path/to/.claude
 A home option without positional agents selects its matching agent, including when the custom root does not exist yet. A home option for an explicitly unselected agent is rejected. Split-form overrides such as `--codex-home /path` are rejected, as are duplicate agents, `cursor`, every `--ide` form, and the synthetic `both` target; pass `claude codex` instead.
 
 Setup verifies the checkout and harness runtime, Python, and every selected destination before creating anything. A matching symlink is accepted as already installed. An existing file or directory, a broken link, or a link to another checkout is reported as a conflict and is never replaced. Paths containing spaces are supported. Reload the selected agents after installation.
+
+### Jira ticket creator companion
+
+The standalone skill is maintained in `skills/jira-ticket-creator`. To make it available in your personal `.agents` skills folder, run these commands from the permanent checkout, preserving any existing installation:
+
+```bash
+mkdir -p "$HOME/.agents/skills"
+ln -s "$PWD/skills/jira-ticket-creator" "$HOME/.agents/skills/jira-ticket-creator"
+```
+
+When Codex and Claude share that folder through their `skills` symlinks, both see the companion automatically. Otherwise link this same skill directory into the selected host's skills folder. Reload the host after installation and connect Atlassian with access to the chosen Jira project. Ticket creation and field editing use the authenticated connector. Screenshot uploads use the bundled REST client with `ATLASSIAN_SITE_NAME` or `ATLASSIAN_SITE_URL`, `ATLASSIAN_USER_EMAIL`, and `ATLASSIAN_API_TOKEN` configured in the environment; no credentials belong in this repository. See the companion's [screenshot workflow](skills/jira-ticket-creator/references/screenshots.md) for scoped-token routing and upload recovery. The skill also handles standalone requests such as `Use jira-ticket-creator to draft a Bug for this Jira board...`; an explicit standalone create request authorizes that ticket, while a draft request remains a draft.
 
 ### Update or uninstall
 

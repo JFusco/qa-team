@@ -2,13 +2,13 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 61,
-    "edges": 172,
+    "nodes": 70,
+    "edges": 195,
     "byType": {
       "index": 3,
-      "journal": 27,
-      "plan": 28,
-      "topic": 3
+      "journal": 31,
+      "plan": 32,
+      "topic": 4
     }
   },
   "nodes": [
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.978856,
-      "y": 0.204552,
+      "x": 0.98393,
+      "y": 0.178557,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.952635,
-      "y": 0.304115,
+      "x": 0.963963,
+      "y": 0.266037,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.916317,
-      "y": 0.400454,
+      "x": 0.936235,
+      "y": 0.351375,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.870285,
-      "y": 0.492548,
+      "x": 0.900969,
+      "y": 0.433884,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.815028,
-      "y": 0.579421,
+      "x": 0.858449,
+      "y": 0.512899,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.751132,
-      "y": 0.660152,
+      "x": 0.809017,
+      "y": 0.587785,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.679273,
-      "y": 0.733885,
+      "x": 0.753071,
+      "y": 0.657939,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.600214,
-      "y": 0.799839,
+      "x": 0.691063,
+      "y": 0.722795,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.514793,
-      "y": 0.857315,
+      "x": 0.62349,
+      "y": 0.781831,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.423914,
-      "y": 0.905702,
+      "x": 0.550897,
+      "y": 0.834573,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": 0.328542,
-      "y": 0.944489,
+      "x": 0.473869,
+      "y": 0.880596,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": 0.229688,
-      "y": 0.973264,
+      "x": 0.393025,
+      "y": 0.919528,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": 0.128398,
-      "y": 0.991723,
+      "x": 0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": 0.025748,
-      "y": 0.999668,
+      "x": 0.222521,
+      "y": 0.974928,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": -0.077175,
-      "y": 0.997018,
+      "x": 0.134233,
+      "y": 0.99095,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": -0.179281,
-      "y": 0.983798,
+      "x": 0.044865,
+      "y": 0.998993,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": -0.279486,
-      "y": 0.96015,
+      "x": -0.044865,
+      "y": 0.998993,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.376728,
-      "y": 0.926324,
+      "x": -0.134233,
+      "y": 0.99095,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.469977,
-      "y": 0.882679,
+      "x": -0.222521,
+      "y": 0.974928,
       "size": 8
     },
     {
@@ -336,8 +336,8 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.558244,
-      "y": 0.829677,
+      "x": -0.309017,
+      "y": 0.951057,
       "size": 8
     },
     {
@@ -355,8 +355,8 @@
       ],
       "bytes": 2099,
       "degree": 4,
-      "x": -0.640593,
-      "y": 0.76788,
+      "x": -0.393025,
+      "y": 0.919528,
       "size": 8
     },
     {
@@ -374,8 +374,8 @@
       ],
       "bytes": 1846,
       "degree": 4,
-      "x": -0.716152,
-      "y": 0.697944,
+      "x": -0.473869,
+      "y": 0.880596,
       "size": 8
     },
     {
@@ -393,8 +393,8 @@
       ],
       "bytes": 2748,
       "degree": 5,
-      "x": -0.78412,
-      "y": 0.620609,
+      "x": -0.550897,
+      "y": 0.834573,
       "size": 8
     },
     {
@@ -412,8 +412,8 @@
       ],
       "bytes": 2997,
       "degree": 3,
-      "x": -0.843776,
-      "y": 0.536696,
+      "x": -0.62349,
+      "y": 0.781831,
       "size": 8
     },
     {
@@ -431,8 +431,8 @@
       ],
       "bytes": 6548,
       "degree": 4,
-      "x": -0.894487,
-      "y": 0.447094,
+      "x": -0.691063,
+      "y": 0.722795,
       "size": 8
     },
     {
@@ -443,8 +443,70 @@
       "githubRefs": [],
       "bytes": 3814,
       "degree": 5,
-      "x": -0.935717,
-      "y": 0.352752,
+      "x": -0.753071,
+      "y": 0.657939,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-12-jira-api-uploads.md",
+      "label": "Jira API screenshot uploads",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 3770,
+      "degree": 2,
+      "x": -0.809017,
+      "y": 0.587785,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-12-jira-screenshot-attachments.md",
+      "label": "Jira screenshot attachments",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 3285,
+      "degree": 2,
+      "x": -0.858449,
+      "y": 0.512899,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-12-jira-ticket-creator.md",
+      "label": "Global Jira ticket creator and verified QA delivery",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 45,
+          "url": "https://github.com/jfusco/qa-team/issues/45"
+        }
+      ],
+      "bytes": 5530,
+      "degree": 5,
+      "x": -0.900969,
+      "y": 0.433884,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-12-jira-ticket-formatting.md",
+      "label": "Deterministic Jira ticket formatting and CEC-4 update",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 45,
+          "url": "https://github.com/jfusco/qa-team/issues/45"
+        }
+      ],
+      "bytes": 5287,
+      "degree": 4,
+      "x": -0.936235,
+      "y": 0.351375,
       "size": 8
     },
     {
@@ -455,8 +517,8 @@
       "githubRefs": [],
       "bytes": 2068,
       "degree": 5,
-      "x": -0.967028,
-      "y": 0.254671,
+      "x": -0.963963,
+      "y": 0.266037,
       "size": 8
     },
     {
@@ -467,8 +529,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.9947,
-      "y": 0.102821,
+      "x": 0.995974,
+      "y": 0.089639,
       "size": 12
     },
     {
@@ -479,8 +541,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.988088,
-      "y": 0.153891,
+      "x": -0.98393,
+      "y": 0.178557,
       "size": 8
     },
     {
@@ -504,8 +566,8 @@
       ],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.998674,
-      "y": 0.051479,
+      "x": -0.995974,
+      "y": 0.089639,
       "size": 8
     },
     {
@@ -523,8 +585,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -0.998674,
-      "y": -0.051479,
+      "x": -1,
+      "y": 0,
       "size": 8
     },
     {
@@ -535,8 +597,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.988088,
-      "y": -0.153891,
+      "x": -0.995974,
+      "y": -0.089639,
       "size": 8
     },
     {
@@ -547,8 +609,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.967028,
-      "y": -0.254671,
+      "x": -0.98393,
+      "y": -0.178557,
       "size": 8
     },
     {
@@ -559,8 +621,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.935717,
-      "y": -0.352752,
+      "x": -0.963963,
+      "y": -0.266037,
       "size": 8
     },
     {
@@ -578,8 +640,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.894487,
-      "y": -0.447094,
+      "x": -0.936235,
+      "y": -0.351375,
       "size": 8
     },
     {
@@ -597,8 +659,8 @@
       ],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.843776,
-      "y": -0.536696,
+      "x": -0.900969,
+      "y": -0.433884,
       "size": 8
     },
     {
@@ -609,8 +671,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.78412,
-      "y": -0.620609,
+      "x": -0.858449,
+      "y": -0.512899,
       "size": 8
     },
     {
@@ -621,8 +683,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.716152,
-      "y": -0.697944,
+      "x": -0.809017,
+      "y": -0.587785,
       "size": 8
     },
     {
@@ -633,8 +695,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.640593,
-      "y": -0.76788,
+      "x": -0.753071,
+      "y": -0.657939,
       "size": 8
     },
     {
@@ -645,8 +707,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.558244,
-      "y": -0.829677,
+      "x": -0.691063,
+      "y": -0.722795,
       "size": 8
     },
     {
@@ -657,8 +719,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.469977,
-      "y": -0.882679,
+      "x": -0.62349,
+      "y": -0.781831,
       "size": 8
     },
     {
@@ -669,8 +731,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": -0.376728,
-      "y": -0.926324,
+      "x": -0.550897,
+      "y": -0.834573,
       "size": 8
     },
     {
@@ -681,8 +743,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": -0.279486,
-      "y": -0.96015,
+      "x": -0.473869,
+      "y": -0.880596,
       "size": 8
     },
     {
@@ -693,8 +755,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": -0.179281,
-      "y": -0.983798,
+      "x": -0.393025,
+      "y": -0.919528,
       "size": 8
     },
     {
@@ -705,8 +767,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": -0.077175,
-      "y": -0.997018,
+      "x": -0.309017,
+      "y": -0.951057,
       "size": 8
     },
     {
@@ -717,8 +779,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": 0.025748,
-      "y": -0.999668,
+      "x": -0.222521,
+      "y": -0.974928,
       "size": 8
     },
     {
@@ -729,8 +791,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": 0.128398,
-      "y": -0.991723,
+      "x": -0.134233,
+      "y": -0.99095,
       "size": 8
     },
     {
@@ -748,8 +810,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": 0.229688,
-      "y": -0.973264,
+      "x": -0.044865,
+      "y": -0.998993,
       "size": 8
     },
     {
@@ -760,8 +822,8 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": 0.328542,
-      "y": -0.944489,
+      "x": 0.044865,
+      "y": -0.998993,
       "size": 8
     },
     {
@@ -772,8 +834,8 @@
       "githubRefs": [],
       "bytes": 1156,
       "degree": 4,
-      "x": 0.423914,
-      "y": -0.905702,
+      "x": 0.134233,
+      "y": -0.99095,
       "size": 8
     },
     {
@@ -784,8 +846,8 @@
       "githubRefs": [],
       "bytes": 1190,
       "degree": 4,
-      "x": 0.514793,
-      "y": -0.857315,
+      "x": 0.222521,
+      "y": -0.974928,
       "size": 8
     },
     {
@@ -796,8 +858,8 @@
       "githubRefs": [],
       "bytes": 6799,
       "degree": 4,
-      "x": 0.600214,
-      "y": -0.799839,
+      "x": 0.309017,
+      "y": -0.951057,
       "size": 8
     },
     {
@@ -808,8 +870,8 @@
       "githubRefs": [],
       "bytes": 10332,
       "degree": 4,
-      "x": 0.679273,
-      "y": -0.733885,
+      "x": 0.393025,
+      "y": -0.919528,
       "size": 8
     },
     {
@@ -827,8 +889,8 @@
       ],
       "bytes": 5471,
       "degree": 3,
-      "x": 0.751132,
-      "y": -0.660152,
+      "x": 0.473869,
+      "y": -0.880596,
       "size": 8
     },
     {
@@ -839,8 +901,56 @@
       "githubRefs": [],
       "bytes": 1349,
       "degree": 4,
-      "x": 0.815028,
-      "y": -0.579421,
+      "x": 0.550897,
+      "y": -0.834573,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-12-deterministic-jira-ticket-formatting-683b3f8641.md",
+      "label": "Deterministic Jira ticket formatting",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1520,
+      "degree": 4,
+      "x": 0.62349,
+      "y": -0.781831,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-12-global-jira-ticket-creator-with-qa-team-integration-1f51924c5e.md",
+      "label": "Global Jira Ticket Creator with QA Team integration",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 4779,
+      "degree": 4,
+      "x": 0.691063,
+      "y": -0.722795,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-12-jira-screenshot-attachments-cba8744282.md",
+      "label": "Jira screenshot attachments",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1643,
+      "degree": 3,
+      "x": 0.753071,
+      "y": -0.657939,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-12-jira-screenshot-uploads-through-rest-6c3b0a4129.md",
+      "label": "Jira screenshot uploads through REST",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 2064,
+      "degree": 3,
+      "x": 0.809017,
+      "y": -0.587785,
       "size": 8
     },
     {
@@ -851,8 +961,8 @@
       "githubRefs": [],
       "bytes": 858,
       "degree": 4,
-      "x": 0.870285,
-      "y": -0.492548,
+      "x": 0.858449,
+      "y": -0.512899,
       "size": 8
     },
     {
@@ -892,10 +1002,10 @@
           "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 12206,
-      "degree": 30,
-      "x": 0.916317,
-      "y": -0.400454,
+      "bytes": 13957,
+      "degree": 34,
+      "x": 0.900969,
+      "y": -0.433884,
       "size": 12
     },
     {
@@ -920,8 +1030,27 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.952635,
-      "y": -0.304115,
+      "x": 0.936235,
+      "y": -0.351375,
+      "size": 8
+    },
+    {
+      "id": "wiki/topics/jira-ticket-delivery.md",
+      "label": "Jira ticket delivery",
+      "type": "topic",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 45,
+          "url": "https://github.com/jfusco/qa-team/issues/45"
+        }
+      ],
+      "bytes": 7983,
+      "degree": 12,
+      "x": 0.963963,
+      "y": -0.266037,
       "size": 8
     },
     {
@@ -939,8 +1068,8 @@
       ],
       "bytes": 3016,
       "degree": 11,
-      "x": 0.978856,
-      "y": -0.204552,
+      "x": 0.98393,
+      "y": -0.178557,
       "size": 8
     },
     {
@@ -949,10 +1078,10 @@
       "type": "topic",
       "aliases": [],
       "githubRefs": [],
-      "bytes": 42405,
-      "degree": 72,
-      "x": 0.9947,
-      "y": -0.102821,
+      "bytes": 42542,
+      "degree": 75,
+      "x": 0.995974,
+      "y": -0.089639,
       "size": 8
     }
   ],
@@ -1056,6 +1185,13 @@
       "relation": "link"
     },
     {
+      "id": "1c1a34600581987e",
+      "source": "wiki/journal/2026-09-12-jira-ticket-creator.md",
+      "target": "wiki/plans/2026-09-12-global-jira-ticket-creator-with-qa-team-integration-1f51924c5e.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "1d954a4d3356a83b",
       "source": "wiki/plans/2026-09-04-lead-qa-adaptive-intake-and-deployment-gate-3fc518d6c4.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1073,6 +1209,13 @@
       "id": "2264b81b3cb61597",
       "source": "wiki/plans/2026-09-09-close-qa-team-browser-orchestration-and-delegated-model-gaps-b14f7362af.md",
       "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "23c280afbcec9dff",
+      "source": "wiki/journal/2026-09-12-jira-screenshot-attachments.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
       "type": "topic",
       "relation": "topic"
     },
@@ -1126,6 +1269,13 @@
       "relation": "topic"
     },
     {
+      "id": "29bf72e703f55d96",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-12-jira-screenshot-uploads-through-rest-6c3b0a4129.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "2af94b41e79fea10",
       "source": "wiki/journal/2026-09-06-install-graphify-code-map.md",
       "target": "wiki/topics/graph-wiki-subsystem.md",
@@ -1138,6 +1288,13 @@
       "target": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "304a81ba5e35be38",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-12-deterministic-jira-ticket-formatting-683b3f8641.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "30f17f26c1d661e3",
@@ -1231,6 +1388,20 @@
       "relation": "link"
     },
     {
+      "id": "44e7383dd40ec705",
+      "source": "wiki/plans/2026-09-12-jira-screenshot-uploads-through-rest-6c3b0a4129.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "4658b950a8356472",
+      "source": "wiki/plans/2026-09-12-deterministic-jira-ticket-formatting-683b3f8641.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "46c7f8b26cb57146",
       "source": "wiki/journal/2026-09-09-safe-browser-bootstrap-and-lead-owned-fallback.md",
       "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
@@ -1280,6 +1451,13 @@
       "relation": "link"
     },
     {
+      "id": "4c51e5686e549ab7",
+      "source": "wiki/journal/2026-09-12-jira-ticket-formatting.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "4c5a728a437fd8a5",
       "source": "wiki/journal/2026-09-11-observable-qa-learning-loop.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1315,6 +1493,20 @@
       "relation": "topic"
     },
     {
+      "id": "5123c26a8e3dfa53",
+      "source": "wiki/topics/jira-ticket-delivery.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "52b7f96460fa720b",
+      "source": "wiki/journal/2026-09-12-jira-ticket-formatting.md",
+      "target": "wiki/plans/2026-09-12-deterministic-jira-ticket-formatting-683b3f8641.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "5481daf79ce44306",
       "source": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-ee1d58fb25.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1341,6 +1533,13 @@
       "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "59b88599dec9ed7b",
+      "source": "wiki/journal/2026-09-12-jira-ticket-creator.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "link",
+      "relation": "link"
     },
     {
       "id": "5c20840b8d4d53ec",
@@ -1385,6 +1584,13 @@
       "relation": "link"
     },
     {
+      "id": "673028779ac1c049",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-12-jira-screenshot-attachments-cba8744282.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "6742e3c7a4227a3c",
       "source": "wiki/plans/2026-09-03-align-qa-team-setup-and-quality-gates-with-ai-orchestration-cded507a70.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1402,6 +1608,13 @@
       "id": "6ace772b2a4b8e8d",
       "source": "wiki/topics/qa-team-architecture.md",
       "target": "wiki/topics/graph-wiki-subsystem.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "6baaf539ae44ef1d",
+      "source": "wiki/journal/2026-09-12-jira-ticket-creator.md",
+      "target": "wiki/plans/2026-09-12-global-jira-ticket-creator-with-qa-team-integration-1f51924c5e.md",
       "type": "link",
       "relation": "link"
     },
@@ -1476,6 +1689,13 @@
       "relation": "topic"
     },
     {
+      "id": "73dfada3bff355c6",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-12-global-jira-ticket-creator-with-qa-team-integration-1f51924c5e.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "74910e82d230cf93",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
@@ -1502,6 +1722,13 @@
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "77e5134cd0320414",
+      "source": "wiki/journal/2026-09-12-jira-ticket-creator.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "7859914b5034c4aa",
@@ -1693,6 +1920,13 @@
       "relation": "link"
     },
     {
+      "id": "96ddaec1dd7bf668",
+      "source": "wiki/journal/2026-09-12-jira-ticket-formatting.md",
+      "target": "wiki/plans/2026-09-12-deterministic-jira-ticket-formatting-683b3f8641.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "99b76f3958bd9143",
       "source": "wiki/journal/2026-09-09-cross-agent-browser-identity-and-lead-fallback.md",
       "target": "wiki/plans/2026-09-09-qa-team-cross-agent-browser-identity-and-lead-fallback-45bd0b9db0.md",
@@ -1700,11 +1934,25 @@
       "relation": "plan"
     },
     {
+      "id": "9a1ca09ac82ff25f",
+      "source": "wiki/journal/2026-09-12-jira-api-uploads.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "9aa3bceaaa277486",
       "source": "wiki/journal/2026-09-04-release-workflow-playwright-chromium.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
+    },
+    {
+      "id": "9bf654acb1343e28",
+      "source": "wiki/journal/2026-09-12-jira-screenshot-attachments.md",
+      "target": "wiki/plans/2026-09-12-jira-screenshot-attachments-cba8744282.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "9c53b0850654315a",
@@ -1719,6 +1967,13 @@
       "target": "wiki/plans/2026-09-06-install-graphify-in-qa-team-ui-design-library-parity-2b50ed2ee8.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "a20a61c3fe5642c3",
+      "source": "wiki/journal/2026-09-12-jira-api-uploads.md",
+      "target": "wiki/plans/2026-09-12-jira-screenshot-uploads-through-rest-6c3b0a4129.md",
+      "type": "plan",
+      "relation": "plan"
     },
     {
       "id": "a4f664175fd7ac76",
@@ -1952,6 +2207,13 @@
       "relation": "topic"
     },
     {
+      "id": "ce4c29a4e43f2adc",
+      "source": "wiki/plans/2026-09-12-global-jira-ticket-creator-with-qa-team-integration-1f51924c5e.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "ceddc4447d97b52c",
       "source": "wiki/journal/2026-09-04-adversarial-lead-qa-v8-review.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1966,8 +2228,29 @@
       "relation": "link"
     },
     {
+      "id": "d08451331c56c1e5",
+      "source": "wiki/plans/2026-09-12-jira-screenshot-attachments-cba8744282.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "d0fc3489ca510305",
+      "source": "wiki/topics/qa-team-architecture.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
       "id": "d1f7bc0d0655b35b",
       "source": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "target": "wiki/topics/qa-team-architecture.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
+      "id": "d25068706750c939",
+      "source": "wiki/journal/2026-09-12-jira-ticket-creator.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "topic",
       "relation": "topic"
@@ -1985,6 +2268,13 @@
       "target": "wiki/plans/2026-09-09-qa-team-safe-browser-bootstrap-and-lead-owned-fallback-d766747960.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "d440f0e4c176e223",
+      "source": "wiki/journal/2026-09-12-jira-ticket-formatting.md",
+      "target": "wiki/topics/jira-ticket-delivery.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "d496a169ac3e6e89",

@@ -42,6 +42,7 @@ from .rendering import (
 )
 from .tracking import validate_tracker_scan
 from .manifest_build import build_manifest, gate_reasons
+from .jira import validate_adf
 
 __all__ = [
     "build_manifest",
@@ -91,11 +92,18 @@ def _validate_decision_card(value: Any, path: str) -> None:
 def _validate_provider_body(
     entry: dict[str, Any], manifest: dict[str, Any], provider: str, path: str
 ) -> str:
+    if provider != "jira" and "jira_fields" in entry:
+        fail("non-Jira entries must not contain Jira fields", path)
     if manifest["mode"] == "off":
-        if entry["body_markdown"] is not None or entry["body_html"] is not None or entry["azure_fields"] is not None:
+        if entry["body_markdown"] is not None or entry["body_html"] is not None or entry["azure_fields"] is not None or entry.get("jira_fields") is not None:
             fail("ticketing off must not retain a provider-formatted body", path)
         return ""
-    if provider in {"github", "unresolved"}:
+    if provider in {"github", "jira", "unresolved"}:
+        if provider == "jira":
+            fields = expect_object(entry.get("jira_fields"), path + ".jira_fields")
+            validate_adf(fields.get("description"), path + ".jira_fields.description")
+            if fields.get("summary") != entry["title"]:
+                fail("Jira summary must match the reviewed title", path)
         if provider == "unresolved" and manifest["mode"] != "draft":
             if entry["body_markdown"] is not None or entry["body_html"] is not None or entry["azure_fields"] is not None:
                 fail("unresolved non-draft target must not contain provider body", path)
@@ -107,8 +115,14 @@ def _validate_provider_body(
             fail(("GitHub manifest entry" if provider == "github" else "unresolved draft") + " must not contain Azure fields", path + ".azure_fields")
         headings = re.findall(r"^## ([^\n]+)$", body, flags=re.MULTILINE)
         expected = ["Summary", "Context", "Details", "Expected Outcome", "Additional Notes"]
+        if provider == "jira":
+            from .jira_format import SECTIONS, markdown
+
+            expected = list(SECTIONS)
+            if body != markdown(entry["jira_fields"]["description"]):
+                fail("Jira preview must match the exact rich-text Description", path + ".body_markdown")
         if headings != expected:
-            fail(("GitHub" if provider == "github" else "unresolved draft") + " body must contain the exact five H2 sections", path + ".body_markdown")
+            fail(f"{provider} body must contain its exact template sections", path + ".body_markdown")
         return body
     body = expect_string(entry["body_html"], path + ".body_html")
     if entry["body_markdown"] is not None:
@@ -256,6 +270,7 @@ def validate_manifest(
                 "retry_policy",
                 "sequence",
             },
+            optional={"jira_fields", "jira_attachments"} if provider == "jira" else set(),
         )
         finding_key_value = expect_string(entry["finding_key"], f"{item_path}.finding_key")
         if finding_key_value not in finding_map or finding_key_value in seen_findings:
@@ -287,6 +302,7 @@ def validate_manifest(
                 "title": entry["title"],
                 "body": body,
                 "azure_fields": entry["azure_fields"],
+                "jira_fields": entry.get("jira_fields"),
                 "labels": entry["requested_labels"],
                 "tags": entry["requested_tags"],
             }

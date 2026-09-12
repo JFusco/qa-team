@@ -454,7 +454,7 @@ def _ticket_record(args: Any, ticket_action: dict[str, Any]) -> dict[str, Any]:
         "verified": args.verified,
         "ticket_action_digest": document_digest(ticket_action),
     }
-    for field in ("url", "external_id", "message"):
+    for field in ("url", "external_id", "message", "jira_issue_id"):
         value = getattr(args, field, None)
         if value is not None:
             record[field] = value
@@ -466,6 +466,8 @@ def _ticket_record(args: Any, ticket_action: dict[str, Any]) -> dict[str, Any]:
         record["verified_fields"] = parse_verified_field_arguments(args.verified_field)
     if args.field_verification_evidence is not None:
         record["field_verification_evidence"] = args.field_verification_evidence
+    if getattr(args, "jira_attachment_receipts", None) is not None:
+        record["jira_attachment_receipts"] = read_json(args.jira_attachment_receipts)
     return record
 
 
@@ -720,7 +722,95 @@ def _execute_browser_queue(args: Any, emit: Emit) -> int:
     return execute_browser_queue(args, emit, invoke=invoke, complete=complete_call)
 
 
+def _jira_target(args: Any, emit: Emit) -> int:
+    from ..tickets.jira import resolve_jira_target
+
+    target = resolve_jira_target(args.url, read_json(args.metadata), args.target_id)
+    validate_ticket_target(target, "jira-target:$")
+    atomic_write_json(args.out, target)
+    emit(target)
+    return EXIT_OK
+
+
+def _jira_verify(args: Any, emit: Emit) -> int:
+    from ..core import expect_object, expect_string, verify_artifact_seal
+    from ..tickets.jira import jira_issue_identity, jira_readback_fields
+    from ..tickets.ticket_action import TICKET_ACTION_SCHEMA_VERSION
+    from ..tickets.jira_attachments import verify_action_screenshots
+
+    action = read_json(args.ticket_action)
+    verify_artifact_seal(action, "ticket-action:$")
+    payload = expect_object(action.get("provider_payload"), "ticket-action:$.provider_payload")
+    if (action.get("schema_version") != TICKET_ACTION_SCHEMA_VERSION or action.get("kind") != "ticket-action"
+            or action.get("selected_action") != "FILE" or payload.get("provider") != "jira"
+            or action.get("provider_operation") not in {"create", "reuse"}):
+        fail("jira-verify requires a sealed Jira FILE action", "ticket-action:$")
+    issue = read_json(args.issue)
+    target = payload["target"]
+    validate_ticket_target(target, "ticket-action:$.provider_payload.target")
+    key, issue_id, url = jira_issue_identity(issue, target)
+    result = {
+        "tracking_key": payload["tracking_key"], "ticket_action_digest": document_digest(action),
+        "status": "created" if action["provider_operation"] == "create" else "reused",
+        "verified": True, "url": url, "external_id": key, "jira_issue_id": issue_id,
+    }
+    if action["provider_operation"] == "create":
+        result.update({
+            "applied_labels": issue["fields"].get("labels", []),
+            "verified_fields": jira_readback_fields(expect_object(payload.get("jira_fields"), "ticket-action:$.provider_payload.jira_fields"), issue),
+            "field_verification_evidence": expect_string(args.evidence, "jira.evidence"),
+        })
+    else:
+        from ..core import canonical_json
+
+        if (key != payload["external_id"] or url != payload["url"]
+                or payload["tracking_key"] not in issue["fields"].get("labels", [])
+                or set(payload.get("requested_labels", [])) - set(issue["fields"].get("labels", []))
+                or f"Tracking key: {payload['tracking_key']}" not in canonical_json(issue["fields"].get("description"))
+                or issue["fields"].get("status", {}).get("statusCategory", {}).get("key") not in {"new", "indeterminate"}):
+            fail("reused Jira issue identity, tracking key, or open state differs", "jira-verify:$")
+    if payload.get("jira_attachments"):
+        if not getattr(args, "attachment_bundle", None):
+            fail("Jira screenshots require --attachment-bundle; record partial until verified", "jira-verify:$")
+        result["jira_attachment_receipts"] = verify_action_screenshots(payload, read_json(args.attachment_bundle), issue)
+    atomic_write_json(args.out, result)
+    emit(result)
+    return EXIT_OK
+
+
+def _jira_stage_screenshots(args: Any, emit: Emit) -> int:
+    from ..core import verify_artifact_seal
+    from ..tickets.jira_attachments import stage_action_screenshots
+    from ..tickets.ticket_action import TICKET_ACTION_SCHEMA_VERSION
+
+    action = read_json(args.ticket_action)
+    verify_artifact_seal(action, "ticket-action:$")
+    if (action.get("schema_version") != TICKET_ACTION_SCHEMA_VERSION or action.get("kind") != "ticket-action"
+            or action.get("selected_action") != "FILE" or action.get("provider_operation") not in {"create", "reuse"}):
+        fail("staging requires a sealed Jira FILE action", "ticket-action:$")
+    bundle = stage_action_screenshots(action["provider_payload"], args.artifacts_root, args.stage_dir)
+    atomic_write_json(args.out, bundle)
+    emit({"ok": True, "output": str(args.out), "screenshots": len(bundle["files"])})
+    return EXIT_OK
+
+
+def _jira_upload_screenshots(args: Any, emit: Emit) -> int:
+    from ..tickets.jira_upload import upload_action_screenshots
+
+    plan, _, _, ledger, scan = _ledger_context(args)
+    manifest = validate_manifest(read_json(args.manifest), plan, ledger, scan, "manifest:$")
+    _, _, _, action = load_ticket_action_authority(args, plan, ledger, manifest, scan, args.tracking_key)
+    result = upload_action_screenshots(action, args)
+    emit({"ok": True, "command": args.command, "status": result["status"],
+          "output": str(args.out), "issue_output": str(args.issue_out), "transport": "jira-rest-api"})
+    return EXIT_OK
+
+
 COMMANDS = {
+    "jira-target": _jira_target,
+    "jira-verify": _jira_verify,
+    "jira-stage-screenshots": _jira_stage_screenshots,
+    "jira-upload-screenshots": _jira_upload_screenshots,
     "execute-browser-queue": _execute_browser_queue,
     "template": _template,
     "init-reference-set": init_reference_set,

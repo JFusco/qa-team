@@ -135,7 +135,7 @@ def _ticket_draft(
         "title": entry["title"],
         "format": body_format,
         "body": body,
-        "fields": entry.get("azure_fields"),
+        "fields": entry.get("jira_fields") or entry.get("azure_fields"),
     }
 
 
@@ -221,6 +221,7 @@ def _review_item(
         "available_actions": actions,
         "reason_codes": entry["reason_codes"],
         "ticket_draft": _ticket_draft(manifest, entry),
+        **({"jira_attachments": entry["jira_attachments"]} if entry.get("jira_attachments") else {}),
         "action_context": build_action_context(
             manifest.get("target"),
             entry.get("requested_labels", []),
@@ -297,7 +298,7 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
         required={"provider", "exact_for_filing", "title", "format", "body", "fields"},
     )
     provider = expect_enum(
-        draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"}
+        draft["provider"], f"{path}.provider", {"github", "azure", "jira", "unresolved"}
     )
     expect_bool(draft["exact_for_filing"], f"{path}.exact_for_filing")
     expect_string(draft["title"], f"{path}.title")
@@ -306,6 +307,16 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
     )
     expect_string(draft["body"], f"{path}.body")
     fields = draft["fields"]
+    if provider == "jira":
+        from .jira import validate_adf
+
+        if body_format != "markdown":
+            fail("Jira review requires a Markdown preview and exact Jira fields", path)
+        jira_fields = expect_object(fields, path + ".fields")
+        validate_adf(jira_fields.get("description"), path + ".fields.description")
+        if jira_fields.get("summary") != draft["title"]:
+            fail("Jira summary must match the reviewed title", path)
+        return
     if provider in {"github", "unresolved"}:
         if body_format != "markdown" or fields is not None:
             fail(
@@ -353,6 +364,7 @@ def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
             "ticket_readiness", "fix_readiness", "recommended_action", "available_actions",
             "reason_codes", "ticket_draft", "action_context",
         },
+        optional={"jira_attachments"},
     )
     if item["action_id"] != f"Q{index}":
         fail("action IDs must be unique and contiguous from Q1", f"{path}.action_id")

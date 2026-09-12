@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from .jira import JIRA_TARGET_FIELDS, validate_jira_target
+
 from ..core import (
     AZURE_NAME_RE,
     AZURE_ORGANIZATION_RE,
@@ -45,7 +47,7 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
         target,
         path,
         required={"target_id", "provider"},
-        optional={
+        optional=JIRA_TARGET_FIELDS | {
             "owner",
             "repo",
             "organization",
@@ -57,7 +59,7 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
         },
     )
     expect_stable_id(target["target_id"], f"{path}.target_id")
-    provider = expect_enum(target["provider"], f"{path}.provider", {"github", "azure"})
+    provider = expect_enum(target["provider"], f"{path}.provider", {"github", "azure", "jira"})
     if provider == "github":
         for field in ("owner", "repo"):
             if field not in target:
@@ -68,6 +70,9 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
         if not GITHUB_REPO_RE.fullmatch(target["repo"]):
             fail("invalid GitHub repository name", f"{path}.repo")
         forbidden = {"organization", "project", "work_item_type"} & set(target)
+    elif provider == "jira":
+        validate_jira_target(target, path)
+        forbidden = {"owner", "repo", "organization", "project", "work_item_type"} & set(target)
     else:
         for field in ("organization", "project", "work_item_type"):
             if field not in target:
@@ -81,6 +86,8 @@ def validate_ticket_target(value: Any, path: str) -> dict[str, Any]:
             if not AZURE_NAME_RE.fullmatch(target[field]):
                 fail("invalid Azure target name", f"{path}.{field}")
         forbidden = {"owner", "repo"} & set(target)
+    if provider != "jira":
+        forbidden |= JIRA_TARGET_FIELDS & set(target)
     if forbidden:
         fail("provider-incompatible target field(s)", path, details=sorted(forbidden))
     if "visibility" in target:
@@ -121,6 +128,12 @@ def ticket_url_matches_target(url: str, external_id: str, target: dict[str, Any]
     if any(part in {".", ".."} or "/" in part or "\\" in part for part in parts):
         return False
     expected_id = str(external_id)
+    if target["provider"] == "jira":
+        return (
+            (parsed.hostname or "") == urlsplit(target["site_url"]).hostname
+            and re.fullmatch(re.escape(target["project_key"]) + r"-[1-9][0-9]*", expected_id, flags=re.ASCII) is not None
+            and parts == ["browse", expected_id]
+        )
     if re.fullmatch(r"[0-9]+", expected_id, flags=re.ASCII) is None:
         return False
     host = (parsed.hostname or "").casefold()

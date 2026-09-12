@@ -32,6 +32,7 @@ from ..core import (
     validate_top,
 )
 from .targets import ticket_url_matches_target
+from .jira import field_format, validate_jira_metadata
 
 __all__ = [
     "effective_ticket_operation",
@@ -263,10 +264,13 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
         scan["provider_field_validation"],
         f"{path}.provider_field_validation",
     )
+    target = plan["contract"]["ticketing"].get("target")
+    is_jira = bool(target and target["provider"] == "jira")
     expect_keys(
         provider_validation,
         f"{path}.provider_field_validation",
         required={"status", "required_fields", "observed_fields", "evidence"},
+        optional={"create_metadata", "metadata_complete"} if is_jira else set(),
     )
     provider_status = expect_enum(
         provider_validation["status"],
@@ -319,6 +323,11 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
             f"{path}.provider_field_validation.status",
         )
     elif provider_status == "passed":
+        jira_metadata = {}
+        if is_jira:
+            if provider_validation.get("metadata_complete") is not True:
+                fail("Jira field validation requires complete paginated create metadata", f"{path}.provider_field_validation")
+            jira_metadata = validate_jira_metadata(target, provider_validation.get("create_metadata"))
         if set(observed_fields) != set(expected_provider_fields):
             fail(
                 "passed provider field validation requires exact observed fields",
@@ -330,9 +339,11 @@ def validate_tracker_scan(value: Any, plan: dict[str, Any], path: str = "$") -> 
             )
         for reference_name in expected_provider_fields:
             observed = observed_fields[reference_name]
-            if observed["data_type"] != "html" or observed["read_only"]:
+            expected_type = field_format(jira_metadata[reference_name]) if is_jira else "html"
+            if observed["data_type"] != expected_type or observed["read_only"]:
                 fail(
-                    "required provider fields must be writable HTML fields",
+                    ("required provider fields must be writable and match the provider field schema"
+                     if is_jira else "required provider fields must be writable HTML fields"),
                     f"{path}.provider_field_validation.observed_fields",
                     details={"reference_name": reference_name},
                 )
@@ -448,15 +459,25 @@ def validate_ticket_record_against_manifest(
             )
     target = manifest.get("target")
     field_records = item.get("verified_fields", [])
+    if (entry.get("jira_attachments") and status != "failed") or "jira_attachment_receipts" in item:
+        from .jira_attachments import validate_attachment_receipts
+
+        if not target or target["provider"] != "jira" or status == "failed":
+            reject("JIRA_ATTACHMENTS_UNEXPECTED", "attachment receipts require a known Jira issue")
+        validate_attachment_receipts(
+            entry.get("jira_attachments", []), item.get("jira_attachment_receipts", []),
+            item.get("jira_issue_id", ""), complete=should_be_verified,
+            path=path + ".jira_attachment_receipts",
+        )
     field_evidence = item.get("field_verification_evidence")
-    azure_create = bool(
+    fields_create = bool(
         operation == "create"
         and status == "created"
         and target
-        and target["provider"] == "azure"
+        and target["provider"] in {"azure", "jira"}
     )
-    if azure_create:
-        expected_fields = entry.get("azure_fields") or {}
+    if fields_create:
+        expected_fields = entry.get("jira_fields") or entry.get("azure_fields") or {}
         observed = {
             field["reference_name"]: field["content_digest"]
             for field in field_records
@@ -468,7 +489,7 @@ def validate_ticket_record_against_manifest(
         if observed != expected_digests or not field_evidence:
             reject(
                 "TICKET_FIELD_VERIFICATION_MISMATCH",
-                "created Azure work item requires exact read-back proof for every manifest field",
+                "created Jira or Azure ticket requires exact read-back proof for every manifest field",
                 details={
                     "expected_fields": sorted(expected_digests),
                     "verified_fields": sorted(observed),
@@ -477,8 +498,14 @@ def validate_ticket_record_against_manifest(
     elif field_records or field_evidence:
         reject(
             "TICKET_FIELD_VERIFICATION_UNEXPECTED",
-            "provider field verification is allowed only for a created Azure work item",
+            "provider field verification is allowed only for a created Jira or Azure ticket",
         )
+    if target and target["provider"] == "jira" and status in {"created", "reused", "partial"}:
+        issue_id = item.get("jira_issue_id", "")
+        if not isinstance(issue_id, str) or not re.fullmatch(r"[1-9][0-9]*", issue_id, flags=re.ASCII):
+            reject("JIRA_ID_REQUIRED", "Jira delivery requires both the numeric issue ID and the issue key")
+    elif "jira_issue_id" in item:
+        reject("JIRA_ID_UNEXPECTED", "Jira issue IDs belong only to Jira results with a remote identity")
 
 
 def validate_ticket_results(
@@ -529,6 +556,8 @@ def validate_ticket_results(
                 "applied_tags",
                 "verified_fields",
                 "field_verification_evidence",
+                "jira_issue_id",
+                "jira_attachment_receipts",
             },
         )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")

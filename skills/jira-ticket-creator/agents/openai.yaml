@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jira Ticket Creator"
+  short_description: "Draft and file Jira tickets with verified fields"
+  default_prompt: "Use $jira-ticket-creator to create a Jira Cloud ticket using the fields available in the linked project."

@@ -43,6 +43,37 @@ def add_common_input(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--input", type=Path, required=True)
 
 
+def add_jira_parsers(sub: Any) -> None:
+    jira_target_parser = sub.add_parser("jira-target", help="resolve a Jira URL and field mapping from complete exported connector metadata")
+    jira_target_parser.add_argument("--url", required=True)
+    jira_target_parser.add_argument("--metadata", type=Path, required=True)
+    jira_target_parser.add_argument("--target-id", default="jira-main")
+    jira_target_parser.add_argument("--out", type=Path, required=True)
+
+    jira_verify_parser = sub.add_parser("jira-verify", help="verify exported Jira read-back against the sealed ticket action")
+    jira_verify_parser.add_argument("--ticket-action", type=Path, required=True)
+    jira_verify_parser.add_argument("--issue", type=Path, required=True)
+    jira_verify_parser.add_argument("--evidence", required=True)
+    jira_verify_parser.add_argument("--attachment-bundle", type=Path)
+    jira_verify_parser.add_argument("--out", type=Path, required=True)
+
+    jira_stage_parser = sub.add_parser("jira-stage-screenshots", help="check and stage the exact screenshots in a selected Jira action")
+    jira_stage_parser.add_argument("--ticket-action", type=Path, required=True)
+    jira_stage_parser.add_argument("--artifacts-root", type=Path, required=True)
+    jira_stage_parser.add_argument("--stage-dir", type=Path, required=True)
+    jira_stage_parser.add_argument("--out", type=Path, required=True)
+
+    upload_parser = sub.add_parser("jira-upload-screenshots", help="upload selected Jira screenshots through the authenticated REST API")
+    _add_ledger_arguments(upload_parser)
+    for option in ("tracker-scan", "manifest", "action-review", "action-selection", "ticket-action",
+                   "attachment-bundle", "state", "out", "issue-out"):
+        upload_parser.add_argument(f"--{option}", type=Path, required=True)
+    for option in ("tracking-key", "issue-url", "issue-id"):
+        upload_parser.add_argument(f"--{option}", required=True)
+    upload_parser.add_argument("--preflight", action="store_true", help="verify authentication, destination, files, and permissions without uploading")
+    upload_parser.add_argument("--api-gateway", action="store_true", help="use the resolved cloud ID for a scoped API token")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = JsonArgumentParser(description=__doc__)
     sub = parser.add_subparsers(
@@ -149,6 +180,8 @@ def build_parser() -> argparse.ArgumentParser:
     key_parser.add_argument("--identity-file", type=Path, required=True)
     key_parser.add_argument("--ticket-target-file", type=Path)
 
+    add_jira_parsers(sub)
+
     merge_parser = sub.add_parser("merge", help="merge immutable specialist handoffs")
     merge_parser.add_argument("--plan", type=Path, required=True)
     merge_parser.add_argument("--handoffs-dir", type=Path, required=True)
@@ -199,6 +232,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     record_parser.add_argument("--url")
     record_parser.add_argument("--external-id")
+    record_parser.add_argument("--jira-issue-id")
+    record_parser.add_argument("--jira-attachment-receipts", type=Path,
+                               help="JSON array of verified Jira screenshot receipts")
     record_parser.add_argument("--message")
     record_parser.add_argument("--applied-label", action="append", default=[])
     record_parser.add_argument("--applied-tag", action="append", default=[])
@@ -207,7 +243,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="REFERENCE_NAME=SHA256",
-        help="record one Azure field read-back digest",
+        help="record one Jira or Azure field read-back digest",
     )
     record_parser.add_argument("--field-verification-evidence")
 

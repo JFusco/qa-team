@@ -63,15 +63,16 @@ def build_finding_readiness(
             draft = {
                 "destination": target,
                 "provider": provider,
-                "skill": {"github": "github-issue-creator", "azure": "azure-work-item-creator"}.get(provider),
+                "skill": {"github": "github-issue-creator", "azure": "azure-work-item-creator", "jira": "jira-ticket-creator"}.get(provider),
                 "title": entry["title"],
                 "format": "html" if entry.get("body_html") else "markdown",
                 "body": body,
-                "fields": entry.get("azure_fields"),
+                "fields": entry.get("jira_fields") or entry.get("azure_fields"),
+                **({"jira_attachments": entry["jira_attachments"]} if entry.get("jira_attachments") else {}),
                 "metadata": {
                     "labels": entry.get("requested_labels", []),
                     "tags": entry.get("requested_tags", []),
-                    "work_item_type": (target or {}).get("work_item_type"),
+                    "work_item_type": (target or {}).get("issue_type_name") or (target or {}).get("work_item_type"),
                 },
             }
         result = delivered.get(item["tracking_key"])
@@ -80,7 +81,7 @@ def build_finding_readiness(
         if provider_status is not None:
             delivery["provider_status"] = provider_status
         if result:
-            delivery.update({key: result[key] for key in ("url", "external_id", "message") if key in result})
+            delivery.update({key: result[key] for key in ("url", "external_id", "jira_issue_id", "message", "jira_attachment_receipts") if key in result})
         source = review.get("source_repository")
         fix_readiness = (
             "not-applicable" if not defect_applicable
