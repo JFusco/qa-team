@@ -15,8 +15,6 @@ from qa_harness_lib.tickets.manifest_build import _sequence_entries
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, remediation_plan_fixture
 from scripts.tests.unit.harness_result_fixtures import (
     action_selection_fixture,
-    attachment_results,
-    existing_screenshot_evidence,
     handoff_fixture,
     merge_run_fixture,
     scan_fixture,
@@ -66,7 +64,6 @@ class ActionSelectionRemediationTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/23",
                     "external_id": "23",
-                    "attachments": attachment_results(self.entry, "23"),
                 }
             ],
         }
@@ -301,7 +298,6 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             "verified": True,
             "url": "https://github.com/example/web-app/issues/24",
             "external_id": "24",
-            "attachments": attachment_results(entry, "24"),
         }
         results, _ = qh.record_ticket_result(
             plan, ledger, manifest, scan, None, record,
@@ -368,8 +364,6 @@ class ActionSelectionRemediationTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         scan = scan_fixture(self.plan, matches=[match])
         manifest = qh.build_manifest(self.plan, self.ledger, scan)

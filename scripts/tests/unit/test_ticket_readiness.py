@@ -53,7 +53,7 @@ class TicketReadinessTests(unittest.TestCase):
         self.assertEqual("github-issue-creator", row["ticket_draft"]["skill"])
         self.assertEqual(plan["contract"]["ticketing"]["target"], row["ticket_draft"]["destination"])
         self.assertEqual("not-created", row["delivery"]["status"])
-        self.assertEqual([], manifest["entries"][0]["attachments"])
+        self.assertNotIn("attachments", manifest["entries"][0])
 
     def test_requested_metadata_must_be_validated(self) -> None:
         plan = plan_fixture()
@@ -76,7 +76,19 @@ class TicketReadinessTests(unittest.TestCase):
         entry = manifest["entries"][0]
         for status in ("failed", "partial"):
             with self.subTest(status=status):
-                results = {"results": [{"tracking_key": entry["tracking_key"], "status": status, "message": "Provider unavailable"}]}
+                result = {
+                    "tracking_key": entry["tracking_key"],
+                    "status": status,
+                    "message": "Provider unavailable",
+                }
+                if status == "partial":
+                    result.update(
+                        {
+                            "url": "https://github.com/example/web-app/issues/31",
+                            "external_id": "31",
+                        }
+                    )
+                results = {"results": [result]}
                 row = build_finding_readiness(plan, ledger, manifest, scan, results=results)[0]
                 self.assertEqual("ready", row["ticket_readiness"])
                 self.assertEqual("failed", row["delivery"]["status"])

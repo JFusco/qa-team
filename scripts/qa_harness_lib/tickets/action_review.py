@@ -25,13 +25,9 @@ from ..core import (
 )
 from ..execution.ledger import validate_ledger
 from .manifest import validate_manifest
-from .screenshots import (
-    CAPTURE_STAGE_SCREENSHOT_STATUSES,
-    manifest_screenshot_outcomes,
-)
 from .targets import build_action_context, validate_action_context
 
-ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v2"
+ACTION_REVIEW_SCHEMA_VERSION = "browser-qa-action-review/v3"
 ACTION_SELECTION_SCHEMA_VERSION = "browser-qa-action-selection/v1"
 ACTION_SELECTION_INPUT_SCHEMA_VERSION = "browser-qa-action-selection-input/v1"
 
@@ -115,7 +111,6 @@ def _held_recommendation(entry: dict[str, Any]) -> str:
         "G003_REPRODUCTION_INSUFFICIENT",
         "G004_DIRECT_EVIDENCE_MISSING",
         "G005_REQUIRED_EVIDENCE_MISSING",
-        "G023_PLAYWRIGHT_SCREENSHOT_REQUIRED",
     }:
         return "REPRO"
     return "DEFER"
@@ -220,7 +215,6 @@ def _review_item(
             }
             for evidence in finding["evidence"]
         ],
-        "screenshot": entry["screenshot"],
         "ticket_readiness": ticket_readiness,
         "fix_readiness": fix_readiness,
         "recommended_action": recommended,
@@ -259,14 +253,7 @@ def build_developer_action_review(
     """Build a digest-bound board whose typed selections cannot drift."""
 
     validate_ledger(ledger, plan, "ledger:$")
-    validate_manifest(
-        manifest,
-        plan,
-        ledger,
-        scan,
-        "manifest:$",
-        screenshot_outcomes=manifest_screenshot_outcomes(manifest),
-    )
+    validate_manifest(manifest, plan, ledger, scan, "manifest:$")
     finding_map = {item["finding_key"]: item for item in ledger["findings"]}
     source = _source_binding(plan)
     items = [
@@ -308,17 +295,51 @@ def _validate_review_draft(value: Any, file_available: bool, path: str) -> None:
         draft,
         path,
         required={"provider", "exact_for_filing", "title", "format", "body", "fields"},
-        optional={"attachments"},
     )
-    expect_enum(draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"})
+    provider = expect_enum(
+        draft["provider"], f"{path}.provider", {"github", "azure", "unresolved"}
+    )
     expect_bool(draft["exact_for_filing"], f"{path}.exact_for_filing")
     expect_string(draft["title"], f"{path}.title")
-    expect_enum(draft["format"], f"{path}.format", {"markdown", "html"})
+    body_format = expect_enum(
+        draft["format"], f"{path}.format", {"markdown", "html"}
+    )
     expect_string(draft["body"], f"{path}.body")
-    if draft["fields"] is not None:
-        expect_object(draft["fields"], f"{path}.fields")
-    if "attachments" in draft:
-        expect_list(draft["attachments"], f"{path}.attachments")
+    fields = draft["fields"]
+    if provider in {"github", "unresolved"}:
+        if body_format != "markdown" or fields is not None:
+            fail(
+                "GitHub and unresolved ticket drafts require Markdown with no provider fields",
+                path,
+            )
+        return
+    if body_format != "html" or fields is None:
+        fail("Azure ticket drafts require HTML and provider fields", path)
+    provider_fields = expect_object(fields, f"{path}.fields")
+    allowed_fields = {
+        "System.Description",
+        "Microsoft.VSTS.TCM.ReproSteps",
+        "Microsoft.VSTS.TCM.SystemInfo",
+    }
+    unknown_fields = sorted(set(provider_fields) - allowed_fields)
+    if unknown_fields:
+        fail(
+            "Azure ticket draft contains unknown provider fields",
+            f"{path}.fields",
+            details=unknown_fields,
+        )
+    if "System.Description" not in provider_fields:
+        fail(
+            "Azure ticket draft requires System.Description",
+            f"{path}.fields",
+        )
+    for field_name, content in provider_fields.items():
+        expect_string(content, f"{path}.fields.{field_name}")
+    if provider_fields["System.Description"] != draft["body"]:
+        fail(
+            "Azure System.Description must match the reviewed HTML body",
+            f"{path}.fields.System.Description",
+        )
 
 
 def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
@@ -328,7 +349,7 @@ def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
         path,
         required={
             "action_id", "finding_key", "tracking_key", "manifest_entry_digest", "title",
-            "classification", "severity", "impact", "evidence", "screenshot",
+            "classification", "severity", "impact", "evidence",
             "ticket_readiness", "fix_readiness", "recommended_action", "available_actions",
             "reason_codes", "ticket_draft", "action_context",
         },
@@ -348,16 +369,6 @@ def _validate_review_item(value: Any, index: int, path: str) -> dict[str, Any]:
     expect_enum(item["severity"], f"{path}.severity", RISK_VALUES)
     expect_string(item["impact"], f"{path}.impact")
     _validate_review_evidence(item["evidence"], f"{path}.evidence")
-    screenshot = expect_object(item["screenshot"], f"{path}.screenshot")
-    expect_keys(screenshot, f"{path}.screenshot", required={"mode", "status", "reason", "evidence_ids"})
-    expect_enum(screenshot["mode"], f"{path}.screenshot.mode", {"off", "best-effort", "required"})
-    expect_enum(
-        screenshot["status"],
-        f"{path}.screenshot.status",
-        CAPTURE_STAGE_SCREENSHOT_STATUSES,
-    )
-    expect_string(screenshot["reason"], f"{path}.screenshot.reason")
-    expect_string_list(screenshot["evidence_ids"], f"{path}.screenshot.evidence_ids")
     expect_enum(item["ticket_readiness"], f"{path}.ticket_readiness", {
         "ready", "existing-ticket", "held", "not-applicable", "target-required",
         "scan-required",

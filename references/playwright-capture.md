@@ -105,4 +105,4 @@ The harness rereads the actual PNG and sidecar, validates the PNG signature, rec
 
 A capture action, readiness assertion, redaction mask, PNG, sidecar, digest, or index failure leaves that capture attempt blocked and records its exact reason. Explicitly required visual coverage and screenshot-backed retests remain incomplete until their QA evidence validates. A supported nonvisual finding remains visible with the capture gap recorded.
 
-Screenshots are retained for QA reports, visual evidence and independent retesting. Ticket preparation and creation perform no screenshot upload, attachment, retry, remote-image verification or backfill. Missing ticket attachments never block readiness or delivery. Complete ticket drafts use validated finding evidence without presenting a local file path as a remote provider URL.
+Screenshots are retained for QA reports, visual evidence, and independent retesting. The ticket pipeline has no attachment policy, screenshot outcome artifact, upload step, retry, or remote-image verification. Complete ticket drafts use validated finding evidence without presenting a local file path as a remote provider URL.

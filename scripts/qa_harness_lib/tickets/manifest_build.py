@@ -24,7 +24,6 @@ from .rendering import (
     render_ticket_body,
     render_ticket_html,
 )
-from .screenshots import resolve_screenshot_outcome, validate_screenshot_outcome
 
 __all__ = ["build_manifest", "gate_reasons"]
 
@@ -237,7 +236,6 @@ def _provider_payload(
     key: str,
     provider: str,
     mode: str,
-    screenshot: dict[str, Any],
 ) -> tuple[str, str | None, str | None, dict[str, Any] | None]:
     plain_title = canonical_text(finding["title"])
     title = (
@@ -246,11 +244,11 @@ def _provider_payload(
         else plain_title
     )
     body_markdown = (
-        render_ticket_body(plan, finding, key, "github", screenshot)
+        render_ticket_body(plan, finding, key, "github")
         if provider == "github" or (provider == "unresolved" and mode == "draft")
         else None
     )
-    body_html = render_ticket_html(plan, finding, key, screenshot) if provider == "azure" else None
+    body_html = render_ticket_html(plan, finding, key) if provider == "azure" else None
     azure_fields = None
     if provider == "azure" and mode != "off":
         target = plan["contract"]["ticketing"]["target"]
@@ -275,12 +273,9 @@ def _build_manifest_entry(
     search: dict[str, Any] | None,
     provider_field_validation: dict[str, Any] | None,
     probable_members: set[str],
-    screenshot_override: dict[str, Any] | None,
 ) -> dict[str, Any]:
     ticketing = plan["contract"]["ticketing"]
     mode = ticketing["mode"]
-    screenshot = resolve_screenshot_outcome(plan, finding, screenshot_override)
-    validate_screenshot_outcome(screenshot, plan, finding, f"screenshot-outcomes:{finding['finding_key']}")
     key = (
         tracking_key(target, finding["finding_key"])
         if target
@@ -288,7 +283,7 @@ def _build_manifest_entry(
     )
     provider = target["provider"] if target else "unresolved"
     title, body_markdown, body_html, azure_fields = _provider_payload(
-        plan, finding, key, provider, mode, screenshot
+        plan, finding, key, provider, mode
     )
     reasons = gate_reasons(
         finding,
@@ -335,13 +330,11 @@ def _build_manifest_entry(
         "eligible": operation in {"create", "reuse"},
         "reason_codes": sorted(set(reasons)),
         "decision_card": None,
-        "screenshot": screenshot,
         "severity": severity,
         "title": title,
         "body_markdown": body_markdown,
         "body_html": body_html,
         "azure_fields": azure_fields,
-        "attachments": [],
         "requested_labels": ticketing.get("requested_labels", []),
         "requested_tags": ticketing.get("requested_tags", []),
         "dedupe": {
@@ -393,8 +386,6 @@ def build_manifest(
     plan: dict[str, Any],
     ledger: dict[str, Any],
     scan: dict[str, Any] | None,
-    *,
-    screenshot_outcomes: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     validate_ledger(ledger, plan, "ledger:$")
     ticketing = plan["contract"]["ticketing"]
@@ -405,14 +396,6 @@ def build_manifest(
         for group in ledger["probable_duplicate_groups"]
         for value in group["finding_keys"]
     }
-    known_findings = {finding["finding_key"] for finding in ledger["findings"]}
-    unknown_outcomes = sorted(set(screenshot_outcomes or {}) - known_findings)
-    if unknown_outcomes:
-        fail(
-            "screenshot outcomes reference unknown findings",
-            "screenshot-outcomes:$",
-            details=unknown_outcomes,
-        )
     entries = [
         _build_manifest_entry(
             plan,
@@ -425,7 +408,6 @@ def build_manifest(
             ),
             (scan or {}).get("provider_field_validation"),
             probable_members,
-            (screenshot_outcomes or {}).get(finding["finding_key"]),
         )
         for finding in ledger["findings"]
     ]
@@ -444,7 +426,6 @@ def build_manifest(
             "ledger_digest": document_digest(ledger),
             "tracker_scan_digest": document_digest(scan) if scan is not None else None,
             "mode": ticketing["mode"],
-            "attachment_policy": ticketing.get("attachment_policy", "best-effort"),
             "target": target,
             "entries": entries,
             "counts": counts,

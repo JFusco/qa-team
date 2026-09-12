@@ -100,7 +100,6 @@ def plan_fixture(*, mode: str = "auto") -> dict:
         "required_evidence": ["ui", "console", "network"],
         "max_new_tickets": 10,
         "max_write_attempts": 2,
-        "attachment_policy": "required",
     }
     if mode == "auto":
         ticketing.update(

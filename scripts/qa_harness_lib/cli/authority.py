@@ -366,7 +366,7 @@ def _load_run_learning_authority(
     ledger: dict[str, Any],
     handoffs: list[tuple[str, dict[str, Any]]],
 ) -> dict[str, Any]:
-    """Load only persisted run-local learning bytes for stable v11 finalization."""
+    """Load only persisted run-local learning bytes for stable v12 finalization."""
 
     run_dir = _stable_run_dir(args, plan)
     if run_dir is None:

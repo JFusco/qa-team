@@ -68,9 +68,6 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
                             "title_match": False,
                             "observed_tracking_key": None,
                             "key_evidence": None,
-                            "screenshot_evidence_validation": "failed",
-                            "screenshot_evidence": [],
-                            "screenshot_evidence_notes": "Replace with the failed verification reason, or mark passed and add a digest-verified attachment.",
                             "requested_metadata_satisfied": False,
                             "observed_metadata": {"labels": [], "tags": []},
                         }
@@ -88,9 +85,12 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
                 {
                     "tracking_key": "qa-v1-000000000000000000000000",
                     "ticket_action_digest": "REPLACE_WITH_TICKET_ACTION_DIGEST",
-                    "status": "held",
+                    "status": "failed",
                     "verified": False,
-                    "message": "Replace with the exact manifest operation outcome.",
+                    "message": (
+                        "Replace with the terminal provider failure reason, or record "
+                        "the verified created/reused outcome."
+                    ),
                 }
             ],
         }

@@ -74,7 +74,7 @@ def derive_assignment_execution_modes(
 def derive_specialist_capacity(state: Mapping[str, Any]) -> int:
     """Return the sealed effective specialist capacity for this bootstrap.
 
-    The current v11 bootstrap allocates at most one durable binding per
+    The current v12 bootstrap allocates at most one durable binding per
     specialist and one resource per allocation.  The count of independently
     usable allocations is therefore its advertised effective capacity.  A
     future adapter may narrow this with ``max_concurrent_bindings`` in the

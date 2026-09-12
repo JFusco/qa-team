@@ -349,9 +349,7 @@ def _validate_discovery(
     return discovery, evidence_ids, block_id
 
 
-def _validate_ticketing(
-    contract: dict[str, Any], capture_mode: str, path: str
-) -> dict[str, Any]:
+def _validate_ticketing(contract: dict[str, Any], path: str) -> dict[str, Any]:
     ticketing = expect_object(contract["ticketing"], f"{path}.ticketing")
     expect_keys(
         ticketing,
@@ -363,7 +361,6 @@ def _validate_ticketing(
             "requested_labels",
             "requested_tags",
             "max_write_attempts",
-            "attachment_policy",
         },
     )
     mode = expect_enum(ticketing["mode"], f"{path}.ticketing.mode", TICKET_MODES)
@@ -382,12 +379,6 @@ def _validate_ticketing(
         expect_enum(value, f"{path}.ticketing.required_evidence[{index}]", REQUIRED_EVIDENCE_VALUES)
     if "authorization_source" in ticketing:
         expect_string(ticketing["authorization_source"], f"{path}.ticketing.authorization_source")
-    if "attachment_policy" in ticketing:
-        expect_enum(
-            ticketing["attachment_policy"],
-            f"{path}.ticketing.attachment_policy",
-            {"best-effort", "required", "off"},
-        )
     if "target" in ticketing:
         validate_ticket_target(ticketing["target"], f"{path}.ticketing.target")
     if mode == "auto" and (not ticketing.get("authorization_source") or "target" not in ticketing):
@@ -471,7 +462,7 @@ def validate_contract(
     discovery, evidence_ids, discovery_block = _validate_discovery(
         contract, profile_ids, persona_ids, blocks, contract_path
     )
-    ticketing = _validate_ticketing(contract, capture_mode, contract_path)
+    ticketing = _validate_ticketing(contract, contract_path)
     return {
         "contract": contract,
         "scope_ids": scope_ids,

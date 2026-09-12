@@ -23,8 +23,6 @@ from scripts.tests.unit.harness_plan_fixtures import (
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
-    attachment_results,
-    existing_screenshot_evidence,
     handoff_fixture,
     materialize_handoff_authority_fixture,
     merge_run_fixture,
@@ -395,8 +393,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
                     "title_match": True,
                     "observed_tracking_key": key,
                     "key_evidence": "Exact tracking-key line observed in the work item body.",
-                    "screenshot_evidence_validation": "passed",
-                    "screenshot_evidence": existing_screenshot_evidence(),
                 }
                 scan = {
                     "schema_version": qh.SCHEMA_VERSION,
@@ -438,8 +434,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         scan = scan_fixture(self.plan, matches=[match])
         qh.validate_tracker_scan(scan, self.plan)
@@ -448,15 +442,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         self.assertEqual("reuse", manifest["entries"][0]["operation"])
         self.assertEqual(match["url"], manifest["entries"][0]["dedupe"]["matched_url"])
         self.assertEqual(key, manifest["entries"][0]["dedupe"]["matched_observed_tracking_key"])
-
-        mismatched = copy.deepcopy(scan)
-        mismatched["searches"][0]["matches"][0]["screenshot_evidence"][0]["remote_sha256"] = (
-            "sha256:" + "8" * 64
-        )
-        qh.validate_tracker_scan(mismatched, self.plan)
-        self.assertEqual(
-            "reuse", qh.build_manifest(self.plan, ledger, mismatched)["entries"][0]["operation"]
-        )
 
     def test_bare_or_mismatched_tracker_key_claim_cannot_reuse(self) -> None:
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
@@ -469,8 +454,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": "qa-v1-000000000000000000000000",
             "key_evidence": "A different tracking-key line was observed.",
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         scan = scan_fixture(self.plan, matches=[match])
         with self.assertRaises(qh.HarnessError) as caught:
@@ -547,8 +530,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": None,
             "key_evidence": None,
-            "screenshot_evidence_validation": "passed",
-            "screenshot_evidence": existing_screenshot_evidence(),
         }
         manifest = qh.build_manifest(self.plan, self.merge(), scan_fixture(self.plan, matches=[match]))
         self.assertEqual("hold", manifest["entries"][0]["operation"])
@@ -581,7 +562,6 @@ class HarnessMergeTicketingTests(unittest.TestCase):
             "verified": True,
             "url": "https://github.com/example/web-app/issues/18",
             "external_id": "18",
-            "attachments": attachment_results(manifest["entries"][0], "18"),
         }
         authorized_actions = {key: "FILE"}
         results, operation = qh.record_ticket_result(

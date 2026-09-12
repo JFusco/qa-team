@@ -148,6 +148,27 @@ class TicketActionPreflightTests(unittest.TestCase):
         self.assertEqual(qh.EXIT_USAGE, code)
         self.assertEqual("USAGE_ERROR", errors[0]["error"]["code"])
 
+    def test_cli_advertises_only_provider_record_outcomes(self) -> None:
+        harness = Path(__file__).resolve().parents[2] / "qa_harness.py"
+        action_help = subprocess.run(
+            [sys.executable, "-B", str(harness), "ticket-action", "--help"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("selected FILE action", action_help)
+        self.assertNotIn("FILE or FIX", action_help)
+
+        record_help = subprocess.run(
+            [sys.executable, "-B", str(harness), "record-ticket", "--help"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("{created,failed,partial,reused}", record_help)
+        for impossible in ("drafted", "held", "suppressed"):
+            self.assertNotIn(impossible, record_help)
+
     def test_scanned_draft_resolves_to_effective_create(self) -> None:
         plan = plan_fixture(mode="draft")
         plan["contract"]["ticketing"]["target"] = copy.deepcopy(
@@ -220,7 +241,6 @@ class TicketActionPreflightTests(unittest.TestCase):
                 text=True,
             ).stdout.strip()
             plan["contract"]["capture"]["screenshots"] = "best-effort"
-            plan["contract"]["ticketing"]["attachment_policy"] = "best-effort"
             qh.validate_plan(plan)
             raw_handoffs = [
                 ("functional.json", self._without_capture(handoff_fixture())),
@@ -232,18 +252,7 @@ class TicketActionPreflightTests(unittest.TestCase):
             triage = triage_fixture()
             ledger = merge_run_fixture(plan, bound_handoffs, triage)
             scan = scan_fixture(plan)
-            finding_key = ledger["findings"][0]["finding_key"]
-            manifest = qh.build_manifest(
-                plan,
-                ledger,
-                scan,
-                screenshot_outcomes={finding_key: {
-                    "mode": "best-effort",
-                    "status": "unavailable-session",
-                    "reason": "The observing browser session could not provide an image.",
-                    "evidence_ids": [],
-                }},
-            )
+            manifest = qh.build_manifest(plan, ledger, scan)
             review = qh.build_developer_action_review(plan, ledger, manifest, scan)
             selection = action_selection_fixture(review, file=("Q1",))
             paths = {

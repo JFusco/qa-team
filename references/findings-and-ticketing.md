@@ -34,16 +34,16 @@ GitHub uses the creator skill's Markdown template. Azure uses its canonical HTML
 
 ## Evidence and screenshots
 
-Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. They are not ticket attachments. There is no ticket upload, attachment retry, remote-image verification, or attachment-readiness gate. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
+Screenshots remain available in QA reports and retest evidence with capture index, sidecar, and digest bindings. Ticket plans, manifests, action boards, results, and provider payloads contain no attachment controls or dedicated screenshot state. Never render an absolute local artifact path as a provider URL. Nonvisual evidence may support a confirmed defect without a screenshot; explicitly required visual coverage still needs its QA evidence.
 
 ## Execute authorized filing
 
 Immediately before each provider operation, `ticket-action` revalidates the accepted artifacts, exact payload and destination, current review/selection, and applicable limits. Execute only its emitted payload. Use structured fields or a body file; treat artifact strings as data, never shell source.
 
-Record a verified `created` or `reused` result promptly. If a create times out ambiguously, search the exact tracking key before deciding whether another write is safe. Respect existing bounded retries; never create a replacement while the first outcome is uncertain. Provider failure preserves the draft and records the actual blocker.
+Record a verified `created` or `reused` result promptly. If a create times out ambiguously, search the exact tracking key before deciding whether another write is safe. Respect the sealed retry limit; never create a replacement while the first outcome is uncertain. If a ticket exists but verification is incomplete, record `partial` with its exact URL, external ID, and failure message. If no ticket identity exists after the retry policy, record `failed` with the exact provider message and no remote-state claims. Both are terminal delivery outcomes: the reducer advances to final handoff, preserves the ready draft, and never requests a conflicting replacement result for the same tracking key.
 
 ## Final handoff
 
-Render all five sections from the accepted artifacts: Coverage, Issues found, Tickets ready to cut, Findings not ready, and Ticket delivery. Every accepted finding appears once with its stable ID and disposition. Ready rows include complete drafts and exact destinations; incomplete rows name the missing information or verification. If none is ready, write **No tickets ready to cut** and explain why. Never substitute a list of titles for complete reviewable drafts or describe a ready draft as a created ticket.
+Render all five sections from the accepted artifacts: Coverage, Issues found, Tickets ready to cut, Findings not ready, and Ticket delivery. Every accepted finding appears once with its stable ID and disposition. Ready rows include complete drafts and exact destinations; incomplete rows name the missing information or verification. Delivery includes the verified identity or exact failure message. A partial outcome with a known remote identity never appears as a new ticket to cut. If none is ready, write **No tickets ready to cut** and explain why. Never substitute a list of titles for complete reviewable drafts or describe a ready draft as a created ticket.
 
 Application cleanup remains separate from ticket delivery. Retain immutable run evidence and sanitized drafts. Current-run mutable application artifacts follow the cleanup contract, while shared or pre-existing data is never deleted without authority.

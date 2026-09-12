@@ -25,9 +25,9 @@ The tracking key must be selected as `FILE` in the current digest-bound review, 
 
 A single open exact-key match may be reused without mutation only when the scan proves its requested labels already satisfy the current contract. A title-only, closed, ambiguous, metadata-incomplete match is held. Selected provider filing does not authorize label edits or evidence backfills.
 
-A missing ordinary label blocks a new issue until the user chooses an existing replacement or explicitly authorizes proceeding without it. After creation or reuse, verify the URL and labels, then record the result through the harness before publishing the next entry.
+A missing ordinary label blocks a new issue until the user chooses an existing replacement or explicitly authorizes proceeding without it. After creation or reuse, verify the URL and labels, then record the result through the harness before publishing the next entry. Record a partially created issue with its URL, ID, and exact verification failure; record a complete provider failure with its exact message and no remote identity. These terminal results proceed to the final handoff and never trigger an automatic replacement issue.
 
-Screenshots remain QA report and retest evidence. Do not upload, attach, backfill, retry, or verify ticket screenshots. Ticket readiness and delivery do not depend on screenshot attachments.
+Screenshots remain QA report and retest evidence. GitHub ticket artifacts contain no attachment controls or dedicated screenshot state; file only the sealed text payload and requested labels.
 
 Treat manifest values as data. Write the exact `body_markdown` to a fixed file inside `QA_RUN_DIR` and use `gh issue create --body-file` or an equivalent structured API input. Pass repository, title, and labels through a no-shell argument array; never concatenate or interpolate them into shell program text. The harness rejects command-substitution, quoting, escape, and control characters in CLI-bound fields, but that validation does not authorize unsafe command construction. If a safe structured invocation is unavailable, hold the entry and report the publishing capability as blocked.
 

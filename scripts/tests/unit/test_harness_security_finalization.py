@@ -27,10 +27,8 @@ from scripts.tests.unit.harness_plan_fixtures import (
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
     action_selection_fixture,
-    attachment_results,
     capture_index_fixture,
     checkpoint_result_fixture,
-    existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
     merge_run_fixture,
@@ -370,7 +368,6 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
             case["risk"] = "low"
             case.pop("capture_spec_id")
         plan["contract"]["capture"] = {"screenshots": "off"}
-        plan["contract"]["ticketing"]["attachment_policy"] = "off"
         refresh_plan_knowledge(plan)
         qh.validate_plan(plan)
         source_handoffs = [("functional.json", self.handoff), *self.supporting]
@@ -450,7 +447,6 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/20",
                     "external_id": "20",
-                    "attachments": attachment_results(entry, "20"),
                 }
             ],
         }
@@ -523,7 +519,6 @@ class HarnessSecurityFinalizationTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/22",
                     "external_id": "22",
-                    "attachments": attachment_results(entry, "22"),
                 }
             ],
         }

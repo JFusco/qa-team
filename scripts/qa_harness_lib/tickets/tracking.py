@@ -182,7 +182,7 @@ def _validate_tracker_match(
             "observed_tracking_key",
             "key_evidence",
         },
-        optional={"requested_metadata_satisfied", "observed_metadata", "screenshot_evidence_notes", "screenshot_evidence_validation", "screenshot_evidence"},
+        optional={"requested_metadata_satisfied", "observed_metadata"},
     )
     match_url = expect_url(match["url"], f"{match_path}.url")
     external_id = expect_string(match["external_id"], f"{match_path}.external_id")
@@ -206,7 +206,6 @@ def _validate_tracker_match(
             match_path,
         )
     title_match = expect_bool(match["title_match"], f"{match_path}.title_match")
-    # Historical screenshot fields do not gate ticket reuse or delivery.
     if title_match != (canonical_text(match_title) == canonical_text(item["exact_title"])):
         fail("title_match must equal the exact normalized title comparison", f"{match_path}.title_match")
     observed_key = match["observed_tracking_key"]
@@ -530,7 +529,6 @@ def validate_ticket_results(
                 "applied_tags",
                 "verified_fields",
                 "field_verification_evidence",
-                "attachments",
             },
         )
         key = expect_string(item["tracking_key"], f"{item_path}.tracking_key")
@@ -547,10 +545,25 @@ def validate_ticket_results(
                 fail("created, reused, and partial results require url and external_id", item_path)
             expect_url(item["url"], f"{item_path}.url")
             expect_string(item["external_id"], f"{item_path}.external_id")
-        if item["status"] == "failed" and not item.get("message"):
-            fail("failed result requires message", item_path)
+        if item["status"] in {"failed", "partial"} and not item.get("message"):
+            fail("failed and partial results require a terminal provider message", item_path)
         if "message" in item:
             expect_string(item["message"], f"{item_path}.message")
+        if item["status"] == "failed":
+            remote_state_fields = {
+                "url",
+                "external_id",
+                "applied_labels",
+                "applied_tags",
+                "verified_fields",
+                "field_verification_evidence",
+            } & set(item)
+            if remote_state_fields:
+                fail(
+                    "failed result must not claim remote ticket state; use partial when a remote ticket exists",
+                    item_path,
+                    details=sorted(remote_state_fields),
+                )
         for field in ("applied_labels", "applied_tags"):
             if field in item:
                 expect_string_list(item[field], f"{item_path}.{field}")
@@ -568,8 +581,6 @@ def validate_ticket_results(
             expect_digest(field["content_digest"], f"{field_path}.content_digest")
         if "field_verification_evidence" in item:
             expect_string(item["field_verification_evidence"], f"{item_path}.field_verification_evidence")
-        if "attachments" in item:
-            expect_list(item["attachments"], f"{item_path}.attachments")
         if has_secret(item):
             fail(
                 "ticket result contains a secret-like value; retain only sanitized verification evidence",

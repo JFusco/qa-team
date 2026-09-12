@@ -7,7 +7,6 @@ from typing import Any, Iterable
 from urllib.parse import urlsplit
 
 from ..core import canonical_json, canonical_text
-from .screenshots import resolve_screenshot_outcome
 
 __all__ = [
     "display_json_value",
@@ -21,7 +20,6 @@ __all__ = [
     "render_developer_action_board",
     "render_ticket_body",
     "render_ticket_html",
-    "resolve_screenshot_outcome",
     "ticket_context",
 ]
 
@@ -140,7 +138,6 @@ def render_ticket_body(
     finding: dict[str, Any],
     key: str,
     provider: str,
-    screenshot: dict[str, Any] | None = None,
 ) -> str:
     identity = finding["identity"]
     reproduction = finding["primary_reproduction"]
@@ -152,7 +149,6 @@ def render_ticket_body(
     criteria = [item["outcome"] for item in finding["acceptance_criteria"]]
     severity = finding.get("triage", {}).get("severity") if finding.get("triage") else finding["severity_proposals"][0]
     resolved_context, resolved_notes = ticket_context(plan, finding)
-    screenshot_state = resolve_screenshot_outcome(plan, finding, screenshot)
     context = "\n".join(
         [
             f"- Module: {md_escape(identity['module_id'])}",
@@ -188,13 +184,6 @@ def render_ticket_body(
             f"- Tracking key: {key}",
         ]
     )
-    screenshot_notes = "\n".join(
-        [
-            "### Screenshot evidence",
-            f"- Status: {md_escape(screenshot_state['status'])}",
-            f"- Reason: {md_escape(screenshot_state['reason'])}",
-        ]
-    )
     summary = (
         f"{md_escape(finding['description'])} "
         f"Impact: {md_escape('; '.join(finding['impact_observations']))}"
@@ -207,7 +196,7 @@ def render_ticket_body(
                 f"## Context\n\n{context}",
                 f"## Details\n\n{details}",
                 f"## Expected Outcome\n\n{expected}\n\n**Acceptance Criteria**\n\n{md_bullets(criteria, checkbox=True)}",
-                f"## Additional Notes\n\n{screenshot_notes}\n\n{notes}",
+                f"## Additional Notes\n\n{notes}",
             ]
         )
     return "\n\n".join(
@@ -217,7 +206,7 @@ def render_ticket_body(
             f"## Details\n\n{details}",
             f"## Expected Outcome\n\n{expected}",
             f"## Acceptance Criteria\n\n{md_bullets(criteria, checkbox=True)}",
-            f"## Additional Notes\n\n{screenshot_notes}\n\n{notes}",
+            f"## Additional Notes\n\n{notes}",
         ]
     )
 
@@ -238,7 +227,6 @@ def render_ticket_html(
     plan: dict[str, Any],
     finding: dict[str, Any],
     key: str,
-    screenshot: dict[str, Any] | None = None,
 ) -> str:
     """Render Azure Boards content as escaped HTML with real section headings."""
 
@@ -250,7 +238,6 @@ def render_ticket_html(
     ]
     severity = finding.get("triage", {}).get("severity") if finding.get("triage") else finding["severity_proposals"][0]
     resolved_context, resolved_notes = ticket_context(plan, finding)
-    screenshot_state = resolve_screenshot_outcome(plan, finding, screenshot)
     summary = f"{finding['description']} Impact: {'; '.join(finding['impact_observations'])}"
     context_items = [
         f"Module: {identity['module_id']}",
@@ -289,13 +276,6 @@ def render_ticket_html(
             html_list((criterion["outcome"] for criterion in finding["acceptance_criteria"])),
             "<h2>Additional Notes</h2>",
             html_list(note_items),
-            "<h3>Screenshot evidence</h3>",
-            html_list(
-                [
-                    f"Status: {screenshot_state['status']}",
-                    f"Reason: {screenshot_state['reason']}",
-                ]
-            ),
             "<h3>Evidence</h3>",
             html_list(evidence_lines),
         ]
@@ -353,8 +333,8 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
     lines = [
         f"Review ID: `{review['review_id']}`",
         "",
-        "| ID | Finding | Classification | Severity | Impact | Evidence | Screenshot | Ticket readiness | Fix readiness | Recommended action |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| ID | Finding | Classification | Severity | Impact | Evidence | Ticket readiness | Fix readiness | Recommended action |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for item in review["items"]:
         evidence = ", ".join(
@@ -382,7 +362,6 @@ def render_developer_action_board(review: dict[str, Any]) -> str:
                     item["severity"],
                     item["impact"],
                     evidence,
-                    f"{item['screenshot']['status']}: {item['screenshot']['reason']}",
                     ticket_readiness,
                     fix_readiness,
                     item["recommended_action"],

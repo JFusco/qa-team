@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -158,22 +159,97 @@ class HarnessContractTests(unittest.TestCase):
             qh.validate_plan(duplicate_name)
         self.assertIn("duplicate capture checkpoint filename", caught.exception.message)
 
-    def test_capture_and_legacy_attachment_policies_are_independent(self) -> None:
-        best_effort = copy.deepcopy(self.plan)
-        best_effort["contract"]["capture"]["screenshots"] = "best-effort"
-        best_effort["contract"]["ticketing"]["attachment_policy"] = "best-effort"
-        qh.validate_plan(best_effort)
+    def test_ticket_contract_rejects_removed_attachment_policy(self) -> None:
+        legacy = copy.deepcopy(self.plan)
+        legacy["contract"]["ticketing"]["attachment_policy"] = "best-effort"
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_plan(legacy)
+        self.assertIn("unknown field", caught.exception.message)
 
-        mismatched = copy.deepcopy(best_effort)
-        mismatched["contract"]["ticketing"]["attachment_policy"] = "required"
-        qh.validate_plan(mismatched)
-        mismatched["contract"]["ticketing"]["attachment_policy"] = "off"
-        qh.validate_plan(mismatched)
+    def test_package_metadata_is_the_single_skill_version_authority(self) -> None:
+        package = json.loads(
+            (Path(__file__).resolve().parents[3] / "package.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(package["version"], qh.SKILL_VERSION)
+
+    def test_removed_ticket_fields_fail_at_every_authority_boundary(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        for field, value in (("screenshot", {}), ("attachments", [])):
+            with self.subTest(artifact="manifest", field=field):
+                legacy_manifest = copy.deepcopy(manifest)
+                legacy_manifest["entries"][0][field] = value
+                legacy_manifest = qh.seal_artifact(legacy_manifest)
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_manifest(
+                        legacy_manifest, self.plan, ledger, scan
+                    )
+                self.assertIn("unknown field", caught.exception.message)
+
+        review = qh.build_developer_action_review(
+            self.plan, ledger, manifest, scan
+        )
+        for field, value in (("screenshot", {}), ("attachments", [])):
+            with self.subTest(artifact="action-review", field=field):
+                legacy_review = copy.deepcopy(review)
+                legacy_review["items"][0][field] = value
+                with self.assertRaises(qh.HarnessError) as caught:
+                    qh.validate_action_review(legacy_review)
+                self.assertIn("unknown field", caught.exception.message)
+
+        selection = action_selection_fixture(review, file=("Q1",))
+        action = qh.build_ticket_action(
+            self.plan,
+            ledger,
+            manifest,
+            review,
+            selection,
+            manifest["entries"][0]["tracking_key"],
+            scan,
+        )
+        legacy_action = copy.deepcopy(action)
+        legacy_action["provider_payload"]["attachments"] = []
+        legacy_action = qh.seal_artifact(legacy_action)
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_action(
+                legacy_action,
+                plan=self.plan,
+                ledger=ledger,
+                manifest=manifest,
+                review=review,
+                selection=selection,
+                tracking_key=manifest["entries"][0]["tracking_key"],
+                scan=scan,
+            )
+        self.assertIn("current per-finding", caught.exception.message)
+
+    def test_action_review_rejects_provider_field_smuggling(self) -> None:
+        ledger = self.merge()
+        scan = scan_fixture(self.plan)
+        manifest = qh.build_manifest(self.plan, ledger, scan)
+        review = qh.build_developer_action_review(
+            self.plan, ledger, manifest, scan
+        )
+        legacy = copy.deepcopy(review)
+        legacy["items"][0]["ticket_draft"]["fields"] = {"attachments": []}
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_action_review(legacy)
+        self.assertIn("no provider fields", caught.exception.message)
+
+    def test_ticket_result_template_uses_a_recordable_provider_outcome(self) -> None:
+        template = qh.build_template("ticket-results", self.plan["run_id"])
+        result = template["results"][0]
+        self.assertEqual("failed", result["status"])
+        self.assertFalse(result["verified"])
+        self.assertIn("provider failure", result["message"])
+        self.assertNotIn("attachments", result)
 
     def test_screenshot_free_runs_keep_interactive_browser_profiles(self) -> None:
         screenshot_free = plan_fixture(mode="off")
         screenshot_free["contract"]["capture"] = {"screenshots": "off"}
-        screenshot_free["contract"]["ticketing"]["attachment_policy"] = "off"
         screenshot_free["contract"]["browser_profiles"] = [
             {
                 "profile_id": "firefox-desktop",
@@ -233,28 +309,15 @@ class HarnessContractTests(unittest.TestCase):
             {qh.evidence_dimension(item["kind"]) for item in finding["evidence"]}
         )
         ledger = qh.seal_artifact(ledger)
-        manifest = qh.build_manifest(
-            self.plan,
-            ledger,
-            scan_fixture(self.plan),
-            screenshot_outcomes={
-                finding["finding_key"]: {
-                    "mode": "required",
-                    "status": "capture-failed",
-                    "reason": "The observing browser session could not expose an image.",
-                    "evidence_ids": [],
-                }
-            },
-        )
+        manifest = qh.build_manifest(self.plan, ledger, scan_fixture(self.plan))
         entry = manifest["entries"][0]
         self.assertEqual("create", entry["operation"])
-        self.assertNotIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", entry["reason_codes"])
         self.assertIsNone(entry["decision_card"])
-        self.assertEqual("capture-failed", entry["screenshot"]["status"])
-        self.assertEqual([], entry["attachments"])
+        self.assertNotIn("screenshot", entry)
+        self.assertNotIn("attachments", entry)
+        self.assertNotIn("Screenshot evidence", entry["body_markdown"])
 
-    def test_exact_key_reuse_ignores_historical_screenshot_proof(self) -> None:
-        ledger = self.merge()
+    def test_tracker_match_rejects_removed_screenshot_fields(self) -> None:
         key = qh.tracking_key(self.plan["contract"]["ticketing"]["target"], qh.finding_key(IDENTITY))
         match = {
             "url": "https://github.com/example/web-app/issues/17",
@@ -265,19 +328,14 @@ class HarnessContractTests(unittest.TestCase):
             "title_match": True,
             "observed_tracking_key": key,
             "key_evidence": "Exact tracking-key line observed in the issue body.",
-            "screenshot_evidence_validation": "failed",
             "screenshot_evidence": [],
-            "screenshot_evidence_notes": "No qualifying screenshot attachment was found.",
         }
         scan = scan_fixture(self.plan, matches=[match])
-        qh.validate_tracker_scan(scan, self.plan)
-        manifest = qh.build_manifest(self.plan, ledger, scan)
-        entry = manifest["entries"][0]
-        self.assertEqual("reuse", entry["operation"])
-        self.assertNotIn("G024_REUSE_SCREENSHOT_EVIDENCE_NOT_VERIFIED", entry["reason_codes"])
-        self.assertIsNone(entry["decision_card"])
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_tracker_scan(scan, self.plan)
+        self.assertIn("unknown field", caught.exception.message)
 
-    def test_legacy_upload_digests_do_not_gate_created_ticket(self) -> None:
+    def test_ticket_results_reject_removed_attachments(self) -> None:
         ledger = self.merge()
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
@@ -287,7 +345,6 @@ class HarnessContractTests(unittest.TestCase):
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )
-        attachments = [{"evidence_id": "legacy-shot", "remote_sha256": "sha256:" + "f" * 64}]
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -301,17 +358,19 @@ class HarnessContractTests(unittest.TestCase):
                     "verified": True,
                     "url": "https://github.com/example/web-app/issues/25",
                     "external_id": "25",
-                    "attachments": attachments,
+                    "attachments": [],
                 }
             ],
         }
-        qh.validate_ticket_results(
-            results,
-            self.plan["run_id"],
-            manifest=manifest,
-            authorized_actions={entry["tracking_key"]: "FILE"},
-            authorized_ticket_action_digests=ticket_actions,
-        )
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_ticket_results(
+                results,
+                self.plan["run_id"],
+                manifest=manifest,
+                authorized_actions={entry["tracking_key"]: "FILE"},
+                authorized_ticket_action_digests=ticket_actions,
+            )
+        self.assertIn("unknown field", caught.exception.message)
 
     def test_browser_observation_source_requires_discovery_evidence(self) -> None:
         value = copy.deepcopy(self.plan)

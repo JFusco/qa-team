@@ -495,7 +495,7 @@ class HarnessRemediationTests(unittest.TestCase):
         ticket_actions = qh.ticket_action_digests_by_tracking(
             self.plan, ledger, manifest, review, selection, scan
         )
-        self.assertEqual([], entry["attachments"])
+        self.assertNotIn("attachments", entry)
         results = {
             "schema_version": qh.SCHEMA_VERSION,
             "kind": "ticket-results",
@@ -509,6 +509,7 @@ class HarnessRemediationTests(unittest.TestCase):
                     "verified": False,
                     "url": "https://github.com/example/web-app/issues/25",
                     "external_id": "25",
+                    "message": "The issue exists, but provider verification was incomplete.",
                 }
             ],
         }

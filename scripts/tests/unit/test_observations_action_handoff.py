@@ -32,25 +32,17 @@ from qa_harness_lib.execution.report_context import (
     append_runtime_observation_action_board,
     summarize_runtime_observations,
 )
-from qa_harness_lib.tickets.manifest import gate_reasons
 from qa_harness_lib.tickets.action_review import (
     ACTION_SELECTION_INPUT_SCHEMA_VERSION,
     build_action_selection_from_input,
 )
 from qa_harness_lib.tickets.rendering import render_developer_action_board
-from qa_harness_lib.tickets.screenshots import (
-    build_screenshot_outcomes,
-    resolve_screenshot_outcome,
-    screenshot_outcome_map,
-    validate_screenshot_outcomes,
-)
 from qa_harness_lib.tickets.summary import (
     build_developer_action_review,
     summarize_ticket_handoff,
     validate_action_review,
     validate_action_selection,
 )
-from qa_harness_lib.tickets.tracking import validate_ticket_record_against_manifest
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
 
 
@@ -221,19 +213,12 @@ def minimal_review_inputs() -> tuple[dict, dict, dict]:
         "body_markdown": "## Summary\n\nComplete draft body.",
         "body_html": None,
         "azure_fields": None,
-        "attachments": [],
         "requested_labels": ["bug", "qa"],
         "requested_tags": [],
         "dedupe": {
             "search_performed": True,
             "matched_external_id": None,
             "matched_url": None,
-        },
-        "screenshot": {
-            "mode": "best-effort",
-            "status": "unavailable-session",
-            "reason": "The observing authenticated browser session ended.",
-            "evidence_ids": [],
         },
     }
     manifest = {
@@ -475,161 +460,6 @@ class ScreenshotPolicyTests(unittest.TestCase):
         enabled["screenshots"] = "required"
         self.assertEqual("required", validate_capture_contract(enabled, "capture:$")[0])
 
-    def test_enabled_capture_requires_an_exact_per_finding_outcome(self) -> None:
-        plan = {"contract": {"capture": {"screenshots": "best-effort"}}}
-        finding = {"finding_key": "qaf-v1-" + "1" * 24, "evidence": []}
-        with self.assertRaises(HarnessError) as caught:
-            resolve_screenshot_outcome(plan, finding)
-        self.assertIn("exact failure reason", caught.exception.message)
-
-        artifact = build_screenshot_outcomes(
-            "run-1",
-            [
-                {
-                    "finding_key": finding["finding_key"],
-                    "mode": "best-effort",
-                    "status": "unavailable-session",
-                    "reason": "The observing authenticated tab was no longer available.",
-                    "evidence_ids": [],
-                }
-            ],
-        )
-        validate_screenshot_outcomes(artifact, "run-1")
-        self.assertEqual(
-            "The observing authenticated tab was no longer available.",
-            screenshot_outcome_map(artifact)[finding["finding_key"]]["reason"],
-        )
-
-    def test_best_effort_missing_screenshot_does_not_add_required_gate(self) -> None:
-        finding = {
-            "triage": {
-                "lead_reviewed": True,
-                "disposition": "validated",
-                "expected_behavior_confirmed": True,
-                "duplicate_resolution": "not-applicable",
-            },
-            "identity": {"workflow_id": "interview", "action_id": "load-context"},
-            "occurrence": {"observed": 1},
-            "confidence": "confirmed",
-            "reproduction_mode": "deterministic",
-            "evidence": [
-                {"kind": "network", "redaction_status": "reviewed-safe"}
-            ],
-            "evidence_dimensions": ["network"],
-            "sensitivity": {
-                "redaction_reviewed": True,
-                "secret_pattern_detected": False,
-                "classification": "none",
-                "public_safe": True,
-            },
-            "acceptance_criteria": [{"outcome": "The context loads without a 404."}],
-        }
-        plan = {
-            "contract": {
-                "capture": {"screenshots": "best-effort"},
-                "ticketing": {
-                    "required_evidence": ["network"],
-                    "mode": "draft",
-                    "target": {
-                        "visibility": "private",
-                        "private_route_authorized": False,
-                    },
-                },
-            },
-            "workflows": [
-                {
-                    "workflow_id": "interview",
-                    "steps": [
-                        {
-                            "step_id": "load-context",
-                            "source": {"kind": "requirement"},
-                        }
-                    ],
-                }
-            ],
-        }
-        reasons = gate_reasons(finding, plan, set(), None, None)
-        self.assertNotIn("G023_PLAYWRIGHT_SCREENSHOT_REQUIRED", reasons)
-        plan["contract"]["capture"]["screenshots"] = "required"
-        self.assertNotIn(
-            "G023_PLAYWRIGHT_SCREENSHOT_REQUIRED",
-            gate_reasons(finding, plan, set(), None, None),
-        )
-
-    def test_best_effort_upload_failure_does_not_invalidate_created_ticket(self) -> None:
-        entry = {
-            "tracking_key": "qa-v1-" + "2" * 24,
-            "operation": "create",
-            "requested_labels": [],
-            "requested_tags": [],
-            "attachments": [
-                {
-                    "evidence_id": "shot-1",
-                    "kind": "screenshot",
-                    "sha256": "sha256:" + "a" * 64,
-                }
-            ],
-        }
-        manifest = {
-            "attachment_policy": "best-effort",
-            "target": {
-                "provider": "github",
-                "owner": "example",
-                "repo": "app",
-            },
-            "entries": [entry],
-        }
-        result = {
-            "tracking_key": entry["tracking_key"],
-            "status": "created",
-            "verified": True,
-            "url": "https://github.com/example/app/issues/12",
-            "external_id": "12",
-            "attachments": [
-                {
-                    "evidence_id": "shot-1",
-                    "status": "failed",
-                    "verified": False,
-                    "reason": "Attachment upload failed.",
-                    "sha256": "sha256:" + "a" * 64,
-                }
-            ],
-        }
-        validate_ticket_record_against_manifest(
-            result, manifest, "result:$", authorized_action="FILE"
-        )
-        required = copy.deepcopy(manifest)
-        required["attachment_policy"] = "required"
-        validate_ticket_record_against_manifest(
-            result, required, "result:$", authorized_action="FILE"
-        )
-
-        summary = summarize_ticket_handoff(
-            {
-                "mode": "auto",
-                "target": manifest["target"],
-                "entries": [
-                    {
-                        **entry,
-                        "finding_key": "qaf-v1-" + "1" * 24,
-                        "title": "Interview context request fails",
-                        "severity": "high",
-                        "reason_codes": [],
-                        "screenshot": {
-                            "mode": "best-effort",
-                            "status": "local-only",
-                            "reason": "Captured locally.",
-                            "evidence_ids": ["shot-1"],
-                        },
-                    }
-                ],
-            },
-            {entry["tracking_key"]: result},
-        )
-        self.assertEqual("created", summary["findings"][0]["disposition"])
-        self.assertEqual("local-only", summary["findings"][0]["screenshot"]["status"])
-
-
 class DeveloperActionTests(unittest.TestCase):
     def build_review(self) -> dict:
         plan, ledger, manifest = minimal_review_inputs()
@@ -638,11 +468,11 @@ class DeveloperActionTests(unittest.TestCase):
         ):
             return build_developer_action_review(plan, ledger, manifest)
 
-    def test_review_contains_full_draft_and_visible_screenshot_failure(self) -> None:
+    def test_review_contains_full_draft_without_attachment_fields(self) -> None:
         review = self.build_review()
         self.assertRegex(review["review_id"], r"^rv-[0-9a-f]{12}$")
         self.assertEqual("Q1", review["items"][0]["action_id"])
-        self.assertEqual("unavailable-session", review["items"][0]["screenshot"]["status"])
+        self.assertNotIn("screenshot", review["items"][0])
         self.assertEqual("## Summary\n\nComplete draft body.", review["items"][0]["ticket_draft"]["body"])
         manifest_target = {
             "target_id": "github-main",
@@ -656,8 +486,8 @@ class DeveloperActionTests(unittest.TestCase):
         )
         self.assertEqual(["bug", "qa"], review["items"][0]["action_context"]["requested_labels"])
         rendered = render_developer_action_board(review)
-        self.assertIn("unavailable-session: The observing authenticated browser session ended.", rendered)
         self.assertIn("Complete draft body.", rendered)
+        self.assertNotIn("Screenshot", rendered)
         self.assertNotIn("Attachments:", rendered)
         self.assertIn("Destination: GitHub example/app (target github-main)", rendered)
         self.assertIn('Requested labels: ["bug","qa"]', rendered)
@@ -717,6 +547,18 @@ class DeveloperActionTests(unittest.TestCase):
         }
         manifest["entries"][0]["requested_labels"] = []
         manifest["entries"][0]["requested_tags"] = ["Customer Impact", "QA"]
+        body_html = "<h2>Summary</h2><p>Complete Azure draft body.</p>"
+        manifest["entries"][0].update(
+            {
+                "body_markdown": None,
+                "body_html": body_html,
+                "azure_fields": {
+                    "System.Description": body_html,
+                    "Microsoft.VSTS.TCM.ReproSteps": "<h3>Steps</h3>",
+                    "Microsoft.VSTS.TCM.SystemInfo": "<h3>Environment</h3>",
+                },
+            }
+        )
         with mock.patch("qa_harness_lib.tickets.action_review.validate_ledger"), mock.patch(
             "qa_harness_lib.tickets.action_review.validate_manifest"
         ):

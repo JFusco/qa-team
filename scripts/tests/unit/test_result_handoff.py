@@ -98,6 +98,20 @@ class ResultHandoffTests(unittest.TestCase):
         self.assertEqual("ready", report["issues_found"][0]["ticket_readiness"])
         self.assertEqual("created", report["ticket_delivery"][0]["status"])
 
+    def test_partial_ticket_is_reported_without_a_duplicate_cut_request(self):
+        plan, ledger, readiness = inputs()
+        readiness[0]["delivery"] = {
+            "status": "failed",
+            "provider_status": "partial",
+            "external_id": "42",
+            "url": "https://github.com/example/shop/issues/42",
+            "message": "The issue exists, but label verification failed.",
+        }
+        report = build_result_handoff(plan, ledger, readiness)
+        self.assertEqual([], report["tickets_ready_to_cut"])
+        self.assertIn("provider outcome: partial", report["markdown"])
+        self.assertIn("label verification failed", report["markdown"])
+
     def test_deterministic_order_preserves_all_findings(self):
         plan, ledger, readiness = inputs()
         second = copy.deepcopy(ledger["findings"][0]); second["finding_key"] = "finding-2"

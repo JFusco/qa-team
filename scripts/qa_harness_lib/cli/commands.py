@@ -34,7 +34,6 @@ from .orchestration_commands import (
     revoke_browser_binding,
     run_next,
     schedule_ready,
-    screenshot_outcomes,
     start_call,
     validated_run_dir,
 )
@@ -97,7 +96,6 @@ from ..tickets.action_review import (
 )
 from ..core import result_file_lock
 from ..tickets.ticket_action import build_ticket_action, verify_fix_source_base
-from ..tickets.screenshots import screenshot_outcome_map, validate_screenshot_outcomes
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
 from .memory_commands import MEMORY_COMMANDS
@@ -374,18 +372,7 @@ def _scan_plan(args: Any, emit: Emit) -> int:
 
 def _manifest(args: Any, emit: Emit) -> int:
     plan, handoffs, _, ledger, scan = _ledger_context(args)
-    screenshot_outcomes = (
-        screenshot_outcome_map(
-            validate_screenshot_outcomes(
-                read_json(args.screenshot_outcomes), plan["run_id"]
-            )
-        )
-        if args.screenshot_outcomes
-        else None
-    )
-    manifest = build_manifest(
-        plan, ledger, scan, screenshot_outcomes=screenshot_outcomes
-    )
+    manifest = build_manifest(plan, ledger, scan)
     atomic_write_json(args.out, manifest)
     emit({"ok": True, "command": "manifest", "output": str(args.out), "counts": manifest["counts"]})
     return EXIT_OK
@@ -751,7 +738,6 @@ COMMANDS = {
     "browser-lead-fallback": lead_fallback,
     "model-capability-escalate": model_capability_escalate,
     "run-next": run_next,
-    "screenshot-outcomes": screenshot_outcomes,
     "browser-call-before": persist_browser_call,
     "browser-call-after": persist_browser_call,
     "record-observation": _record_observation,

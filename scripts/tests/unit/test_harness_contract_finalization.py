@@ -25,9 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
-    attachment_results,
     capture_index_fixture,
-    existing_screenshot_evidence,
     handoff_fixture,
     materialize_capture_index_files,
     merge_run_fixture,
@@ -655,6 +653,10 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         tracker = qh.build_template("tracker-scan", "qa-run-001")
         self.assertEqual(1, len(tracker["searches"]))
         self.assertEqual(1, len(tracker["searches"][0]["matches"]))
+        match = tracker["searches"][0]["matches"][0]
+        self.assertNotIn("screenshot_evidence", match)
+        self.assertNotIn("screenshot_evidence_validation", match)
+        self.assertNotIn("screenshot_evidence_notes", match)
         tracker["searches"][0]["matches"] = []
         qh.validate_tracker_scan(tracker, plan)
 

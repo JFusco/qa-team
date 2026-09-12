@@ -394,14 +394,7 @@ def reduce_ticket_delivery(
         )
     result_map = {row["tracking_key"]: row for row in (results or {}).get("results", [])}
     incomplete = selected_keys - set(result_map)
-    unsuccessful = {
-        key
-        for key, row in result_map.items()
-        if key in selected_keys and (
-            row["status"] not in {"created", "reused"} or row["verified"] is not True
-        )
-    }
-    if incomplete or unsuccessful:
+    if incomplete:
         reason = "ticket-results-recovery-required" if results is not None else "ticket-results-required"
         return input_action(
             run_id=run_id,
@@ -418,6 +411,11 @@ def reduce_ticket_delivery(
             paths={"ticket-actions": run_dir / "tickets" / "actions"},
             authorities=authorities,
         ), review, selection
+    # A validated failed or partial row is a terminal provider outcome. The
+    # provider worker has already applied the sealed retry policy, and a
+    # partial outcome must never trigger a replacement issue. Continue to the
+    # final handoff so the failure is reported instead of requesting an
+    # impossible conflicting replacement for the same tracking key.
     authorities["ticket-results"] = (results_path, results)
     return None, review, selection
 

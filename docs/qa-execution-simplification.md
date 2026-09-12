@@ -1,6 +1,6 @@
 # QA execution simplification
 
-Tracking: [JFusco/qa-team#41](https://github.com/JFusco/qa-team/issues/41). Branch: `codex/qa-execution-simplification`, based on `origin/main` at `731a635`. The original working tree and its existing changes were preserved. Operator documentation: [Glean project 16](https://app.glean.com/projects/16).
+Tracking: [JFusco/qa-team#41](https://github.com/JFusco/qa-team/issues/41). The original implementation branch, `codex/qa-execution-simplification`, was based on `origin/main` at `731a635` and merged through pull request 42. The ticket screenshot cleanup is implemented on `codex/remove-ticket-screenshot-remnants`, based on `origin/main` at `867bdf8`. The original working tree and its existing changes were preserved. Operator documentation: [Glean project 16](https://app.glean.com/projects/16).
 
 ## Decisions and implementation
 
@@ -8,15 +8,41 @@ Coordination is executable: new runs start with `template --kind plan-input`, an
 
 Specialist handoffs are validated structured records. Referrals retain source assignment/result and evidence lineage, are bounded by scope/depth/count, and deduplicate retries. Child results must validate before they enter the parent finding ledger. Each accepted finding receives one generated disposition with typed readiness and delivery. Coverage, Issues found, Tickets ready to cut, Findings not ready, and Ticket delivery are always present.
 
-Tickets are optional and ordinary QA defaults to off. Provider-specific work begins only on request. Screenshot upload/attachment/retry/verification has been removed from ticket delivery; screenshots remain QA evidence. Ready drafts remain separate from authorized writes and verified created/reused tickets. Authorized FIX operates directly from validated findings through an isolated repair, validated commit, draft PR, and independent retest. CMS restoration remains required.
+Tickets are optional and ordinary QA defaults to off. Provider-specific work begins only on request. Ticket delivery has no screenshot outcome artifact, attachment policy, screenshot or attachment fields, screenshot section, upload, retry, or attachment verification. The schemas reject these former fields instead of silently accepting them. Browser screenshots remain QA report and independent-retest evidence through validated capture indexes and handoffs. Ready drafts remain separate from authorized writes and verified created/reused tickets. Authorized FIX operates directly from validated findings through an isolated repair, validated commit, draft PR, and independent retest. CMS restoration remains required.
 
 The Lead identifies material unknowns from the request and observed evidence; Python cannot prove that requirements are complete. Typed unresolved questions gate affected scope, roles and cases. A material unknown requires questions even when the testing is simple and no complexity signal is present. Existing batches remain bounded to three questions with answer lineage preserved.
 
 Shared observation writers lock the complete read/validate/append/replace operation. Ticket and PR result transactions also serialize validation and updates with stable file locks. Exact occurrence retries preserve bytes; changed evidence under the same occurrence ID is rejected. Learning uses the authoritative JSON catalog without an unused SQLite index or redundant current-record mirrors. Historical files remain untouched. Product failures and remembered-procedure validity are separate; delivered/exercised/confirmed knowledge does not by itself prove reduced effort or improved coverage.
 
+## Ticket screenshot cleanup
+
+The follow-up cleanup removes `scripts/qa_harness_lib/tickets/screenshots.py`, the `screenshot-outcomes` CLI surface, ticket-plan `attachment_policy`, manifest screenshot and attachment fields, screenshot review status, screenshot-specific tracker compatibility fields, ticket-result attachments, and provider draft screenshot sections. It also removes the unit suite dedicated to the deleted command. Ticket creation now consumes finding, draft, destination, metadata, authorization, and delivery state without a parallel screenshot lifecycle.
+
+This breaking artifact change advances the run schema to `browser-qa/v12` and action review to `browser-qa-action-review/v3`. Old unfinished runs must restart from a current template. Behavioral checks verify that former fields fail closed, ticket manifests and results contain no screenshot or attachment state, ticket bodies contain no screenshot section, and Playwright PNG tampering is still rejected by the capture-index validator.
+
+The corrective verification passed **491 unit, 136 integration, and 9 browser tests (636 total)**. Configured Ruff, gradual mypy, skill validation, and the CMS catalog check also passed. This count is lower than the earlier 643-test base record because the obsolete screenshot-outcome command suite and provider upload cases were deleted with their implementation; it is not missing coverage for a supported feature.
+
+## Adversarial review
+
+The post-cleanup review traced each ticket artifact from the manual operator commands through `run-next`, provider preflight, result validation, summary generation, and the final human handoff. It found and corrected these concrete failures:
+
+- The manual guide wrote `tickets/ticket-manifest.json` and `tickets/ticket-results.json`, while `run-next` reads only `tickets/manifest.json` and `tickets/results.json`. Every guide command now uses the canonical reducer paths.
+- The guide said v12 still read the removed `attachment_policy`, while the validator correctly rejected it. The guide now states that unfinished older runs must restart.
+- A valid `failed` or `partial` provider result caused `run-next` to request a replacement result under the same immutable tracking key. The reducer now treats both as terminal after the sealed provider retry policy and advances to final handoff without creating a replacement.
+- Finalization still classified those terminal provider outcomes as incomplete, and a failed result without a URL could still appear in `Tickets ready to cut`. Terminal failures now complete the run with an explicit failed delivery disposition, and only a genuinely `not-created` delivery is eligible to be cut.
+- CLI help and the generic result template advertised states the provider recorder could never accept. `ticket-action` now documents FILE-only authority, and `record-ticket` offers only `created`, `reused`, `partial`, and `failed`.
+- Partial results could omit the reason for incomplete delivery, and failed results could claim an unverified remote identity. Partial results now require URL, external ID, and a message; failed results require a message and forbid remote-state claims.
+- The human handoff discarded provider failure messages and could offer a partially created ticket as ready to cut again. It now carries the exact message and partial outcome, and any known remote ticket identity prevents a duplicate cut request.
+- Standalone action-review validation accepted provider-incompatible formats and arbitrary nested Azure field values. It now enforces Markdown/no-fields for GitHub and unresolved drafts, HTML/string fields for Azure, an exact `System.Description`/body match, and a strict Azure field allowlist.
+- Persisted execution provenance still reported hard-coded skill version `1.4.0` after the package reached `1.8.0`. Runtime artifacts now derive the exported skill version from `package.json`, the single installed version authority.
+
+The review also corrected the current architecture topic, which still described v11 and ticket-specific screenshot capture, while leaving dated historical journals unchanged. The browser attachment lease remains because it controls live-tab ownership and has no relationship to ticket file attachments.
+
+Adversarial component verification passed **498 unit, 137 integration, and 9 browser tests (644 total)**. The first sandboxed browser attempt was unable to bind its temporary loopback servers; the identical 9-test suite passed once local server and Chromium execution were allowed. Ruff, gradual mypy, skill validation, and the CMS catalog check also passed. A final consolidated `pnpm run verify:ci` then passed all **644 tests in 595.691 seconds**, including capture-doctor, CMS catalog, skill, and wiki checks.
+
 ## Verification record
 
-The final consolidated `pnpm run verify:ci` passed all **643 tests in 588.708 seconds**, followed by successful skill validation and wiki integrity. The pinned capture doctor and CMS catalog preflight also passed (the existing live CMS certification requirement remains disabled and uncertified adapters are explicitly reported). This final run includes the plan-input entry, endpoint identity, referral aggregation, and Lead-provenance fixes. Ruff passed, and gradual mypy found no issues in its two configured files.
+The original simplification implementation's consolidated `pnpm run verify:ci` passed all **643 tests in 588.708 seconds**, followed by successful skill validation and wiki integrity. The pinned capture doctor and CMS catalog preflight also passed (the existing live CMS certification requirement remains disabled and uncertified adapters are explicitly reported). That run includes the plan-input entry, endpoint identity, referral aggregation, and Lead-provenance fixes. Ruff passed, and gradual mypy found no issues in its two configured files.
 
 Earlier focused verification covered 20 compiler/source-context/report/architecture checks, 9 browser checks, 12 plan-input/reducer checks, and 36 Lead provenance/takeover/proof/routing checks. The earlier 639-test consolidated run also passed. Initial audit full-suite verification was incomplete; that interrupted discovery run is not a baseline pass. Local execution used Python 3.13; the configured CI matrix includes 3.10 and 3.13.
 
@@ -59,7 +85,7 @@ Runtime Python stays standard-library based. Install development checks with `py
 
 ## Operator documentation delivery
 
-Updated and read back all six existing artifacts in [Glean project 16](https://app.glean.com/projects/16), preserving their identities and designs. The final saved project list was verified in ascending 01–06 order with no replacement artifacts. The evidence standard was reopened through its saved library URL and its Off/Draft/Auto views verified. The guides now record the final 643-test pass, live CRUD result, runtime limitations, and locally verified implementation pending merge; they do not describe it as released from main.
+Updated and read back all six existing artifacts in [Glean project 16](https://app.glean.com/projects/16), preserving their identities and designs. The adversarial pass was applied in reverse guide order, 06 through 01, and the final saved project list was verified in ascending 01–06 order with no replacement artifacts. The guides now describe the removed ticket screenshot lifecycle, retained QA capture/retest evidence, `browser-qa/v12`, `browser-qa-action-review/v3`, canonical ticket artifact paths, package-authoritative version provenance, terminal failed/partial provider results, strict provider field formats, and the consolidated 644-test verification. They identify `codex/remove-ticket-screenshot-remnants` as pending merge and do not describe the cleanup as released from main.
 
 | Order | Original artifact |
 | --- | --- |
@@ -72,4 +98,4 @@ Updated and read back all six existing artifacts in [Glean project 16](https://a
 
 Glean currently orders this artifact list by recent content updates; renaming alone did not reliably reorder it. The overview and saved project instructions require preserving numbered identities and links, finishing coordinated content updates in reverse guide order, and reading back the resulting 01–06 list. This is a verified delivery order and documented maintenance procedure, not a claim that future unrelated edits cannot change Glean's sorting.
 
-Final review corrected stale rollout claims, borrowed cross-project navigation, and wording that conflated ticket readiness with FILE authorization or remediation completion. The local diagnostic review also has an additive v2 disposition record separating delivery mode from readiness; original run artifacts and accepted browser evidence remain unchanged.
+Final review corrected stale rollout claims, borrowed cross-project navigation, and wording that conflated ticket readiness with FILE authorization or remediation completion. During the final reverse-order update, a similarly named non-QA source conversation exposed an unrelated Design Passport artifact; its accidental QA-only edit was removed and its prior verification date and content were read back before the correct QA source conversation was used. The local diagnostic review also has an additive v2 disposition record separating delivery mode from readiness; original run artifacts and accepted browser evidence remain unchanged.

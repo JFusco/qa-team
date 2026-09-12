@@ -17,7 +17,6 @@ from ..core import (
     GIT_SHA_RE,
     PLAYWRIGHT_VERSION,
     RFC3339_RE,
-    canonical_json,
     document_digest,
     expect_bool,
     expect_digest,
@@ -43,7 +42,6 @@ __all__ = [
     "validate_capture_step",
     "validate_evidence_capture_reference",
     "validate_finding_identity",
-    "validate_manifest_capture_files",
 ]
 
 
@@ -617,80 +615,6 @@ def validate_capture_index_files(
                 fail("capture sidecar assertion does not match the plan", f"{capture_path}.sidecar.assertion")
             if sidecar_obj["mask_count"] != len(checkpoint["masks"]):
                 fail("capture sidecar mask count does not match the plan", f"{capture_path}.sidecar.mask_count")
-
-
-def validate_manifest_capture_files(
-    manifest: dict[str, Any],
-    handoffs: list[tuple[str, dict[str, Any]]],
-    run_root: Path,
-    path: str = "manifest:$",
-    *,
-    plan: dict[str, Any] | None = None,
-) -> None:
-    """Re-read every manifest-selected PNG and sidecar before a provider write."""
-
-    root = run_root.resolve()
-    if not root.is_dir():
-        fail("QA run artifact root is not a directory", str(run_root))
-    capture_indexes: dict[str, dict[str, Any]] = {}
-    for filename, handoff in handoffs:
-        for capture_index, raw_index in enumerate(handoff.get("capture_indexes", [])):
-            index_path = f"{filename}:$.capture_indexes[{capture_index}]"
-            index = validate_capture_index(raw_index, index_path)
-            digest_value = index["content_digest"]
-            existing = capture_indexes.get(digest_value)
-            if existing is not None and canonical_json(existing) != canonical_json(index):
-                fail("capture index digest is associated with different content", index_path)
-            capture_indexes[digest_value] = index
-
-    validated_indexes: set[tuple[str, str]] = set()
-    for entry_index, entry in enumerate(manifest["entries"]):
-        for attachment_index, attachment in enumerate(entry.get("attachments", [])):
-            if attachment.get("kind") != "screenshot":
-                continue
-            attachment_path = f"{path}.entries[{entry_index}].attachments[{attachment_index}]"
-            index_digest = attachment.get("capture_index_digest")
-            capture_index = capture_indexes.get(index_digest)
-            if capture_index is None:
-                fail(
-                    "manifest screenshot references an unavailable capture index",
-                    f"{attachment_path}.capture_index_digest",
-                )
-            image_relative = PurePosixPath(
-                expect_string(attachment.get("path"), f"{attachment_path}.path")
-            )
-            sidecar_relative = PurePosixPath(
-                expect_string(attachment.get("sidecar_path"), f"{attachment_path}.sidecar_path")
-            )
-            if image_relative.is_absolute() or sidecar_relative.is_absolute():
-                fail("manifest screenshot artifacts must use relative paths", attachment_path)
-            if ".." in image_relative.parts or ".." in sidecar_relative.parts:
-                fail("manifest screenshot artifacts must remain inside the QA run directory", attachment_path)
-            if image_relative.parent != sidecar_relative.parent:
-                fail("screenshot and sidecar must share one capture output directory", attachment_path)
-            matching = [
-                item
-                for item in capture_index["captures"]
-                if item["status"] == "succeeded"
-                and item["checkpoint_id"] == attachment.get("checkpoint_id")
-            ]
-            if len(matching) != 1:
-                fail("manifest screenshot does not reference one successful checkpoint", attachment_path)
-            capture = matching[0]
-            if image_relative.name != capture["image_path"] or sidecar_relative.name != capture["sidecar_path"]:
-                fail("manifest screenshot paths do not match the capture index", attachment_path)
-            output_root = (root / Path(*image_relative.parent.parts)).resolve()
-            if output_root != root and root not in output_root.parents:
-                fail("manifest screenshot output directory escaped the QA run root", attachment_path)
-            validation_key = (index_digest, str(output_root))
-            if validation_key not in validated_indexes:
-                validate_capture_index_files(
-                    capture_index,
-                    output_root,
-                    f"{attachment_path}.capture_index",
-                    plan=plan,
-                )
-                validated_indexes.add(validation_key)
 
 
 def validate_finding_identity(value: Any, path: str) -> dict[str, str]:
