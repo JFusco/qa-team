@@ -1,0 +1,125 @@
+{
+  "kind": "descriptive-paired-analysis",
+  "sampleInterpretation": "Five pairs per scenario are descriptive evidence for one short connected workload, not a general performance guarantee or significance claim. Positive reduction means saved time. Difference of medians in the source report and median of paired differences here are distinct statistics. No correctness threshold is relaxed for speed.",
+  "failures": [
+    {
+      "scenario": "exact",
+      "trial": 4,
+      "reuse": false,
+      "message": "Detailed diagnostic retained locally; see source artifact hash.",
+      "diagnosticSha256": "e19c3e4599a21b5cb92e5a36fbfdfa89010ebf32ae89db1b65ad00957a0c6a8c",
+      "recordedAt": "2026-09-13T21:06:36.363204Z",
+      "elapsedMs": 48468.3155
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "exact",
+      "pairedObservations": [
+        {
+          "trial": 0,
+          "coldFirst": true,
+          "elapsedReductionMs": 7641.882916999999,
+          "authorReductionMs": 9426.790292,
+          "outsideAuthorReductionMs": -1784.9073750000007
+        },
+        {
+          "trial": 1,
+          "coldFirst": false,
+          "elapsedReductionMs": 7726.135042999998,
+          "authorReductionMs": 9797.019083,
+          "outsideAuthorReductionMs": -2070.884040000001
+        },
+        {
+          "trial": 2,
+          "coldFirst": true,
+          "elapsedReductionMs": 7849.735875,
+          "authorReductionMs": 10009.845792,
+          "outsideAuthorReductionMs": -2160.1099169999998
+        },
+        {
+          "trial": 3,
+          "coldFirst": false,
+          "elapsedReductionMs": 7780.314458000001,
+          "authorReductionMs": 9640.836833,
+          "outsideAuthorReductionMs": -1860.5223749999986
+        }
+      ],
+      "pairedMedianReductionMs": 7753.2247505,
+      "pairedReductionRangeMs": [
+        7641.882916999999,
+        7849.735875
+      ],
+      "reuseFasterPairs": 4,
+      "reuseSlowerPairs": 0,
+      "coldElapsedRangeMs": [
+        20639.392459,
+        21189.145917
+      ],
+      "reuseElapsedRangeMs": [
+        12913.257416,
+        14038.432792
+      ]
+    },
+    {
+      "scenario": "related",
+      "pairedObservations": [
+        {
+          "trial": 0,
+          "coldFirst": true,
+          "elapsedReductionMs": 1861.343334000001,
+          "authorReductionMs": 3901.1494169999996,
+          "outsideAuthorReductionMs": -2039.8060829999977
+        },
+        {
+          "trial": 1,
+          "coldFirst": false,
+          "elapsedReductionMs": -2041.9240419999987,
+          "authorReductionMs": 150.45666600000004,
+          "outsideAuthorReductionMs": -2192.380707999999
+        },
+        {
+          "trial": 2,
+          "coldFirst": true,
+          "elapsedReductionMs": 404.70866699999897,
+          "authorReductionMs": 2544.9485830000012,
+          "outsideAuthorReductionMs": -2140.2399160000023
+        },
+        {
+          "trial": 3,
+          "coldFirst": false,
+          "elapsedReductionMs": -313.7232499999991,
+          "authorReductionMs": 760.7831249999999,
+          "outsideAuthorReductionMs": -1074.506374999999
+        },
+        {
+          "trial": 4,
+          "coldFirst": true,
+          "elapsedReductionMs": -129.6417909999982,
+          "authorReductionMs": 2487.505833,
+          "outsideAuthorReductionMs": -2617.1476239999993
+        }
+      ],
+      "pairedMedianReductionMs": -129.6417909999982,
+      "pairedReductionRangeMs": [
+        -2041.9240419999987,
+        1861.343334000001
+      ],
+      "reuseFasterPairs": 2,
+      "reuseSlowerPairs": 3,
+      "coldElapsedRangeMs": [
+        20192.652083,
+        22009.098459
+      ],
+      "reuseElapsedRangeMs": [
+        19805.620083,
+        22234.576125
+      ]
+    }
+  ],
+  "publication": {
+    "kind": "redacted-derived-evidence",
+    "sourceArtifactSha256": "475d89c2ddbfe9dc06c1f282436551f9600d6b3687d210b86e17b5608fb7dad3",
+    "note": "Project identifiers, absolute local paths and detailed diagnostics/observations remain local. Metrics, outcome counts, source-code identities and verification hashes are retained. This published summary is not an importable native artifact."
+  }
+}
