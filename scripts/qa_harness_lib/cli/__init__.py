@@ -32,7 +32,11 @@ def main(argv: list[str] | None = None) -> int:
     start = clock()
     try:
         args = build_parser().parse_args(argv)
-        result = dispatch(args, print_json)
+        if args.command == "run-next" and args.advance:
+            from .advance import advance_run
+            result = advance_run(args, print_json)
+        else:
+            result = dispatch(args, print_json)
         succeeded = result in {0, 10, 11, 12}
         return result
     except HarnessError as exc:
@@ -48,5 +52,5 @@ def main(argv: list[str] | None = None) -> int:
         return error.exit_code
 
     finally:
-        if args is not None:
+        if args is not None and not (args.command == "run-next" and args.advance):
             record_command(args, start, succeeded)

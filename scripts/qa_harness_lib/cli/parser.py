@@ -460,6 +460,10 @@ def _add_orchestration_parsers(sub: Any) -> None:
     next_parser.add_argument("--run-dir", type=Path, required=True)
     next_parser.add_argument("--evaluated-at", required=True)
     next_parser.add_argument("--assignment-id")
+    next_parser.add_argument(
+        "--advance", action="store_true",
+        help="execute bounded local Lead bookkeeping until an input or execution boundary",
+    )
     for phase in ("before", "after"):
         sidecar_parser = sub.add_parser(
             f"browser-call-{phase}",

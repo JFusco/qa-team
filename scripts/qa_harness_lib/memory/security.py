@@ -1,6 +1,8 @@
 """Fail-closed sanitization and shared normalization helpers."""
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
@@ -10,6 +12,7 @@ from urllib.parse import urlsplit
 from ..core import (
     RFC3339_RE,
     canonical_text,
+    canonical_json,
     expect_enum,
     expect_int,
     expect_keys,
@@ -70,6 +73,13 @@ _FORBIDDEN_FIELDS = {
 }
 _MEDIA_SUFFIXES = {".har", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".mov"}
 
+# Only successful, context-free sanitization is memoized. Retain digests, never
+# input values, and derive the digest again on every call so in-place mutation
+# cannot reuse an earlier result. This is process-local; it grants no artifact,
+# namespace, freshness, or execution authority.
+_SAFE_MEMORY_DIGESTS: set[str] = set()
+_SAFE_MEMORY_CACHE_LIMIT = 1024
+
 
 def _luhn_valid(value: str) -> bool:
     digits = [int(character) for character in value if character.isdigit()]
@@ -84,6 +94,13 @@ def _luhn_valid(value: str) -> bool:
 
 def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
     """Reject secrets, PII, raw browser data, media, and unsafe URLs recursively."""
+    encoded = canonical_json(value)
+    digest = "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    if digest in _SAFE_MEMORY_DIGESTS:
+        return
+    # Validate the exact snapshot that produced the key. A caller mutating its
+    # dictionary during validation must not seed a cache entry for other bytes.
+    value = json.loads(encoded)
     if has_secret(value):
         fail("memory artifact contains a secret-like value", path)
 
@@ -136,6 +153,9 @@ def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
                     fail("memory URLs must exclude credentials, query, and fragment", item_path)
 
     walk(value, path)
+    if len(_SAFE_MEMORY_DIGESTS) >= _SAFE_MEMORY_CACHE_LIMIT:
+        _SAFE_MEMORY_DIGESTS.clear()
+    _SAFE_MEMORY_DIGESTS.add(digest)
 
 
 def validate_memory_namespace(value: Any, path: str = "$.namespace") -> dict[str, Any]:
