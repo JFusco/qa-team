@@ -1,0 +1,76 @@
+{
+  "kind": "reuse-correctness-review",
+  "runtimeCommit": "b2172485402cfcb533b9b86fff3ea9dd80d9ae01",
+  "decision": "Evaluate correctness and benefit independently; no elapsed-time target permits weakened coverage.",
+  "checks": [
+    {
+      "criterion": "Identical current coverage with fresh observations",
+      "evidence": [
+        "scripts/benchmark-connected-reuse.py: paired coverage digest/browser count equality",
+        "scripts/tests/browser/test_workflow_reuse_browser.py:test_exact_and_shared_steps_execute_fresh_browser_checks"
+      ],
+      "scope": "Connected exact/partial timing plus local Chromium regression"
+    },
+    {
+      "criterion": "A valid learning can still fail the current product check",
+      "evidence": [
+        "scripts/tests/browser/test_workflow_reuse_browser.py:test_valid_reuse_still_detects_current_product_mismatch"
+      ],
+      "observed": "Valid recipe expects Ready; real local fixture observes Pending; conformance fail and mismatched sealed receipt"
+    },
+    {
+      "criterion": "Stale/missing/expired/wrong-persona/ambiguous recipes do not silently compile",
+      "evidence": [
+        "scripts/tests/unit/test_workflow_reuse.py"
+      ],
+      "scope": "Deterministic regression; not a measured connected fallback scenario"
+    },
+    {
+      "criterion": "Content caches rescan mutation and do not hide forbidden parent fields",
+      "evidence": [
+        "scripts/tests/unit/test_memory_sanitization_cache.py",
+        "scripts/tests/unit/test_secret_scan_cache.py"
+      ],
+      "observed": "Bounded successful digest caches, frozen serialization, rejected changed/secret/forbidden data; exact secret rules in cache key"
+    },
+    {
+      "criterion": "Batching preserves execution and authority boundaries",
+      "evidence": [
+        "scripts/tests/unit/test_run_next_advance.py"
+      ],
+      "observed": "Fresh reducer each transition; local allowlist, Lead role and path checks; no browser calls during bookkeeping; changed state seal rejected; bounded loop and failures stop"
+    },
+    {
+      "criterion": "Worker inspection/recovery does not perform automatic advancement",
+      "evidence": [
+        "apps/qa-worker/test/browser-host.test.ts",
+        "apps/qa-worker/src/runtime.ts"
+      ],
+      "observed": "next remains reducer-only, advance used only normal execution; frozen pinned native integration stops before browser ownership"
+    },
+    {
+      "criterion": "Effort counts distinguish process reduction from logical validation",
+      "evidence": [
+        "scripts/qa_harness_lib/cli/advance.py",
+        "scripts/benchmark-connected-reuse.py"
+      ],
+      "observed": "No overlapping enclosing span; subprocess and native command counts separate; both lanes use advancement"
+    },
+    {
+      "criterion": "Test repair does not replace mouse coverage with keyboard coverage",
+      "evidence": [
+        "apps/qa-operations/e2e/operations.spec.ts"
+      ],
+      "observed": "Final tests retain normal mouse clicks plus separate keyboard cases; actual settled transform asserted before mouse clicks; no force, fixed sleeps, disabled animation, timeout increase or skipped test"
+    }
+  ],
+  "measurementLimitations": [
+    "One short read-only connected local application workflow, two serial role cases per trial.",
+    "Exact reuse replaces all three author steps; partial reuse replaces only the common first step and authors two new steps.",
+    "Known targets, actions and expected values are supplied to the constrained author; initial discovery and historical learning acquisition are excluded.",
+    "A cold lane receives the same isolated catalog/setup work but learning is off, controlling shared setup costs.",
+    "Full Operations import/review, interactive Lead effort, arbitrary large catalogs/workflows, changed-live-UI timing and provider monetary billing are not measured.",
+    "Five pairs are descriptive, not a general significance or performance guarantee; retain failures and earlier iterations."
+  ],
+  "reviewCorrection": "An intermediate keyboard-only substitution was reversed before delivery. Mouse and keyboard now remain separately covered."
+}

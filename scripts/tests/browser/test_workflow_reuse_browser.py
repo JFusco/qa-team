@@ -37,3 +37,35 @@ class WorkflowReuseBrowserTests(unittest.TestCase):
                     self.assertEqual(report['inputTokens'], None)
                     batch = runner.cli('run-next','--run-dir',run,'--evaluated-at',now())[0]
                     self.assertTrue(batch['actions'])
+
+
+    def test_valid_reuse_still_detects_current_product_mismatch(self):
+        # This local fixture currently says Pending. A valid remembered recipe
+        # expecting Ready must observe that mismatch rather than inherit a pass.
+        runner = RealExecutionSimplificationTests()
+        with BrowserFixture() as connection, tempfile.TemporaryDirectory() as tmp:
+            workflow = fixture_plan(connection)['workflows'][0]
+            step = workflow['steps'][0]
+            step['action'] = 'Inspect the current status.'
+            step['expected_state'] = 'Status is Ready.'
+            step['execution'] = [{
+                'operation_id': 'inspect-status', 'action': 'assert-text',
+                'target': {'kind': 'css', 'value': '#status'}, 'parameters': {'value': 'Ready'},
+                'expected': {'predicate': 'text-equals', 'value': 'Ready'},
+                'mutation': 'none', 'timeout_ms': 150,
+            }]
+            _, run, aid = runner.prepare_run(Path(tmp), connection, reuse_kind='exact', workflow_override=workflow)
+            result = runner.cli('execute-browser-queue', '--run-dir', run, '--assignment-id', aid, '--cdp-endpoint', connection['endpoint'], '--max-actions', '32')[-1]
+            self.assertEqual('expectation-mismatch', result['status'], result)
+            self.assertTrue(result['ok'])
+            summary = reuse_summary(run)
+            self.assertEqual(1, summary['compiled'])
+            self.assertEqual(2, summary['browserCalls'])
+            self.assertEqual('exercised', summary['decisions'][0]['executionStatus'])
+            self.assertEqual('fail', summary['decisions'][0]['productConformance'])
+            import qa_harness as qh
+            state = qh.read_json(run / 'orchestration/state.json')
+            actual = state['browser_calls'][-1]['after']
+            self.assertEqual('mismatched', actual['expectation_outcome'])
+            self.assertEqual({'predicate': 'text-equals', 'value': 'Pending'}, actual['observed'])
+            self.assertNotEqual('pass', qh.read_json(run / 'report.json').get('product_verdict'))

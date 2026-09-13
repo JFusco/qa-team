@@ -1,6 +1,8 @@
 """Fail-closed sanitization and shared normalization helpers."""
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
@@ -10,6 +12,7 @@ from urllib.parse import urlsplit
 from ..core import (
     RFC3339_RE,
     canonical_text,
+    canonical_json,
     expect_enum,
     expect_int,
     expect_keys,
@@ -70,6 +73,15 @@ _FORBIDDEN_FIELDS = {
 }
 _MEDIA_SUFFIXES = {".har", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".mov"}
 
+# Only successful, context-free sanitization is memoized. Retain digests, never
+# input values, and derive the digest again on every call so in-place mutation
+# cannot reuse an earlier result. This is process-local; it grants no artifact,
+# namespace, freshness, or execution authority.
+_SAFE_MEMORY_DIGESTS: set[str] = set()
+_SAFE_MEMORY_CACHE_LIMIT = 1024
+_SAFE_MEMORY_WALK_DIGESTS: set[str] = set()
+_SAFE_MEMORY_WALK_CACHE_LIMIT = 4096
+
 
 def _luhn_valid(value: str) -> bool:
     digits = [int(character) for character in value if character.isdigit()]
@@ -84,10 +96,26 @@ def _luhn_valid(value: str) -> bool:
 
 def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
     """Reject secrets, PII, raw browser data, media, and unsafe URLs recursively."""
+    encoded = canonical_json(value)
+    digest = "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    if digest in _SAFE_MEMORY_DIGESTS:
+        return
+    # Validate the exact snapshot that produced the key. A caller mutating its
+    # dictionary during validation must not seed a cache entry for other bytes.
+    value = json.loads(encoded)
     if has_secret(value):
         fail("memory artifact contains a secret-like value", path)
 
-    def walk(item: Any, item_path: str) -> None:
+    def walk(item: Any, item_path: str, item_digest: str | None = None) -> None:
+        # Different sealed wrappers often contain identical validated records.
+        # This cache covers only recursive field/value sanitization; the whole
+        # value still passes has_secret above. Parent field names are checked
+        # before visiting a child, so a safe value cannot legitimize a forbidden
+        # field. The caller cannot mutate this frozen JSON snapshot.
+        if item_digest is None:
+            item_digest = "sha256:" + hashlib.sha256(canonical_json(item).encode("utf-8")).hexdigest()
+        if item_digest in _SAFE_MEMORY_WALK_DIGESTS:
+            return
         if isinstance(item, dict):
             for raw_key, child in item.items():
                 key = str(raw_key)
@@ -134,8 +162,14 @@ def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
                 parsed = urlsplit(text)
                 if parsed.username or parsed.password or parsed.query or parsed.fragment:
                     fail("memory URLs must exclude credentials, query, and fragment", item_path)
+        if len(_SAFE_MEMORY_WALK_DIGESTS) >= _SAFE_MEMORY_WALK_CACHE_LIMIT:
+            _SAFE_MEMORY_WALK_DIGESTS.clear()
+        _SAFE_MEMORY_WALK_DIGESTS.add(item_digest)
 
-    walk(value, path)
+    walk(value, path, digest)
+    if len(_SAFE_MEMORY_DIGESTS) >= _SAFE_MEMORY_CACHE_LIMIT:
+        _SAFE_MEMORY_DIGESTS.clear()
+    _SAFE_MEMORY_DIGESTS.add(digest)
 
 
 def validate_memory_namespace(value: Any, path: str = "$.namespace") -> dict[str, Any]:
