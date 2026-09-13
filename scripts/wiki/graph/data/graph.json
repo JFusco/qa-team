@@ -2,13 +2,13 @@
   "version": 1,
   "wikiRoot": "wiki",
   "counts": {
-    "nodes": 74,
-    "edges": 208,
+    "nodes": 77,
+    "edges": 213,
     "byType": {
       "index": 3,
-      "journal": 33,
-      "plan": 34,
-      "topic": 4
+      "journal": 34,
+      "plan": 35,
+      "topic": 5
     }
   },
   "nodes": [
@@ -32,8 +32,8 @@
       "githubRefs": [],
       "bytes": 1978,
       "degree": 4,
-      "x": 0.985616,
-      "y": 0.169001,
+      "x": 0.986712,
+      "y": 0.162476,
       "size": 8
     },
     {
@@ -51,8 +51,8 @@
       ],
       "bytes": 2198,
       "degree": 4,
-      "x": 0.967733,
-      "y": 0.251978,
+      "x": 0.970186,
+      "y": 0.242362,
       "size": 8
     },
     {
@@ -63,8 +63,8 @@
       "githubRefs": [],
       "bytes": 1874,
       "degree": 4,
-      "x": 0.942877,
-      "y": 0.33314,
+      "x": 0.947203,
+      "y": 0.320634,
       "size": 8
     },
     {
@@ -82,8 +82,8 @@
       ],
       "bytes": 2193,
       "degree": 4,
-      "x": 0.911228,
-      "y": 0.411901,
+      "x": 0.917917,
+      "y": 0.396773,
       "size": 8
     },
     {
@@ -94,8 +94,8 @@
       "githubRefs": [],
       "bytes": 1602,
       "degree": 4,
-      "x": 0.873014,
-      "y": 0.487695,
+      "x": 0.882522,
+      "y": 0.470272,
       "size": 8
     },
     {
@@ -113,8 +113,8 @@
       ],
       "bytes": 4683,
       "degree": 8,
-      "x": 0.82851,
-      "y": 0.559975,
+      "x": 0.841254,
+      "y": 0.540641,
       "size": 8
     },
     {
@@ -125,8 +125,8 @@
       "githubRefs": [],
       "bytes": 4326,
       "degree": 4,
-      "x": 0.778036,
-      "y": 0.62822,
+      "x": 0.794387,
+      "y": 0.607412,
       "size": 8
     },
     {
@@ -144,8 +144,8 @@
       ],
       "bytes": 5690,
       "degree": 4,
-      "x": 0.721956,
-      "y": 0.691939,
+      "x": 0.742234,
+      "y": 0.670141,
       "size": 8
     },
     {
@@ -156,8 +156,8 @@
       "githubRefs": [],
       "bytes": 910,
       "degree": 2,
-      "x": 0.660675,
-      "y": 0.750672,
+      "x": 0.685142,
+      "y": 0.72841,
       "size": 8
     },
     {
@@ -168,8 +168,8 @@
       "githubRefs": [],
       "bytes": 3944,
       "degree": 4,
-      "x": 0.594633,
-      "y": 0.803997,
+      "x": 0.62349,
+      "y": 0.781831,
       "size": 8
     },
     {
@@ -187,8 +187,8 @@
       ],
       "bytes": 3061,
       "degree": 4,
-      "x": 0.524307,
-      "y": 0.851529,
+      "x": 0.557689,
+      "y": 0.83005,
       "size": 8
     },
     {
@@ -199,8 +199,8 @@
       "githubRefs": [],
       "bytes": 4700,
       "degree": 4,
-      "x": 0.450204,
-      "y": 0.892926,
+      "x": 0.488176,
+      "y": 0.872745,
       "size": 8
     },
     {
@@ -211,8 +211,8 @@
       "githubRefs": [],
       "bytes": 1799,
       "degree": 4,
-      "x": 0.372856,
-      "y": 0.927889,
+      "x": 0.415415,
+      "y": 0.909632,
       "size": 8
     },
     {
@@ -223,8 +223,8 @@
       "githubRefs": [],
       "bytes": 1194,
       "degree": 2,
-      "x": 0.292823,
-      "y": 0.956167,
+      "x": 0.339889,
+      "y": 0.940465,
       "size": 8
     },
     {
@@ -242,8 +242,8 @@
       ],
       "bytes": 4498,
       "degree": 4,
-      "x": 0.210679,
-      "y": 0.977555,
+      "x": 0.262102,
+      "y": 0.96504,
       "size": 8
     },
     {
@@ -261,8 +261,8 @@
       ],
       "bytes": 3924,
       "degree": 4,
-      "x": 0.127018,
-      "y": 0.9919,
+      "x": 0.18257,
+      "y": 0.983193,
       "size": 8
     },
     {
@@ -280,8 +280,8 @@
       ],
       "bytes": 4069,
       "degree": 4,
-      "x": 0.042441,
-      "y": 0.999099,
+      "x": 0.101823,
+      "y": 0.994803,
       "size": 8
     },
     {
@@ -292,8 +292,8 @@
       "githubRefs": [],
       "bytes": 2342,
       "degree": 4,
-      "x": -0.042441,
-      "y": 0.999099,
+      "x": 0.020399,
+      "y": 0.999792,
       "size": 8
     },
     {
@@ -311,8 +311,8 @@
       ],
       "bytes": 1875,
       "degree": 5,
-      "x": -0.127018,
-      "y": 0.9919,
+      "x": -0.061162,
+      "y": 0.998128,
       "size": 8
     },
     {
@@ -336,8 +336,8 @@
       ],
       "bytes": 2234,
       "degree": 4,
-      "x": -0.210679,
-      "y": 0.977555,
+      "x": -0.142315,
+      "y": 0.989821,
       "size": 8
     },
     {
@@ -355,8 +355,8 @@
       ],
       "bytes": 2099,
       "degree": 4,
-      "x": -0.292823,
-      "y": 0.956167,
+      "x": -0.222521,
+      "y": 0.974928,
       "size": 8
     },
     {
@@ -374,8 +374,8 @@
       ],
       "bytes": 1846,
       "degree": 4,
-      "x": -0.372856,
-      "y": 0.927889,
+      "x": -0.301246,
+      "y": 0.953546,
       "size": 8
     },
     {
@@ -393,8 +393,8 @@
       ],
       "bytes": 2748,
       "degree": 5,
-      "x": -0.450204,
-      "y": 0.892926,
+      "x": -0.377967,
+      "y": 0.925819,
       "size": 8
     },
     {
@@ -412,8 +412,8 @@
       ],
       "bytes": 2997,
       "degree": 3,
-      "x": -0.524307,
-      "y": 0.851529,
+      "x": -0.452172,
+      "y": 0.891931,
       "size": 8
     },
     {
@@ -431,8 +431,8 @@
       ],
       "bytes": 6548,
       "degree": 4,
-      "x": -0.594633,
-      "y": 0.803997,
+      "x": -0.523368,
+      "y": 0.852107,
       "size": 8
     },
     {
@@ -443,8 +443,8 @@
       "githubRefs": [],
       "bytes": 3814,
       "degree": 5,
-      "x": -0.660675,
-      "y": 0.750672,
+      "x": -0.591081,
+      "y": 0.806612,
       "size": 8
     },
     {
@@ -468,8 +468,8 @@
       ],
       "bytes": 4663,
       "degree": 4,
-      "x": -0.721956,
-      "y": 0.691939,
+      "x": -0.654861,
+      "y": 0.75575,
       "size": 8
     },
     {
@@ -480,8 +480,8 @@
       "githubRefs": [],
       "bytes": 3770,
       "degree": 2,
-      "x": -0.778036,
-      "y": 0.62822,
+      "x": -0.714282,
+      "y": 0.699858,
       "size": 8
     },
     {
@@ -492,8 +492,8 @@
       "githubRefs": [],
       "bytes": 3285,
       "degree": 2,
-      "x": -0.82851,
-      "y": 0.559975,
+      "x": -0.768951,
+      "y": 0.639308,
       "size": 8
     },
     {
@@ -511,8 +511,8 @@
       ],
       "bytes": 5530,
       "degree": 5,
-      "x": -0.873014,
-      "y": 0.487695,
+      "x": -0.818501,
+      "y": 0.574504,
       "size": 8
     },
     {
@@ -530,8 +530,8 @@
       ],
       "bytes": 5287,
       "degree": 4,
-      "x": -0.911228,
-      "y": 0.411901,
+      "x": -0.862605,
+      "y": 0.505877,
       "size": 8
     },
     {
@@ -542,8 +542,8 @@
       "githubRefs": [],
       "bytes": 1636,
       "degree": 3,
-      "x": -0.942877,
-      "y": 0.33314,
+      "x": -0.900969,
+      "y": 0.433884,
       "size": 8
     },
     {
@@ -554,8 +554,27 @@
       "githubRefs": [],
       "bytes": 2068,
       "degree": 5,
-      "x": -0.967733,
-      "y": 0.251978,
+      "x": -0.933337,
+      "y": 0.359003,
+      "size": 8
+    },
+    {
+      "id": "wiki/journal/2026-09-13-native-browser-observation-wait.md",
+      "label": "Native browser observation waits",
+      "type": "journal",
+      "aliases": [],
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-operations",
+          "kind": "issue",
+          "number": 6,
+          "url": "https://github.com/jfusco/qa-operations/issues/6"
+        }
+      ],
+      "bytes": 1597,
+      "degree": 3,
+      "x": -0.959493,
+      "y": 0.281733,
       "size": 8
     },
     {
@@ -566,8 +585,8 @@
       "githubRefs": [],
       "bytes": 2907,
       "degree": 2,
-      "x": 0.996397,
-      "y": 0.084806,
+      "x": 0.996673,
+      "y": 0.081509,
       "size": 12
     },
     {
@@ -578,8 +597,8 @@
       "githubRefs": [],
       "bytes": 1457,
       "degree": 4,
-      "x": -0.985616,
-      "y": 0.169001,
+      "x": -0.979264,
+      "y": 0.202588,
       "size": 8
     },
     {
@@ -587,24 +606,11 @@
       "label": "Align QA-team setup and quality gates with ai-orchestration",
       "type": "plan",
       "aliases": [],
-      "githubRefs": [
-        {
-          "repository": "jfusco/qa-team",
-          "kind": "issue",
-          "number": 1,
-          "url": "https://github.com/jfusco/qa-team/issues/1"
-        },
-        {
-          "repository": "jfusco/qa-team",
-          "kind": "pull-request",
-          "number": 5,
-          "url": "https://github.com/jfusco/qa-team/pull/5"
-        }
-      ],
+      "githubRefs": [],
       "bytes": 4973,
       "degree": 2,
-      "x": -0.996397,
-      "y": 0.084806,
+      "x": -0.992519,
+      "y": 0.122094,
       "size": 8
     },
     {
@@ -622,8 +628,8 @@
       ],
       "bytes": 2878,
       "degree": 4,
-      "x": -1,
-      "y": 0,
+      "x": -0.999168,
+      "y": 0.040789,
       "size": 8
     },
     {
@@ -634,8 +640,8 @@
       "githubRefs": [],
       "bytes": 2293,
       "degree": 4,
-      "x": -0.996397,
-      "y": -0.084806,
+      "x": -0.999168,
+      "y": -0.040789,
       "size": 8
     },
     {
@@ -646,8 +652,8 @@
       "githubRefs": [],
       "bytes": 1299,
       "degree": 4,
-      "x": -0.985616,
-      "y": -0.169001,
+      "x": -0.992519,
+      "y": -0.122094,
       "size": 8
     },
     {
@@ -658,8 +664,8 @@
       "githubRefs": [],
       "bytes": 1557,
       "degree": 4,
-      "x": -0.967733,
-      "y": -0.251978,
+      "x": -0.979264,
+      "y": -0.202588,
       "size": 8
     },
     {
@@ -677,8 +683,8 @@
       ],
       "bytes": 3974,
       "degree": 4,
-      "x": -0.942877,
-      "y": -0.33314,
+      "x": -0.959493,
+      "y": -0.281733,
       "size": 8
     },
     {
@@ -686,18 +692,11 @@
       "label": "Installable QA Skill with Workflow Discovery",
       "type": "plan",
       "aliases": [],
-      "githubRefs": [
-        {
-          "repository": "jfusco/qa-team",
-          "kind": "pull-request",
-          "number": 2,
-          "url": "https://github.com/jfusco/qa-team/pull/2"
-        }
-      ],
+      "githubRefs": [],
       "bytes": 6510,
       "degree": 2,
-      "x": -0.911228,
-      "y": -0.411901,
+      "x": -0.933337,
+      "y": -0.359003,
       "size": 8
     },
     {
@@ -708,8 +707,8 @@
       "githubRefs": [],
       "bytes": 3113,
       "degree": 4,
-      "x": -0.873014,
-      "y": -0.487695,
+      "x": -0.900969,
+      "y": -0.433884,
       "size": 8
     },
     {
@@ -720,8 +719,8 @@
       "githubRefs": [],
       "bytes": 1816,
       "degree": 4,
-      "x": -0.82851,
-      "y": -0.559975,
+      "x": -0.862605,
+      "y": -0.505877,
       "size": 8
     },
     {
@@ -732,8 +731,8 @@
       "githubRefs": [],
       "bytes": 1539,
       "degree": 4,
-      "x": -0.778036,
-      "y": -0.62822,
+      "x": -0.818501,
+      "y": -0.574504,
       "size": 8
     },
     {
@@ -744,8 +743,8 @@
       "githubRefs": [],
       "bytes": 9068,
       "degree": 4,
-      "x": -0.721956,
-      "y": -0.691939,
+      "x": -0.768951,
+      "y": -0.639308,
       "size": 8
     },
     {
@@ -756,8 +755,8 @@
       "githubRefs": [],
       "bytes": 5612,
       "degree": 4,
-      "x": -0.660675,
-      "y": -0.750672,
+      "x": -0.714282,
+      "y": -0.699858,
       "size": 8
     },
     {
@@ -768,8 +767,8 @@
       "githubRefs": [],
       "bytes": 3200,
       "degree": 6,
-      "x": -0.594633,
-      "y": -0.803997,
+      "x": -0.654861,
+      "y": -0.75575,
       "size": 8
     },
     {
@@ -780,8 +779,8 @@
       "githubRefs": [],
       "bytes": 1616,
       "degree": 4,
-      "x": -0.524307,
-      "y": -0.851529,
+      "x": -0.591081,
+      "y": -0.806612,
       "size": 8
     },
     {
@@ -792,8 +791,8 @@
       "githubRefs": [],
       "bytes": 6239,
       "degree": 4,
-      "x": -0.450204,
-      "y": -0.892926,
+      "x": -0.523368,
+      "y": -0.852107,
       "size": 8
     },
     {
@@ -804,8 +803,8 @@
       "githubRefs": [],
       "bytes": 4043,
       "degree": 4,
-      "x": -0.372856,
-      "y": -0.927889,
+      "x": -0.452172,
+      "y": -0.891931,
       "size": 8
     },
     {
@@ -816,8 +815,8 @@
       "githubRefs": [],
       "bytes": 5823,
       "degree": 4,
-      "x": -0.292823,
-      "y": -0.956167,
+      "x": -0.377967,
+      "y": -0.925819,
       "size": 8
     },
     {
@@ -828,8 +827,8 @@
       "githubRefs": [],
       "bytes": 2643,
       "degree": 4,
-      "x": -0.210679,
-      "y": -0.977555,
+      "x": -0.301246,
+      "y": -0.953546,
       "size": 8
     },
     {
@@ -847,8 +846,8 @@
       ],
       "bytes": 17130,
       "degree": 5,
-      "x": -0.127018,
-      "y": -0.9919,
+      "x": -0.222521,
+      "y": -0.974928,
       "size": 8
     },
     {
@@ -859,8 +858,8 @@
       "githubRefs": [],
       "bytes": 1169,
       "degree": 4,
-      "x": -0.042441,
-      "y": -0.999099,
+      "x": -0.142315,
+      "y": -0.989821,
       "size": 8
     },
     {
@@ -871,8 +870,8 @@
       "githubRefs": [],
       "bytes": 1156,
       "degree": 4,
-      "x": 0.042441,
-      "y": -0.999099,
+      "x": -0.061162,
+      "y": -0.998128,
       "size": 8
     },
     {
@@ -883,8 +882,8 @@
       "githubRefs": [],
       "bytes": 1190,
       "degree": 4,
-      "x": 0.127018,
-      "y": -0.9919,
+      "x": 0.020399,
+      "y": -0.999792,
       "size": 8
     },
     {
@@ -895,8 +894,8 @@
       "githubRefs": [],
       "bytes": 6799,
       "degree": 4,
-      "x": 0.210679,
-      "y": -0.977555,
+      "x": 0.101823,
+      "y": -0.994803,
       "size": 8
     },
     {
@@ -907,8 +906,8 @@
       "githubRefs": [],
       "bytes": 10332,
       "degree": 4,
-      "x": 0.292823,
-      "y": -0.956167,
+      "x": 0.18257,
+      "y": -0.983193,
       "size": 8
     },
     {
@@ -926,8 +925,8 @@
       ],
       "bytes": 5471,
       "degree": 3,
-      "x": 0.372856,
-      "y": -0.927889,
+      "x": 0.262102,
+      "y": -0.96504,
       "size": 8
     },
     {
@@ -938,8 +937,8 @@
       "githubRefs": [],
       "bytes": 1349,
       "degree": 4,
-      "x": 0.450204,
-      "y": -0.892926,
+      "x": 0.339889,
+      "y": -0.940465,
       "size": 8
     },
     {
@@ -950,8 +949,8 @@
       "githubRefs": [],
       "bytes": 1520,
       "degree": 4,
-      "x": 0.524307,
-      "y": -0.851529,
+      "x": 0.415415,
+      "y": -0.909632,
       "size": 8
     },
     {
@@ -969,8 +968,8 @@
       ],
       "bytes": 5608,
       "degree": 5,
-      "x": 0.594633,
-      "y": -0.803997,
+      "x": 0.488176,
+      "y": -0.872745,
       "size": 8
     },
     {
@@ -981,8 +980,8 @@
       "githubRefs": [],
       "bytes": 4779,
       "degree": 4,
-      "x": 0.660675,
-      "y": -0.750672,
+      "x": 0.557689,
+      "y": -0.83005,
       "size": 8
     },
     {
@@ -993,8 +992,8 @@
       "githubRefs": [],
       "bytes": 1643,
       "degree": 3,
-      "x": 0.721956,
-      "y": -0.691939,
+      "x": 0.62349,
+      "y": -0.781831,
       "size": 8
     },
     {
@@ -1005,8 +1004,8 @@
       "githubRefs": [],
       "bytes": 2064,
       "degree": 3,
-      "x": 0.778036,
-      "y": -0.62822,
+      "x": 0.685142,
+      "y": -0.72841,
       "size": 8
     },
     {
@@ -1017,8 +1016,8 @@
       "githubRefs": [],
       "bytes": 858,
       "degree": 4,
-      "x": 0.82851,
-      "y": -0.559975,
+      "x": 0.742234,
+      "y": -0.670141,
       "size": 8
     },
     {
@@ -1029,8 +1028,20 @@
       "githubRefs": [],
       "bytes": 1334,
       "degree": 3,
-      "x": 0.873014,
-      "y": -0.487695,
+      "x": 0.794387,
+      "y": -0.607412,
+      "size": 8
+    },
+    {
+      "id": "wiki/plans/2026-09-13-wait-for-native-browser-observations-after-one-action-c657deb670.md",
+      "label": "Wait for native browser observations after one action",
+      "type": "plan",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1192,
+      "degree": 3,
+      "x": 0.841254,
+      "y": -0.540641,
       "size": 8
     },
     {
@@ -1062,24 +1073,12 @@
           "kind": "issue",
           "number": 48,
           "url": "https://github.com/jfusco/qa-team/issues/48"
-        },
-        {
-          "repository": "jfusco/qa-team",
-          "kind": "pull-request",
-          "number": 2,
-          "url": "https://github.com/jfusco/qa-team/pull/2"
-        },
-        {
-          "repository": "jfusco/qa-team",
-          "kind": "pull-request",
-          "number": 5,
-          "url": "https://github.com/jfusco/qa-team/pull/5"
         }
       ],
-      "bytes": 14745,
-      "degree": 36,
-      "x": 0.911228,
-      "y": -0.411901,
+      "bytes": 15179,
+      "degree": 37,
+      "x": 0.882522,
+      "y": -0.470272,
       "size": 12
     },
     {
@@ -1104,8 +1103,8 @@
       ],
       "bytes": 2654,
       "degree": 6,
-      "x": 0.942877,
-      "y": -0.33314,
+      "x": 0.917917,
+      "y": -0.396773,
       "size": 8
     },
     {
@@ -1123,8 +1122,20 @@
       ],
       "bytes": 8701,
       "degree": 14,
-      "x": 0.967733,
-      "y": -0.251978,
+      "x": 0.947203,
+      "y": -0.320634,
+      "size": 8
+    },
+    {
+      "id": "wiki/topics/native-browser-observation.md",
+      "label": "Native browser observation timing",
+      "type": "topic",
+      "aliases": [],
+      "githubRefs": [],
+      "bytes": 1016,
+      "degree": 3,
+      "x": 0.970186,
+      "y": -0.242362,
       "size": 8
     },
     {
@@ -1142,8 +1153,8 @@
       ],
       "bytes": 3505,
       "degree": 13,
-      "x": 0.985616,
-      "y": -0.169001,
+      "x": 0.986712,
+      "y": -0.162476,
       "size": 8
     },
     {
@@ -1154,8 +1165,8 @@
       "githubRefs": [],
       "bytes": 40361,
       "degree": 80,
-      "x": 0.996397,
-      "y": -0.084806,
+      "x": 0.996673,
+      "y": -0.081509,
       "size": 8
     }
   ],
@@ -1756,6 +1767,13 @@
       "relation": "link"
     },
     {
+      "id": "6eb811964c44cd9f",
+      "source": "wiki/journal/2026-09-13-native-browser-observation-wait.md",
+      "target": "wiki/plans/2026-09-13-wait-for-native-browser-observations-after-one-action-c657deb670.md",
+      "type": "plan",
+      "relation": "plan"
+    },
+    {
       "id": "6ee6bc5c031fab17",
       "source": "wiki/plans/2026-09-03-installable-qa-skill-with-workflow-discovery-6c7d217799.md",
       "target": "wiki/topics/qa-team-architecture.md",
@@ -1829,6 +1847,13 @@
       "id": "74910e82d230cf93",
       "source": "wiki/plans/INDEX.md",
       "target": "wiki/plans/2026-09-03-harden-draft-authorization-and-discovery-cleanup-closeout-8b2c3df523.md",
+      "type": "link",
+      "relation": "link"
+    },
+    {
+      "id": "750d54e321c02224",
+      "source": "wiki/plans/INDEX.md",
+      "target": "wiki/plans/2026-09-13-wait-for-native-browser-observations-after-one-action-c657deb670.md",
       "type": "link",
       "relation": "link"
     },
@@ -2176,11 +2201,25 @@
       "relation": "topic"
     },
     {
+      "id": "b28aeed903285e79",
+      "source": "wiki/journal/2026-09-13-native-browser-observation-wait.md",
+      "target": "wiki/topics/native-browser-observation.md",
+      "type": "topic",
+      "relation": "topic"
+    },
+    {
       "id": "b2cb474ad6d9a691",
       "source": "wiki/journal/2026-09-05-qa-team-orchestration-and-handoff-upgrade.md",
       "target": "wiki/topics/qa-team-architecture.md",
       "type": "link",
       "relation": "link"
+    },
+    {
+      "id": "b37a61f83abdef05",
+      "source": "wiki/plans/2026-09-13-wait-for-native-browser-observations-after-one-action-c657deb670.md",
+      "target": "wiki/topics/native-browser-observation.md",
+      "type": "topic",
+      "relation": "topic"
     },
     {
       "id": "b54e061fc3447d47",
@@ -2615,6 +2654,13 @@
       "target": "wiki/plans/2026-09-03-make-qa-closeout-actionable-and-provider-aware-78319c471c.md",
       "type": "plan",
       "relation": "plan"
+    },
+    {
+      "id": "faacd394def1b7ab",
+      "source": "wiki/topics/native-browser-observation.md",
+      "target": "wiki/journal/2026-09-13-native-browser-observation-wait.md",
+      "type": "link",
+      "relation": "link"
     }
   ]
 }
