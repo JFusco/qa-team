@@ -11,7 +11,7 @@ from ..core import (
     expect_stable_id,
     validate_agent_identity,
 )
-from .records import validate_memory_record
+from .records import memory_record_source_run_ids, validate_memory_record
 
 __all__ = [
     "build_learning_trace",
@@ -142,9 +142,7 @@ def build_learning_trace(
                 path=entry["memory_id"],
             )
         target = agents[entry["assignment_id"]]
-        for source_run_id in sorted(
-            {item["run_id"] for item in record["observations"]}
-        ):
+        for source_run_id in memory_record_source_run_ids(record):
             trace.append(
                 _trace_row(
                     source_run_id=source_run_id,
@@ -159,9 +157,7 @@ def build_learning_trace(
     lead = _fixed_target("qa-lead", "lead")
     for match in selection.get("lead_only_matches", []):
         record = records[match["record"]["memory_id"]]
-        for source_run_id in sorted(
-            {item["run_id"] for item in record["observations"]}
-        ):
+        for source_run_id in memory_record_source_run_ids(record):
             trace.append(
                 _trace_row(
                     source_run_id=source_run_id,

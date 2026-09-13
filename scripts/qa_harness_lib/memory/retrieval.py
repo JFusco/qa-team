@@ -16,6 +16,7 @@ from .constants import (
     SELECTOR_SCORE,
 )
 from .record_binding import project_memory_selection
+from .records import project_memory_record_for_delivery
 from .security import (
     empty_selectors,
     normalize_limits,
@@ -451,8 +452,25 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
 
     result = build_result()
     while selected and len(canonical_json(result).encode("utf-8")) > query_value["limits"]["max_bytes"]:
-        selected.pop()
-        diagnostics["omitted_by_byte_cap"] += 1
+        projectable = [
+            item for item in selected
+            if len(item["record"]["observations"]) > 1
+            and item["record"].get("delivery_projection") is None
+        ]
+        if projectable:
+            largest = max(
+                projectable,
+                key=lambda item: (
+                    len(canonical_json(item["record"]).encode("utf-8")),
+                    item["record"]["memory_id"],
+                ),
+            )
+            largest["record"] = project_memory_record_for_delivery(
+                largest["record"]
+            )
+        else:
+            selected.pop()
+            diagnostics["omitted_by_byte_cap"] += 1
         for index, item in enumerate(selected):
             item["rank"] = index + 1
         result = build_result()

@@ -21,7 +21,7 @@ function git(args) {
 
 function validateReleaseCommit({ subject, body }) {
   const failures = [];
-  if (BREAKING_BODY.test(body)) {
+  if (BREAKING_BODY.test(body) && !BREAKING_HEADER.test(subject)) {
     failures.push(
       "release commits must declare breaking changes with ! in the conventional subject",
     );

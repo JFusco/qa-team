@@ -360,6 +360,84 @@ def retrieve(query_path: Path, memory_dir: Path, output: Path) -> dict[str, Any]
 
 
 class MemoryRetrievalTests(unittest.TestCase):
+    def test_grown_record_is_projected_without_losing_catalog_authority(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            memory_dir = root / "memory"
+            plan = qh.validate_plan(plan_fixture(mode="off"))
+            record = memory_record("finding-history", plan, suffix="grown")
+            source_observation = record["observations"][0]
+            observations = []
+            for index in range(30):
+                observation = {
+                    **source_observation,
+                    "observation_id": qh.digest(
+                        "qao",
+                        {"source": source_observation["observation_id"], "index": index},
+                    ),
+                    "run_id": f"checkout-run-history-{index:02d}",
+                }
+                observations.append(qh.seal_artifact({
+                    key: value for key, value in observation.items()
+                    if key != "content_digest"
+                }))
+            record["observations"] = sorted(
+                observations, key=lambda item: item["observation_id"]
+            )
+            record = qh.seal_artifact({
+                key: value for key, value in record.items()
+                if key != "content_digest"
+            })
+            self.assertGreater(
+                len(qh.canonical_json(record).encode("utf-8")), 24_576
+            )
+            initialize_catalog(memory_dir, records=[record])
+
+            query_path = make_query(
+                root, memory_dir, plan=plan, max_bytes=24_576, name="grown"
+            )
+            results = retrieve(query_path, memory_dir, root / "results.json")
+            repeated = retrieve(query_path, memory_dir, root / "results-repeated.json")
+
+            self.assertEqual(results, repeated)
+            self.assertEqual("matched", results["status"])
+            self.assertEqual(0, results["diagnostics"]["omitted_by_byte_cap"])
+            self.assertEqual(1, len(results["matches"]))
+            projected = results["matches"][0]["record"]
+            self.assertEqual(1, len(projected["observations"]))
+            self.assertEqual(
+                record["content_digest"],
+                projected["delivery_projection"]["source_record_digest"],
+            )
+            self.assertEqual(
+                30,
+                projected["delivery_projection"]["source_observation_count"],
+            )
+            self.assertEqual(
+                sorted(item["run_id"] for item in record["observations"]),
+                projected["delivery_projection"]["source_run_ids"],
+            )
+            self.assertLessEqual(
+                len(qh.canonical_json(results).encode("utf-8")), 24_576
+            )
+
+            selection = qh.bind_memory(plan, results)
+            packets = qh.build_agent_packets(plan, selection)
+            packet = next(
+                item for item in packets["packets"]
+                if item["assignment_id"] == "functional-a"
+            )
+            delivered = packet["memory"]["records"][0]["record"]
+            self.assertEqual(projected["content_digest"], delivered["content_digest"])
+            tampered = copy.deepcopy(delivered)
+            tampered["delivery_projection"]["source_observation_count"] = 17
+            with self.assertRaises(qh.HarnessError):
+                qh.validate_memory_record(tampered)
+
+            catalog = MemoryStore(str(memory_dir), results["namespace"]).load()
+            self.assertEqual(record["content_digest"], catalog["records"][0]["content_digest"])
+            self.assertEqual(30, len(catalog["records"][0]["observations"]))
+
     def test_empty_catalog_reports_explicit_status_at_minimum_byte_budget(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -18,6 +18,7 @@ from qa_harness_lib.memory.feedback import (
 )
 from qa_harness_lib.memory.effects import memory_effect_for_binding
 from qa_harness_lib.memory.configuration import validate_learning_session
+from qa_harness_lib.memory.records import project_memory_record_for_delivery
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_knowledge
 from scripts.tests.unit.harness_result_fixtures import (
@@ -112,14 +113,18 @@ def _selection(
 
 
 def _completed_authority(
-    *, with_record: bool = True, memory_kind: str = "finding-history"
+    *, with_record: bool = True, memory_kind: str = "finding-history",
+    project_record: bool = False,
 ) -> dict[str, Any]:
     plan = _plan()
     case_id = "checkout.rapid-submit.desktop"
+    record = memory_record(memory_kind, plan, suffix="delivered")
+    if project_record:
+        record = project_memory_record_for_delivery(record)
     selection = _selection(plan, {
         case_id: [
             _match(
-                memory_record(memory_kind, plan, suffix="delivered"),
+                record,
                 rank=1,
                 target_case_ids=[case_id],
             )
@@ -177,6 +182,30 @@ def _completed_authority(
 
 
 class MemoryPacketDeliveryV2Tests(unittest.TestCase):
+    def test_projected_record_feedback_retains_full_source_lineage(self) -> None:
+        authority = _completed_authority(
+            memory_kind="flaky-path", project_record=True
+        )
+        projected = authority["selection"]["selections"][0]["memories"][0]["record"]
+        source_run_ids = projected["delivery_projection"]["source_run_ids"]
+
+        self.assertEqual(
+            projected["content_digest"],
+            authority["feedback_entry"]["record_digest"],
+        )
+        report, _ = qh.finalize_run(
+            authority["plan"],
+            authority["ledger"],
+            authority["manifest"],
+            None,
+            memory_selection=authority["selection"],
+            agent_packet_index=authority["packet_index"],
+            agent_packets=authority["packet_set"],
+            handoff_validation_receipts=authority["receipts"],
+            memory_feedback=authority["feedback"],
+        )
+        self.assertEqual(source_run_ids, report["learning"]["source_run_ids"])
+
     def test_exact_known_console_annotation_derives_use_impact_and_witnesses(self) -> None:
         authority = _completed_authority(memory_kind="known-console-noise")
         plan = authority["plan"]

@@ -24,6 +24,7 @@ from .delivery import (
     packet_rows,
 )
 from .learning_identity import project_target_agents
+from .records import memory_record_source_run_ids
 from .promotion_policy import (
     promotion_basis_requires_review,
     workflow_promotion_basis,
@@ -107,11 +108,11 @@ def _specialist_source_runs(
     rows: list[dict[str, Any]], delivered_ids: set[str]
 ) -> set[str]:
     return {
-        observation["run_id"]
+        source_run_id
         for packet in rows
         for record_row in packet.get("memory", {}).get("records", [])
         if record_row["memory_id"] in delivered_ids
-        for observation in record_row["record"]["observations"]
+        for source_run_id in memory_record_source_run_ids(record_row["record"])
     }
 
 
@@ -153,9 +154,9 @@ def summarize_memory_learning(
         for source_run_id in row["source_run_ids"]
     )
     source_run_ids.update(
-        observation["run_id"]
+        source_run_id
         for match in lead_matches
-        for observation in match["record"]["observations"]
+        for source_run_id in memory_record_source_run_ids(match["record"])
     )
     target_case_ids = sorted(
         {row["case_id"] for row in specialist_bindings}

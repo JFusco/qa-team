@@ -11,6 +11,7 @@ from .constants import (
     EXACT_SELECTOR_FIELDS,
     SELECTOR_SCORE,
 )
+from .records import memory_record_source_run_ids
 from .security import empty_selectors, normalize_selectors, timestamp_value
 
 __all__ = ["project_memory_selection"]
@@ -79,7 +80,7 @@ def _binding_score(
             score += weight
     if not [field for field in matched if field != "memory_kinds"]:
         return 0, []
-    distinct_runs = len({item["run_id"] for item in record["observations"]})
+    distinct_runs = len(memory_record_source_run_ids(record))
     score += min(250, max(0, distinct_runs - 1) * 50)
     age_days = max(
         0,

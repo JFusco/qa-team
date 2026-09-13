@@ -27,6 +27,7 @@ from ..core import (
     validate_action_observation,
 )
 from .security import timestamp_value, validate_timestamp
+from .records import memory_record_source_run_ids
 
 MAPPER_MEMORY_STATUSES = {
     "disabled",
@@ -100,9 +101,7 @@ def _delivery(match: Mapping[str, Any], probes: Sequence[Mapping[str, Any]]) -> 
         "memory_kind": record["memory_kind"],
         "record_digest": record["content_digest"],
         "match_digest": document_digest(dict(match)),
-        "source_run_ids": sorted(
-            {observation["run_id"] for observation in record["observations"]}
-        ),
+        "source_run_ids": memory_record_source_run_ids(record),
         "probe_action_ids": sorted(
             row["action_id"]
             for row in probes
