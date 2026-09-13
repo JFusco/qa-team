@@ -563,8 +563,27 @@
       "label": "Native browser cancellation reconciliation",
       "type": "journal",
       "aliases": [],
-      "githubRefs": [],
-      "bytes": 1418,
+      "githubRefs": [
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 53,
+          "url": "https://github.com/jfusco/qa-team/issues/53"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 54,
+          "url": "https://github.com/jfusco/qa-team/issues/54"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 55,
+          "url": "https://github.com/jfusco/qa-team/issues/55"
+        }
+      ],
+      "bytes": 1621,
       "degree": 3,
       "x": -0.92388,
       "y": 0.382683,
@@ -581,9 +600,27 @@
           "kind": "issue",
           "number": 6,
           "url": "https://github.com/jfusco/qa-operations/issues/6"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 53,
+          "url": "https://github.com/jfusco/qa-team/issues/53"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 54,
+          "url": "https://github.com/jfusco/qa-team/issues/54"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "issue",
+          "number": 55,
+          "url": "https://github.com/jfusco/qa-team/issues/55"
         }
       ],
-      "bytes": 2204,
+      "bytes": 2407,
       "degree": 4,
       "x": -0.951057,
       "y": 0.309017,

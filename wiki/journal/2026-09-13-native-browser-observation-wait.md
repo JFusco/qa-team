@@ -2,6 +2,8 @@
 title: Native browser observation waits
 plans: [2026-09-13-wait-for-native-browser-observations-after-one-action-c657deb670.md]
 topics: [native-browser-observation]
+issue: "https://github.com/jfusco/qa-team/issues/53"
+issues: ["https://github.com/jfusco/qa-team/issues/53", "https://github.com/jfusco/qa-team/issues/54", "https://github.com/jfusco/qa-team/issues/55"]
 ---
 # Native browser observation waits
 
