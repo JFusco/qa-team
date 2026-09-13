@@ -1,6 +1,8 @@
 ---
 topics: [workflow-reuse-and-effort]
 plans: [2026-09-13-make-learning-reduce-repeated-qa-work-a8b8659f24.md]
+issue: "https://github.com/jfusco/qa-team/issues/67"
+issues: ["https://github.com/jfusco/qa-team/issues/67"]
 ---
 # Reuse procedures without repeating model authoring
 
