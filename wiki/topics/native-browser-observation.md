@@ -8,3 +8,5 @@ A typed browser action executes once. Its read-only expected predicate may settl
 An unmet expectation returns the last actual observed value. A missing initial observation, lost target, or forbidden origin remains a host failure. The native executor and binding/receipt authority are unchanged.
 
 The integration reproduction occurred in QA Operations' `connected-native-loop-a`: the click returned the old `/projects` URL before the project detail route loaded. That attempt remains stopped and cannot be reclassified as a completed live run. See the [implementation record](../journal/2026-09-13-native-browser-observation-wait.md).
+
+The queue returns an explicit `released` status after the native release-confirm command succeeds. Its supervising worker must still validate the completed lane, absent binding, and absent open call; a successful transport response alone does not establish a product verdict.

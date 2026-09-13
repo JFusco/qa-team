@@ -150,3 +150,23 @@ class PlaywrightHostTests(unittest.TestCase):
         self.assertNotEqual('Never present', result['observed']['value'])
         self.assertGreaterEqual(time.monotonic() - started, 0.1)
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_native_queue_returns_after_confirmed_release_with_exact_receipts(self):
+        import tempfile
+        from scripts.tests.browser.browser_queue_fixture import prepare_browser_run
+        with tempfile.TemporaryDirectory() as directory:
+            run, assignment_id = prepare_browser_run(directory, self.connection)
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                'execute-browser-queue', '--run-dir', str(run), '--assignment-id', assignment_id,
+                '--cdp-endpoint', self.connection['endpoint']], capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            status = json.loads(result.stdout)
+            self.assertEqual('released', status['status'])
+            self.assertEqual(3, status['completed_actions'])
+            state = json.loads((run / 'orchestration/state.json').read_text())
+            lane = next(row for row in state['assignment_lanes'] if row['assignment_id'] == assignment_id)
+            self.assertEqual('completed', lane['status'])
+            self.assertIsNone(lane['binding_id'])
+            self.assertIsNone(lane['open_call_id'])
+            self.assertEqual(3, len(state['browser_calls']))
+            self.assertTrue(all(row['after']['observed'] == row['before']['execution_action']['expected'] for row in state['browser_calls']))
