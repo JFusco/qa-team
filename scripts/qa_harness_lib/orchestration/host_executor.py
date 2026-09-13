@@ -100,6 +100,12 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
                 "release-request-required", "release-confirm-required",
             }:
                 invoke(action)
+                if action['reason_code'] == 'release-confirm-required':
+                    # A completed lane is no longer selectable by the reducer.
+                    # Return its actual release instead of requesting it again.
+                    emit({'ok': True, 'status': 'released', 'assignment_id': args.assignment_id,
+                          'completed_actions': completed})
+                    return 0
                 continue
             host_input_reasons = {
                 "browser-binding-open-required", "browser-binding-revocation-required",

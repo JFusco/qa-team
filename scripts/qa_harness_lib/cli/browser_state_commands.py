@@ -325,9 +325,13 @@ def revoke_browser_binding(args: Any, emit: Emit) -> int:
             "browser binding revocation belongs to another run",
             "browser_binding_revocation.run_id",
         )
-    if revocation["reason"] not in {"assignment-complete", "fallback"}:
+    if revocation["reason"] not in {
+        "assignment-complete",
+        "fallback",
+        "run-cancelled",
+    }:
         fail(
-            "public binding revocation requires assignment-complete or fallback",
+            "public binding revocation requires assignment-complete, fallback, or run-cancelled",
             "browser_binding_revocation.reason",
         )
     _, expected_revision, expected_digest = _binding_lane_guard(
@@ -369,6 +373,52 @@ def revoke_browser_binding(args: Any, emit: Emit) -> int:
                     f"{lane['revision'] + 1}"
                 ),
             )
+        elif revocation["reason"] == "run-cancelled":
+            blocker_id = f"run-cancelled-{assignment_id}"
+            if any(
+                item["blocker_id"] == blocker_id for item in current["blockers"]
+            ):
+                fail(
+                    "run cancellation blocker already exists",
+                    "browser_binding_revocation.reason",
+                )
+            current["blockers"].append(
+                {
+                    "blocker_id": blocker_id,
+                    "domain": "qa-orchestration",
+                    "code": "run-cancelled",
+                    "phase": "browser-execution",
+                    "recoverability": "terminal",
+                    "evidence_ids": revocation["evidence_ids"],
+                    "attempt_lineage_id": next(
+                        item["attempt_lineage_id"]
+                        for item in current["assignment_locks"]
+                        if item["assignment_id"] == assignment_id
+                    ),
+                    "details": (
+                        "The provider confirmed revocation after the run stopped. "
+                        "This assignment remains blocked and cannot be reused."
+                    ),
+                }
+            )
+            next_lane = dict(lane)
+            next_lane.pop("content_digest", None)
+            next_lane.update(
+                {
+                    "revision": lane["revision"] + 1,
+                    "status": "blocked",
+                    "worker_ref_digest": None,
+                    "binding_id": None,
+                    "binding_generation": None,
+                    "recovery_attempts": 0,
+                    "blocker_id": blocker_id,
+                    "last_transition_id": (
+                        f"binding-revoke-cancelled-{assignment_id}-"
+                        f"{lane['revision'] + 1}"
+                    ),
+                }
+            )
+            next_lane = validate_assignment_lane(seal_artifact(next_lane))
         else:
             next_lane = dict(lane)
             next_lane.pop("content_digest", None)

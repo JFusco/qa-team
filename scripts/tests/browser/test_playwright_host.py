@@ -19,7 +19,9 @@ const {chromium} = require('@playwright/test');
 (async () => {
   const server = http.createServer((req, res) => {
     res.writeHead(200, {'Content-Type': 'text/html'});
-    res.end('<html><body><label>Name<input aria-label="Name"></label><button onclick="this.textContent=\'Saved\'">Save</button><p>Real fixture</p></body></html>');
+    res.end(`<html><body><label>Name<input aria-label="Name"></label><button onclick="this.textContent='Saved'">Save</button><p>Real fixture</p>
+      <button onclick="document.querySelector('#count').textContent=String(Number(document.querySelector('#count').textContent)+1);setTimeout(()=>{history.pushState({},'', '/settled');document.querySelector('#status').textContent='Ready';},250)">Navigate later</button>
+      <p id="count">0</p><p id="status">Pending</p></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -45,7 +47,7 @@ class BrowserFixture:
         self.process = subprocess.Popen(
             ['node', '-e', FIXTURE], cwd=ROOT, stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            env={**os.environ, 'PLAYWRIGHT_BROWSERS_PATH': '0'},
+            env={**os.environ, 'PLAYWRIGHT_BROWSERS_PATH': os.environ.get('PLAYWRIGHT_BROWSERS_PATH', '0')},
         )
         with selectors.DefaultSelector() as selector:
             selector.register(self.process.stdout, selectors.EVENT_READ)
@@ -128,3 +130,43 @@ class PlaywrightHostTests(unittest.TestCase):
                 other.call('attach', endpoint=self.connection['endpoint'], target_id='not-the-tab', allowed_origins=[self.connection['origin']])
         finally:
             other.close()
+
+    def test_async_navigation_waits_for_observation_without_repeating_click(self):
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        result = self.operation('click', {'kind': 'role', 'role': 'button', 'name': 'Navigate later', 'exact': True}, {'predicate': 'url-equals', 'value': '/settled'})
+        self.assertEqual('/settled', result['observed']['value'])
+        count = self.operation('assert-text', {'kind': 'css', 'value': '#count'}, {'predicate': 'text-equals', 'value': '1'})
+        self.assertEqual('1', count['observed']['value'])
+
+    def test_unmet_expectation_returns_actual_value_after_bounded_wait(self):
+        import time
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        started = time.monotonic()
+        result = self.host.call('execute', action={
+            'action': 'assert-text', 'target': {'kind': 'css', 'value': '#status'},
+            'expected': {'predicate': 'text-equals', 'value': 'Never present'},
+            'parameters': {}, 'timeout_ms': 150, 'mutation': 'none',
+        })
+        self.assertNotEqual('Never present', result['observed']['value'])
+        self.assertGreaterEqual(time.monotonic() - started, 0.1)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_native_queue_returns_after_confirmed_release_with_exact_receipts(self):
+        import tempfile
+        from scripts.tests.browser.browser_queue_fixture import prepare_browser_run
+        with tempfile.TemporaryDirectory() as directory:
+            run, assignment_id = prepare_browser_run(directory, self.connection)
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                'execute-browser-queue', '--run-dir', str(run), '--assignment-id', assignment_id,
+                '--cdp-endpoint', self.connection['endpoint']], capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            status = json.loads(result.stdout)
+            self.assertEqual('released', status['status'])
+            self.assertEqual(3, status['completed_actions'])
+            state = json.loads((run / 'orchestration/state.json').read_text())
+            lane = next(row for row in state['assignment_lanes'] if row['assignment_id'] == assignment_id)
+            self.assertEqual('completed', lane['status'])
+            self.assertIsNone(lane['binding_id'])
+            self.assertIsNone(lane['open_call_id'])
+            self.assertEqual(3, len(state['browser_calls']))
+            self.assertTrue(all(row['after']['observed'] == row['before']['execution_action']['expected'] for row in state['browser_calls']))

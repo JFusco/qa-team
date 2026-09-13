@@ -2,6 +2,7 @@
 /** Exact-tab Playwright JSON-lines bridge. No source strings or selectors are evaluated. */
 import readline from 'node:readline';
 import { createRequire } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -87,6 +88,7 @@ async function execute(request) {
   if (action.action === 'navigate' && !inScope(targetUrl)) throw new Error('Navigation is outside scope');
   await identity();
   const node = locator(action.target);
+  const deadline = performance.now() + action.timeout_ms;
   const options = { timeout: action.timeout_ms };
   const consoleStart = consoleEvents.length;
   const networkStart = networkEvents.length;
@@ -99,22 +101,38 @@ async function execute(request) {
     default: break;
   }
   const predicate = action.expected.predicate;
-  let value;
+  const observe = async () => {
+  const options = { timeout: Math.max(1, Math.ceil(deadline - performance.now())) };
   switch (predicate) {
-    case 'accessible': value = await node.isVisible() && Boolean(await node.ariaSnapshot(options)); break;
-    case 'visible': value = await node.isVisible(); break;
-    case 'hidden': value = await node.isHidden(); break;
-    case 'enabled': value = await node.isEnabled(options); break;
-    case 'text-equals': value = await node.innerText(options); break;
-    case 'value-equals': value = await node.inputValue(options); break;
+    case 'accessible': return await node.isVisible() && Boolean(await node.ariaSnapshot(options));
+    case 'visible': return node.isVisible();
+    case 'hidden': return node.isHidden();
+    case 'enabled': return node.isEnabled(options);
+    case 'text-equals': return node.innerText(options);
+    case 'value-equals': return node.inputValue(options);
     case 'url-equals': {
       const current = new URL(page.url());
-      value = typeof action.expected.value === 'string' && action.expected.value.startsWith('/')
+      return typeof action.expected.value === 'string' && action.expected.value.startsWith('/')
         ? current.pathname + current.search + current.hash : current.href;
-      break;
     }
-    case 'count-equals': value = await node.count(); break;
+    case 'count-equals': return node.count();
     default: throw new Error('Unsupported predicate');
+  }
+  };
+  // Execute once, then observe until the same operation's deadline. Client-side
+  // routing and streamed UI can settle after click() returns. Waiting never
+  // replays the action and an unmet expectation still returns the actual value.
+  let value = await observe();
+  while (JSON.stringify(value) !== JSON.stringify(action.expected.value) && performance.now() < deadline) {
+    await delay(Math.min(50, Math.max(1, deadline - performance.now())));
+    if (performance.now() >= deadline) break;
+    await identity();
+    if (performance.now() >= deadline) break;
+    try { value = await observe(); }
+    catch (error) {
+      if (error.name === 'TimeoutError' && performance.now() >= deadline) break;
+      throw error;
+    }
   }
   return {
     observed: { predicate, value }, ...(await identity()),
