@@ -48,6 +48,13 @@ async function main() {
     validateReleaseCommit({ subject: "feat(qa)!: replace routing", body: "" }),
     [],
   );
+  assert.deepEqual(
+    validateReleaseCommit({
+      subject: "feat(ticketing)!: deliver GitHub and Jira screenshots",
+      body: "BREAKING CHANGE: replace the ticket action contract",
+    }),
+    [],
+  );
   for (const footer of [
     "BREAKING CHANGE: stale aggregate",
     "BREAKING CHANGES: stale aggregate",

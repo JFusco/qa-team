@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Mapping
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -26,6 +26,7 @@ from ..core import (
     expect_string_list,
     fail,
     finding_key,
+    seal_artifact,
     verify_artifact_seal,
 )
 from ..execution.handoff_execution import validate_checkpoint_execution_projection
@@ -483,7 +484,7 @@ def validate_memory_record(value: Any, path: str = "$.record") -> dict[str, Any]
             "selectors", "first_observed_at", "last_observed_at", "expires_at",
             "observations", "content_digest",
         },
-        optional={"aggregate_payload"},
+        optional={"aggregate_payload", "delivery_projection"},
     )
     if not MEMORY_ID_RE.fullmatch(expect_string(record["memory_id"], f"{path}.memory_id")):
         fail("invalid memory ID", f"{path}.memory_id")
@@ -513,9 +514,46 @@ def validate_memory_record(value: Any, path: str = "$.record") -> dict[str, Any]
             "each finalized run may contribute only one memory observation",
             f"{path}.observations",
         )
+    projection = record.get("delivery_projection")
     times = [item["observed_at"] for item in observations if item["observed_at"] is not None]
-    if first != (min(times, key=timestamp_value) if times else None) or last != (max(times, key=timestamp_value) if times else None):
-        fail("record observation bounds mismatch", path)
+    if projection is None:
+        if first != (min(times, key=timestamp_value) if times else None) or last != (max(times, key=timestamp_value) if times else None):
+            fail("record observation bounds mismatch", path)
+    else:
+        projection_path = f"{path}.delivery_projection"
+        projection = expect_object(projection, projection_path)
+        expect_keys(
+            projection,
+            projection_path,
+            required={
+                "strategy", "source_record_digest", "source_observation_count",
+                "source_observations_digest", "source_run_ids",
+            },
+        )
+        if projection["strategy"] != "latest-observation-with-aggregate":
+            fail("unexpected memory delivery projection strategy", f"{projection_path}.strategy")
+        expect_digest(projection["source_record_digest"], f"{projection_path}.source_record_digest")
+        source_count = expect_int(
+            projection["source_observation_count"],
+            f"{projection_path}.source_observation_count",
+            minimum=2,
+        )
+        expect_digest(
+            projection["source_observations_digest"],
+            f"{projection_path}.source_observations_digest",
+        )
+        source_run_ids = expect_id_list(
+            projection["source_run_ids"], f"{projection_path}.source_run_ids",
+            nonempty=True,
+        )
+        if source_count != len(source_run_ids):
+            fail("delivery projection source counts are inconsistent", projection_path)
+        if projection["source_record_digest"] == record["content_digest"]:
+            fail("delivery projection must bind a distinct catalog record", projection_path)
+        if len(observations) != 1 or observations[0]["run_id"] not in source_run_ids:
+            fail("delivery projection must retain its latest source observation", projection_path)
+        if last != observations[0]["observed_at"] or timestamp_value(first) > timestamp_value(last):
+            fail("delivery projection observation bounds are inconsistent", projection_path)
     expected_expiry = datetime.fromisoformat(last.replace("Z", "+00:00")) + timedelta(
         days=DEFAULT_RETENTION_DAYS[kind]
     )
@@ -529,14 +567,15 @@ def validate_memory_record(value: Any, path: str = "$.record") -> dict[str, Any]
     aggregate_approval = (
         aggregate.get("approval") if kind == "known-console-noise" else None
     )
-    expected_aggregate = aggregate_memory_payload(
-        kind, observations, aggregate_approval
-    )
-    if canonical_json(aggregate) != canonical_json(expected_aggregate):
-        fail(
-            "aggregate payload must be derived exactly from its observations",
-            f"{path}.aggregate_payload",
+    if projection is None:
+        expected_aggregate = aggregate_memory_payload(
+            kind, observations, aggregate_approval
         )
+        if canonical_json(aggregate) != canonical_json(expected_aggregate):
+            fail(
+                "aggregate payload must be derived exactly from its observations",
+                f"{path}.aggregate_payload",
+            )
     if kind == "known-console-noise" and aggregate.get("approval"):
         approval_context = aggregate["approval"]["context"]
         if (
@@ -566,6 +605,43 @@ def validate_memory_record(value: Any, path: str = "$.record") -> dict[str, Any]
     verify_artifact_seal(record, path)
     reject_forbidden_memory_data(record, path)
     return record
+
+
+def project_memory_record_for_delivery(record: Any) -> dict[str, Any]:
+    """Seal a bounded current-state projection without changing catalog authority."""
+
+    source = validate_memory_record(record, "memory-delivery-source:$")
+    if source.get("delivery_projection") is not None or len(source["observations"]) == 1:
+        return source
+    latest = max(
+        source["observations"],
+        key=lambda item: (timestamp_value(item["observed_at"]), item["observation_id"]),
+    )
+    projected = {
+        key: value
+        for key, value in source.items()
+        if key not in {"content_digest", "observations", "delivery_projection"}
+    }
+    projected["observations"] = [latest]
+    projected["delivery_projection"] = {
+        "strategy": "latest-observation-with-aggregate",
+        "source_record_digest": source["content_digest"],
+        "source_observation_count": len(source["observations"]),
+        "source_observations_digest": document_digest(source["observations"]),
+        "source_run_ids": sorted(item["run_id"] for item in source["observations"]),
+    }
+    return validate_memory_record(
+        seal_artifact(projected), "memory-delivery-projection:$"
+    )
+
+
+def memory_record_source_run_ids(record: Mapping[str, Any]) -> list[str]:
+    """Return full source lineage for a catalog record or delivery projection."""
+
+    projection = record.get("delivery_projection")
+    if projection is not None:
+        return list(projection["source_run_ids"])
+    return sorted({item["run_id"] for item in record["observations"]})
 
 
 def validate_tombstone(value: Any, path: str) -> dict[str, Any]:
