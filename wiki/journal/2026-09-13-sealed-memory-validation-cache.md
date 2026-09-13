@@ -2,6 +2,8 @@
 title: Sealed memory validation cache
 date: 2026-09-13
 topics: [qa-team-architecture]
+issue: "https://github.com/jfusco/qa-team/issues/63"
+issues: ["https://github.com/jfusco/qa-team/issues/63"]
 ---
 
 # Sealed memory validation cache
