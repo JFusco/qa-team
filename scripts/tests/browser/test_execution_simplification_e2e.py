@@ -32,6 +32,7 @@ def fixture_plan(connection):
     case['checkpoints'] = [case['checkpoints'][0]]
     plan['coverage'] = [case]
     workflow = plan['workflows'][0]
+    workflow['prerequisites'] = []
     workflow['steps'] = [workflow['steps'][0]]
     step = workflow['steps'][0]
     step['action'] = 'Inspect the Name input.'
@@ -51,13 +52,40 @@ class RealExecutionSimplificationTests(unittest.TestCase):
         self.assertIn(code, {0, 10, 11, 12}, error)
         return output
 
-    def prepare_run(self, workspace, connection):
+    def prepare_run(self, workspace, connection, *, reuse_kind=None, workflow_override=None, recalled_workflow=None, route_bindings=None):
         plan = fixture_plan(connection)
-        self.cli('init-run', '--workspace-root', workspace, '--run-id', plan['run_id'], '--as-of', now(), '--learning-mode','off')
+        if workflow_override is not None:
+            plan["workflows"][0] = workflow_override
+            qh.validate_plan(plan)
+        if reuse_kind:
+            from scripts.tests.unit.test_memory_cli import enable_learning_workspace
+            from scripts.tests.unit.test_memory_retrieval import memory_record, initialize_catalog
+            memory = enable_learning_workspace(workspace, mode='read-only')
+            config = qh.read_json(workspace / '.qa/config.json')
+            config['memory']['workflow_reuse'] = True
+            qh.atomic_write_json(workspace / '.qa/config.json', qh.seal_artifact(config))
+            import copy
+            seed_plan = copy.deepcopy(plan)
+            if recalled_workflow is not None:
+                seed_plan['workflows'][0] = recalled_workflow
+            record = memory_record('workflow', seed_plan, observed_at=now())
+            initialize_catalog(memory, records=[record])
+        self.cli('init-run', '--workspace-root', workspace, '--run-id', plan['run_id'], '--as-of', now(), '--learning-mode','read-only' if reuse_kind else 'off')
         run = workspace / '.qa/runs' / plan['run_id']
         qh.atomic_write_json(run / 'intake.json', plan['contract']['intake'])
-        qh.atomic_write_json(workspace / 'plan-input.json', plan)
+        import copy
+        plan_input = copy.deepcopy(plan)
+        if reuse_kind:
+            qh.recall_mapper_memory(run, plan['contract']['intake'])
+            reference = {'memory_id':record['memory_id'],'record_digest':record['content_digest'],'source':plan['contract']['intake']['discovery_boundary']['requirement_sources'][0]}
+            if reuse_kind == 'exact':
+                plan_input['workflows'][0] = {'workflow_id':plan['workflows'][0]['workflow_id'],'source':reference['source']}
+            else:
+                step_id = plan['workflows'][0]['steps'][0]['step_id']
+                plan_input['workflows'][0]['steps'][0] = {'step_id':step_id,'source':reference['source'], **({'route_bindings':route_bindings} if route_bindings else {})}
+        qh.atomic_write_json(workspace / 'plan-input.json', plan_input)
         self.cli('agent-packets', '--plan',workspace / 'plan-input.json','--run-dir',run)
+        plan = qh.read_json(run / 'plan.json')
         assignment = plan['agent_assignments'][0]
         aid = assignment['agent_id']
         setup = {

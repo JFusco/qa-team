@@ -1,0 +1,452 @@
+{
+  "kind": "local-fixture-benchmark",
+  "model": "gpt-5.6-luna",
+  "reasoningEffort": "low",
+  "scope": "Repeated procedure authoring plus fresh guarded Chromium execution; excludes initial memory acquisition and live production QA. Warm execution makes no model request.",
+  "scenarios": [
+    {
+      "scenario": "exact",
+      "pairs": 5,
+      "medianReduction": {
+        "elapsedMs": 5525.40625,
+        "inputTokens": 7550,
+        "outputTokens": 182,
+        "modelTurns": 1
+      },
+      "gatePassed": true
+    },
+    {
+      "scenario": "segment",
+      "pairs": 5,
+      "medianReduction": {
+        "elapsedMs": 7565.618209,
+        "inputTokens": 7698,
+        "outputTokens": 303,
+        "modelTurns": 1
+      },
+      "gatePassed": true
+    }
+  ],
+  "observations": [
+    {
+      "scenario": "exact",
+      "trial": 0,
+      "reuse": false,
+      "runDir": "exact-0-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 8136.191167,
+      "inputTokens": 7550,
+      "outputTokens": 182,
+      "modelTurns": 1,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "agent-packets": 30.532709,
+        "orchestration-schedule-ready": 14.846959,
+        "orchestration-init": 35.310625,
+        "browser-bootstrap-preflight": 24.500917,
+        "execute-browser-queue": 1129.639833
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 0,
+      "reuse": true,
+      "runDir": "exact-0-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2326.20325,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:6478811ad9abbcee33204a89de6307cfc6f92c3d79011b2c987d14bdc3ef372d",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-schedule-ready": 15.554625,
+        "agent-packets": 381.931209,
+        "execute-browser-queue": 1368.4495,
+        "orchestration-init": 25.883709,
+        "browser-bootstrap-preflight": 16.495917
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 1,
+      "reuse": true,
+      "runDir": "exact-1-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2242.993792,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:099ee7e0c693395cc674e8722c073422dcdb23ba2fcb1278997e28bd6516f85b",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "execute-browser-queue": 1243.784292,
+        "orchestration-schedule-ready": 14.388125,
+        "browser-bootstrap-preflight": 18.592,
+        "agent-packets": 297.26925,
+        "orchestration-init": 89.322333
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 1,
+      "reuse": false,
+      "runDir": "exact-1-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 7340.842334,
+      "inputTokens": 7550,
+      "outputTokens": 179,
+      "modelTurns": 1,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-init": 25.455833,
+        "execute-browser-queue": 929.52225,
+        "agent-packets": 23.896,
+        "browser-bootstrap-preflight": 18.217084,
+        "orchestration-schedule-ready": 18.2905
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 2,
+      "reuse": false,
+      "runDir": "exact-2-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 7775.7005,
+      "inputTokens": 7550,
+      "outputTokens": 189,
+      "modelTurns": 1,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "browser-bootstrap-preflight": 18.350666,
+        "orchestration-init": 25.352333,
+        "orchestration-schedule-ready": 14.494875,
+        "agent-packets": 21.501292,
+        "execute-browser-queue": 1059.469084
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 2,
+      "reuse": true,
+      "runDir": "exact-2-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2213.534167,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:b31a62e28fb10cbadc9c875099d921dc1426a4100e04a141dab5cfdc0a022db0",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-schedule-ready": 13.273084,
+        "execute-browser-queue": 1281.470125,
+        "orchestration-init": 27.541083,
+        "agent-packets": 264.473459,
+        "browser-bootstrap-preflight": 17.312875
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 3,
+      "reuse": true,
+      "runDir": "exact-3-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2187.870708,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:2e45c52913b54360ca29be079ecc961ce47b59bec87f582fc2e40e149e156b0e",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "execute-browser-queue": 1257.800625,
+        "agent-packets": 295.923542,
+        "orchestration-schedule-ready": 16.329208,
+        "orchestration-init": 27.086417,
+        "browser-bootstrap-preflight": 16.412667
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 3,
+      "reuse": false,
+      "runDir": "exact-3-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 7389.052167,
+      "inputTokens": 7550,
+      "outputTokens": 175,
+      "modelTurns": 1,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-init": 24.97425,
+        "browser-bootstrap-preflight": 17.284625,
+        "agent-packets": 19.893625,
+        "orchestration-schedule-ready": 14.638916,
+        "execute-browser-queue": 1014.235125
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 4,
+      "reuse": false,
+      "runDir": "exact-4-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 7768.400042,
+      "inputTokens": 7550,
+      "outputTokens": 187,
+      "modelTurns": 1,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-schedule-ready": 13.9165,
+        "orchestration-init": 25.618167,
+        "browser-bootstrap-preflight": 17.853,
+        "agent-packets": 22.840166,
+        "execute-browser-queue": 1054.434417
+      }
+    },
+    {
+      "scenario": "exact",
+      "trial": 4,
+      "reuse": true,
+      "runDir": "exact-4-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2441.222458,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 2,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:5a76eaae2feef815a76dbcede1c30e54dc90d73db1f3807ff295bba9405f8ec6",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-schedule-ready": 14.20625,
+        "orchestration-init": 27.750333,
+        "browser-bootstrap-preflight": 18.454541,
+        "execute-browser-queue": 1473.689708,
+        "agent-packets": 285.302875
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 0,
+      "reuse": false,
+      "runDir": "segment-0-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 10112.290959,
+      "inputTokens": 7698,
+      "outputTokens": 303,
+      "modelTurns": 1,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "execute-browser-queue": 1258.616916,
+        "agent-packets": 20.271209,
+        "orchestration-init": 27.425333,
+        "orchestration-schedule-ready": 13.921667,
+        "browser-bootstrap-preflight": 16.73375
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 0,
+      "reuse": true,
+      "runDir": "segment-0-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2697.831375,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:05e9594ab8cdb194c23f9b08ac4782ccd3da242c5676a52ddc04a7ece7c7bb0f",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "agent-packets": 284.346208,
+        "execute-browser-queue": 1727.617583,
+        "orchestration-schedule-ready": 14.95925,
+        "browser-bootstrap-preflight": 20.003667,
+        "orchestration-init": 28.779833
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 1,
+      "reuse": true,
+      "runDir": "segment-1-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2628.926958,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:f3d9f452f34446c25a73946fd685fc2f29b1547ac9b18f3208604a37274f3ee6",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-init": 30.963917,
+        "execute-browser-queue": 1633.704792,
+        "browser-bootstrap-preflight": 21.040708,
+        "agent-packets": 278.125417,
+        "orchestration-schedule-ready": 18.032125
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 1,
+      "reuse": false,
+      "runDir": "segment-1-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 9750.343708,
+      "inputTokens": 7698,
+      "outputTokens": 278,
+      "modelTurns": 1,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "orchestration-init": 28.512,
+        "orchestration-schedule-ready": 14.450542,
+        "agent-packets": 31.8465,
+        "execute-browser-queue": 1333.38275,
+        "browser-bootstrap-preflight": 21.780291
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 2,
+      "reuse": false,
+      "runDir": "segment-2-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 9984.024917,
+      "inputTokens": 7698,
+      "outputTokens": 284,
+      "modelTurns": 1,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "execute-browser-queue": 1132.587208,
+        "agent-packets": 22.547333,
+        "orchestration-schedule-ready": 87.768542,
+        "browser-bootstrap-preflight": 24.291667,
+        "orchestration-init": 29.137625
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 2,
+      "reuse": true,
+      "runDir": "segment-2-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2497.366625,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:a969590a25212f5009bd5df69fcdc825ecaaf70a168f005f2243fc23b93eb480",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "browser-bootstrap-preflight": 17.589041,
+        "execute-browser-queue": 1589.050542,
+        "orchestration-schedule-ready": 13.915416,
+        "orchestration-init": 28.11675,
+        "agent-packets": 328.460125
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 3,
+      "reuse": true,
+      "runDir": "segment-3-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2461.57725,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:058da59d4438e084c8c497556ceac77865c7f2ce9cc75a644c3a1c1cab81a22f",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "browser-bootstrap-preflight": 16.494375,
+        "orchestration-schedule-ready": 16.589292,
+        "agent-packets": 335.009541,
+        "orchestration-init": 27.957292,
+        "execute-browser-queue": 1552.127583
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 3,
+      "reuse": false,
+      "runDir": "segment-3-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 12164.213375,
+      "inputTokens": 7698,
+      "outputTokens": 306,
+      "modelTurns": 1,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "agent-packets": 24.673875,
+        "orchestration-schedule-ready": 23.660417,
+        "browser-bootstrap-preflight": 19.519083,
+        "orchestration-init": 28.645292,
+        "execute-browser-queue": 1122.351
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 4,
+      "reuse": false,
+      "runDir": "segment-4-cold/.qa/runs/checkout-run-001",
+      "elapsedMs": 10243.204917,
+      "inputTokens": 7698,
+      "outputTokens": 314,
+      "modelTurns": 1,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": null,
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "execute-browser-queue": 1099.152708,
+        "orchestration-init": 24.428375,
+        "orchestration-schedule-ready": 15.242083,
+        "agent-packets": 21.771875,
+        "browser-bootstrap-preflight": 16.251666
+      }
+    },
+    {
+      "scenario": "segment",
+      "trial": 4,
+      "reuse": true,
+      "runDir": "segment-4-reuse/.qa/runs/checkout-run-001",
+      "elapsedMs": 2546.67275,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "modelTurns": 0,
+      "completedBrowserActions": 3,
+      "coverageDigest": "sha256:feae3a9eca2a6dfaf57f0bafbdf33ec03b00d0ab2dc34116d75056478768dd90",
+      "receiptDigest": "sha256:6af803e1a8bda01f6967037813312dda27be33e06f015aefe526e3a6fb3e3fc3",
+      "harnessCommands": 5,
+      "phaseElapsedMs": {
+        "browser-bootstrap-preflight": 25.800166,
+        "agent-packets": 303.862625,
+        "orchestration-init": 33.341791,
+        "orchestration-schedule-ready": 15.608084,
+        "execute-browser-queue": 1578.646459
+      }
+    }
+  ]
+}

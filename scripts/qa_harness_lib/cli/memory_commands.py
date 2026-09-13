@@ -101,6 +101,7 @@ def _memory_enable(args: Any, emit: Emit) -> int:
         application=args.application,
         environment_class=args.environment_class,
         tenant=args.tenant,
+        workflow_reuse=getattr(args, "workflow_reuse", False),
     )
     emit(
         {

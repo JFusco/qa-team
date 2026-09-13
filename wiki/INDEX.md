@@ -2,6 +2,8 @@
 
 This wiki is the durable project record for decisions, executed plans, and substantive change history.
 
+- [Workflow reuse and effort](./topics/workflow-reuse-and-effort.md) — reduce repeated authoring while preserving fresh QA.
+
 ## Start here
 
 - [Wiki mechanics](./MECHANICS.md) — authoring, plan capture, validation, and automation.

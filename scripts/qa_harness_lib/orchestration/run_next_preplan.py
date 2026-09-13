@@ -108,6 +108,9 @@ def _plan_required(
         "intake": run_dir / INTAKE_RELATIVE_PATH,
         "plan": plan_path,
     }
+    reuse_catalog = run_dir / "learning/reuse-catalog.json"
+    if reuse_catalog.is_file():
+        paths["workflow-reuse-catalog"] = reuse_catalog
     if mapper_packet_path is not None:
         paths["mapper-packet"] = mapper_packet_path
     return build_run_next_action(
