@@ -1,6 +1,8 @@
 ---
 topics: [workflow-reuse-and-effort]
 plans: [2026-09-13-reduce-partial-workflow-reuse-overhead-88b66c5cff.md]
+issue: "https://github.com/jfusco/qa-team/issues/70"
+issues: ["https://github.com/jfusco/qa-team/issues/70"]
 ---
 
 # Reduce repeated native bookkeeping with correctness checks
