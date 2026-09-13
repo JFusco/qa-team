@@ -1,3 +1,20 @@
+## [2.0.0](https://github.com/JFusco/qa-team/compare/v1.9.0...v2.0.0) (2026-09-13)
+
+### ⚠ BREAKING CHANGES
+
+* **ticketing:** Use browser-qa/v13, action review v4, action selection
+v2, ticket action v2, and Jira upload state v2. Regenerate incompatible
+unfinished runs; retain historical artifacts.
+
+### Features
+
+* **ticketing:** deliver GitHub and Jira screenshots ([028126a](https://github.com/JFusco/qa-team/commit/028126a1ae365216b12dcc411574d870d9793321)), closes [#49](https://github.com/JFusco/qa-team/issues/49)
+
+### Bug Fixes
+
+* **browser:** reconcile cancelled native bindings ([#52](https://github.com/JFusco/qa-team/issues/52)) ([18c804f](https://github.com/JFusco/qa-team/commit/18c804f25c39036f05cf373357e1d404a2535bb4))
+* **qa:** restore learning and release gates ([#59](https://github.com/JFusco/qa-team/issues/59)) ([3c88cc8](https://github.com/JFusco/qa-team/commit/3c88cc8c66146fbfb633768cf77480c404706a3a)), closes [JFusco/qa-team#57](https://github.com/JFusco/qa-team/issues/57) [JFusco/qa-team#58](https://github.com/JFusco/qa-team/issues/58)
+
 ## [1.9.0](https://github.com/JFusco/qa-team/compare/v1.8.1...v1.9.0) (2026-09-12)
 
 ### Features
