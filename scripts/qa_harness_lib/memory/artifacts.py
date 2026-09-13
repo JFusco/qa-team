@@ -63,6 +63,35 @@ from .security import (
 )
 
 
+_VALIDATED_ARTIFACT_KEYS: set[tuple[str, str, str]] = set()
+_VALIDATED_ARTIFACT_CACHE_LIMIT = 256
+
+
+def _validation_cache_key(
+    kind: str,
+    artifact: Mapping[str, Any],
+    context: Mapping[str, Any],
+) -> tuple[str, str, str]:
+    """Bind a process-local validation result to sealed bytes and exact context."""
+
+    context_value = {
+        key: value
+        for key, value in sorted(context.items())
+        if value is not None
+    }
+    return (
+        kind,
+        expect_digest(artifact.get("content_digest"), "$.content_digest"),
+        document_digest(context_value),
+    )
+
+
+def _remember_validated_artifact(key: tuple[str, str, str]) -> None:
+    if len(_VALIDATED_ARTIFACT_KEYS) >= _VALIDATED_ARTIFACT_CACHE_LIMIT:
+        _VALIDATED_ARTIFACT_KEYS.clear()
+    _VALIDATED_ARTIFACT_KEYS.add(key)
+
+
 def validate_memory_catalog(value: Any, path: str = "$", *, namespace: Mapping[str, Any] | None = None) -> dict[str, Any]:
     catalog = expect_object(value, path)
     expect_keys(catalog, path, required={"schema_version", "kind", "namespace", "generation", "records", "tombstones", "content_digest"})
@@ -541,6 +570,13 @@ def validate_memory_artifact(value: Any, kind: str, **context: Any) -> dict[str,
     artifact = expect_object(value, "$")
     if artifact.get("schema_version") != MEMORY_SCHEMA_VERSION or artifact.get("kind") != kind:
         fail("memory artifact version/kind mismatch", "$")
+    # Re-derive the seal on every call. Cached entries only skip repeated deep
+    # structure and prohibited-data checks for identical sealed bytes validated
+    # under the exact same context during this process.
+    verify_artifact_seal(artifact, "$")
+    cache_key = _validation_cache_key(kind, artifact, context)
+    if cache_key in _VALIDATED_ARTIFACT_KEYS:
+        return artifact
     validators = {
         "memory-catalog": lambda: validate_memory_catalog(artifact, namespace=context.get("namespace")),
         "memory-query": lambda: _validate_query(artifact, "$"),
@@ -667,6 +703,7 @@ def validate_memory_artifact(value: Any, kind: str, **context: Any) -> dict[str,
         }
         if outcome_ids != candidate_ids:
             fail("memory promotion must account for every candidate exactly once", "$")
+    _remember_validated_artifact(cache_key)
     return validated
 
 

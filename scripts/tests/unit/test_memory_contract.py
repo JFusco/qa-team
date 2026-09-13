@@ -9,10 +9,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
+from qa_harness_lib.memory import artifacts as memory_artifacts
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 from scripts.tests.unit.test_memory_cli import run_cli, write_json
@@ -30,6 +32,45 @@ AS_OF = "2026-09-05T12:00:00Z"
 
 
 class MemoryArtifactContractTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        memory_artifacts._VALIDATED_ARTIFACT_KEYS.clear()
+
+    def test_identical_sealed_artifact_validation_is_reused_within_one_process(self) -> None:
+        artifact = qh.build_memory_template("memory-results", "memory-cache-run")
+        memory_artifacts._VALIDATED_ARTIFACT_KEYS.clear()
+        with mock.patch.object(
+            memory_artifacts,
+            "_validate_results",
+            wraps=memory_artifacts._validate_results,
+        ) as validate_results:
+            for _ in range(3):
+                qh.validate_memory_artifact(copy.deepcopy(artifact), "memory-results")
+        self.assertEqual(1, validate_results.call_count)
+
+    def test_cached_validation_still_rejects_tampered_sealed_bytes(self) -> None:
+        artifact = qh.build_memory_template("memory-results", "memory-cache-tamper")
+        qh.validate_memory_artifact(copy.deepcopy(artifact), "memory-results")
+        tampered = copy.deepcopy(artifact)
+        tampered["status"] = "matched"
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_memory_artifact(tampered, "memory-results")
+
+    def test_cached_validation_is_bound_to_the_exact_context(self) -> None:
+        artifact = qh.build_memory_template("memory-query", "memory-cache-context")
+        qh.validate_memory_artifact(
+            copy.deepcopy(artifact),
+            "memory-query",
+            namespace=artifact["namespace"],
+        )
+        changed_namespace = copy.deepcopy(artifact["namespace"])
+        changed_namespace["application"] = "A different application."
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_memory_artifact(
+                copy.deepcopy(artifact),
+                "memory-query",
+                namespace=changed_namespace,
+            )
+
     def test_mutating_memory_engines_are_not_root_public_api(self) -> None:
         self.assertFalse(hasattr(qh, "MemoryStore"))
         self.assertFalse(hasattr(qh, "derive_memory_candidates"))
