@@ -38,6 +38,8 @@ Screenshots remain QA evidence for reports, visual verification, and retesting. 
 
 Read [CMS authoring](references/cms-authoring.md) for CMS work. Preserve the existing scoped non-production publish-and-restore grant: it permits necessary publication without asking again. Production CMS publishing remains invalid. The responsible worker owns terminal-state waits, changed-render verification, restoration, republication, restored-render verification, and cleanup. Pending jobs remain pending, and incomplete restoration remains an explicit blocker.
 
+When workflow reuse is enabled, read [workflow reuse and effort](references/workflow-reuse.md), inspect the pre-discovery recipe index, and use compact references in current planning input for compatible procedures. Execute supported typed queues through the existing browser host; collect fresh evidence for every requested check.
+
 Remembered procedures and peer insights are advisory. They cannot establish current evidence, expected behavior, or permission. A useful procedure that detects a new product regression remains useful; quarantine requires evidence that the procedure itself is invalid. Preserve provenance, relevance, freshness, namespace isolation, and promotion controls. Report recalled, delivered, exercised, and confirmed knowledge separately; claim reduced effort or better coverage only when measured.
 
 ## Deliver results and authorized follow-up

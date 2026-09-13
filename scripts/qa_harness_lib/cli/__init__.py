@@ -26,8 +26,15 @@ def print_json(value: Any, *, stream: Any = sys.stdout) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from ..memory.effort import clock, record_command
+    args = None
+    succeeded = False
+    start = clock()
     try:
-        return dispatch(build_parser().parse_args(argv), print_json)
+        args = build_parser().parse_args(argv)
+        result = dispatch(args, print_json)
+        succeeded = result in {0, 10, 11, 12}
+        return result
     except HarnessError as exc:
         print_json(exc.diagnostic(), stream=sys.stderr)
         return exc.exit_code
@@ -39,3 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         error = HarnessError(EXIT_INTERNAL, "INTERNAL_ERROR", f"{type(exc).__name__}: {exc}")
         print_json(error.diagnostic(), stream=sys.stderr)
         return error.exit_code
+
+    finally:
+        if args is not None:
+            record_command(args, start, succeeded)

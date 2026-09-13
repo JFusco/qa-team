@@ -113,7 +113,10 @@ def agent_packets(args: Any, emit: Emit) -> int:
     """Write only isolated specialist packets into a validated stable run."""
 
     run_dir, run_id = validated_run_dir(args.run_dir)
-    plan = compile_plan_assignments(read_json(args.plan))
+    from ..memory.reuse import prepare_reuse_plan, persist_reuse_receipt
+    original = read_json(args.plan)
+    expanded, reuse_receipt = prepare_reuse_plan(run_dir, original)
+    plan = compile_plan_assignments(expanded)
     _require_plan_run(plan, run_id)
     session = load_run_learning_session(run_dir)
     if session["effective_mode"] != "off":
@@ -140,6 +143,7 @@ def agent_packets(args: Any, emit: Emit) -> int:
         fail("canonical run plan is immutable", str(canonical_plan))
     if not canonical_plan.exists():
         atomic_write_json(canonical_plan, plan)
+    persist_reuse_receipt(run_dir, original, plan, reuse_receipt)
     memory_selection = recall_plan_memory(run_dir, plan)
     packet_set = build_agent_packets(plan, memory_selection)
     packets_dir = run_dir / "packets"

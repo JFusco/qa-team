@@ -66,7 +66,14 @@ def _benchmark(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def _reuse_summary(args: Any, emit: Any) -> int:
+    from ..memory.effort import reuse_summary
+    emit(reuse_summary(args.run_dir.resolve()))
+    return 0
+
+
 PERFORMANCE_COMMANDS = {
+    "workflow-reuse-summary": _reuse_summary,
     "telemetry-span-record": _record_span,
     "telemetry-summary": _summary,
     "telemetry-benchmark": _benchmark,

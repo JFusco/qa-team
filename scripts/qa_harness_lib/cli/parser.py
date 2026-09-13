@@ -518,6 +518,8 @@ def _add_action_parsers(sub: Any) -> None:
 
 
 def _add_performance_parsers(sub: Any) -> None:
+    reuse_summary_parser = sub.add_parser("workflow-reuse-summary", help="show validated procedure reuse and observed effort; never infer savings")
+    reuse_summary_parser.add_argument("--run-dir", type=Path, required=True)
     record_parser = sub.add_parser(
         "telemetry-span-record",
         help="persist one immutable, non-authoritative monotonic performance span",
@@ -593,6 +595,7 @@ def _add_memory_parsers(sub: Any) -> None:
         choices=("local", "development", "test", "staging", "production"),
     )
     memory_enable_parser.add_argument("--tenant")
+    memory_enable_parser.add_argument("--workflow-reuse", action="store_true", help="opt in to guarded workflow reference compilation")
 
     memory_doctor_parser = sub.add_parser(
         "memory-doctor",

@@ -599,6 +599,8 @@ def recall_mapper_memory(
     ):
         persisted = load_mapper_memory_recall(resolved_run, intake_value)
         assert persisted is not None
+        from .reuse import materialize_reuse_catalog
+        materialize_reuse_catalog(resolved_run, session, intake_value, persisted["results"])
         return persisted["results"]
     plan_path = resolved_run / "plan.json"
     if plan_path.exists() or plan_path.is_symlink():
@@ -617,6 +619,8 @@ def recall_mapper_memory(
             (MAPPER_RESULTS_RELATIVE_PATH, results),
         ],
     )
+    from .reuse import materialize_reuse_catalog
+    materialize_reuse_catalog(resolved_run, session, intake_value, results)
     return results
 
 

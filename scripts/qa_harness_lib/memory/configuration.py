@@ -13,6 +13,7 @@ from ..core import (
     atomic_write_json,
     canonical_json,
     canonical_text,
+    expect_bool,
     expect_digest,
     expect_enum,
     expect_keys,
@@ -208,6 +209,7 @@ def build_memory_configuration(
     application: str,
     environment_class: str,
     tenant: str | None = None,
+    workflow_reuse: bool = False,
 ) -> dict[str, Any]:
     workspace = _workspace_root(workspace_root)
     stable_mode = expect_enum(mode, "mode", LEARNING_MODES)
@@ -237,6 +239,7 @@ def build_memory_configuration(
                 "namespace": namespace,
                 "promotion_policy": "guarded-hybrid",
                 "expiry_policy": EXPIRY_POLICY,
+                **({"workflow_reuse": True} if expect_bool(workflow_reuse, "workflow_reuse") else {}),
             },
         }
     )
@@ -280,7 +283,10 @@ def validate_memory_configuration(
             "promotion_policy",
             "expiry_policy",
         },
+        optional={"workflow_reuse"},
     )
+    if "workflow_reuse" in memory:
+        expect_bool(memory["workflow_reuse"], f"{path}.memory.workflow_reuse")
     if memory["schema_version"] != MEMORY_SCHEMA_VERSION:
         raise HarnessError(
             EXIT_VALIDATION,
@@ -353,6 +359,7 @@ def enable_memory(
     application: str,
     environment_class: str,
     tenant: str | None = None,
+    workflow_reuse: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     from .store import init_memory_store
 
@@ -368,6 +375,7 @@ def enable_memory(
         application=application,
         environment_class=environment_class,
         tenant=tenant,
+        workflow_reuse=workflow_reuse,
     )
     catalog = None
     if mode != "off":
@@ -421,6 +429,8 @@ def build_learning_session(
         "promotion_policy": memory["promotion_policy"],
         "expiry_policy": memory["expiry_policy"],
     }
+    if memory.get("workflow_reuse") and effective_mode != "off":
+        value["workflow_reuse"] = True
     if effective_mode == "off":
         value["reason"] = "effective-mode-off"
     return seal_artifact(value)
@@ -471,6 +481,7 @@ def validate_learning_session(
             "promotion_policy",
             "expiry_policy",
             "reason",
+            "workflow_reuse",
         },
     )
     if session["schema_version"] != MEMORY_SCHEMA_VERSION:
@@ -503,6 +514,10 @@ def validate_learning_session(
         session["effective_mode"], f"{path}.effective_mode", LEARNING_MODES
     )
     resolve_learning_mode(configured, effective)
+    if "workflow_reuse" in session:
+        expect_bool(session["workflow_reuse"], f"{path}.workflow_reuse")
+        if effective == "off" and session["workflow_reuse"]:
+            raise HarnessError(EXIT_VALIDATION, "REUSE_DISABLED", "Learning off cannot enable workflow reuse")
     authority_fields = {
         "config_digest",
         "memory_dir",
@@ -589,6 +604,8 @@ def validate_learning_session(
                 "learning session is not bound to the current project config",
                 path=f"{path}.config_digest",
             )
+        if session.get("workflow_reuse", False) != (config_memory.get("workflow_reuse", False) and effective != "off"):
+            raise HarnessError(EXIT_VALIDATION, "REUSE_CONFIG_MISMATCH", "Workflow reuse policy differs from configuration")
         expected_fields = {
             "configured_mode": config_memory["mode"],
             "memory_dir": config_memory["memory_dir"],
