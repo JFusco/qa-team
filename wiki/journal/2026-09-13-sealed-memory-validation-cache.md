@@ -10,7 +10,9 @@ A fresh related-workflow benchmark showed that delivered learning saved one nati
 
 Public memory-artifact validation now reuses a successful result within one process only when the artifact kind, rederived sealed content digest, and digest of the complete validation context all match. Every call still recomputes and verifies the artifact seal before consulting the cache. The cache stores only digest keys, clears at 256 entries, and never replaces catalog locking, compare-and-swap mutation checks, canonical file validation, or cross-process validation.
 
-The same completed learning-enabled `run-next` profile fell to 634,000 calls and 1.127 seconds after the change. Deep memory validation fell from 0.607 to 0.113 seconds. The benchmark must be rerun from a fresh workspace before claiming an end-to-end wall-time benefit.
+The same completed learning-enabled `run-next` profile fell to 634,000 calls and 1.127 seconds after the change. Deep memory validation fell from 0.607 to 0.113 seconds.
+
+A fresh six-trial native rerun at implementation commit `23c70fe683d455d9cddda5cc642f21dd3e8ab312` preserved correctness, left the frozen catalog byte-identical, delivered and confirmed one workflow record in every learning-enabled trial, and saved one of ten browser calls in every pair. The Mapper phase was 0.15–1.47 seconds faster with learning. Total learning-enabled time remained 2.95–4.00 seconds slower, reduced from the earlier 9.20–9.78-second penalty. This is measured exploration savings and a 60–68% reduction in total learning overhead, not yet an end-to-end speedup.
 
 Adversarial tests prove that a cached artifact with changed bytes still fails its seal and that a changed namespace context cannot reuse prior validation. Focused memory and orchestration suites passed 40 tests.
 
