@@ -19,39 +19,120 @@ env:
   PLAYWRIGHT_BROWSERS_PATH: "0"
 
 jobs:
-  quality:
-    name: quality (3.13)
+  static:
+    name: static (3.13)
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+      - name: Enable declared pnpm via Corepack
+        run: corepack enable && corepack install
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Python development checks
+        run: python3 -m pip install -r requirements-dev.txt
+      - name: Verify static contracts
+        run: >-
+          bash -n setup.sh &&
+          pnpm run lint:python &&
+          pnpm run typecheck:python &&
+          pnpm run cms:catalog &&
+          pnpm run validate:skill &&
+          pnpm run wiki:check
+
+  unit:
+    name: unit (3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+      - name: Enable declared pnpm via Corepack
+        run: corepack enable && corepack install
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run unit tests
+        run: pnpm run test:unit
+
+  integration:
+    name: integration ${{ matrix.shard }}/3 (3.13)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "24.14.0"
-
       - name: Enable declared pnpm via Corepack
         run: corepack enable && corepack install
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run integration tests
+        run: pnpm run test:integration --shard-index ${{ matrix.shard }} --shard-count 3
 
-      - name: Install Python development checks
-        run: python3 -m pip install -r requirements-dev.txt
-
-      - name: Python lint and gradual types
-        run: pnpm run lint:python && pnpm run typecheck:python
-
+  browser:
+    name: browser (3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+      - name: Enable declared pnpm via Corepack
+        run: corepack enable && corepack install
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
       - name: Install pinned Chromium
         run: pnpm exec playwright install --with-deps chromium
+      - name: Verify capture runtime
+        run: pnpm run capture:doctor
+      - name: Run browser tests
+        run: pnpm run test:browser
 
-      - name: Verify repository
-        run: pnpm run verify:ci
+  quality:
+    name: quality (3.13)
+    if: ${{ always() }}
+    needs: [static, unit, integration, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Quality lane
+        if: >-
+          needs.static.result != 'success' ||
+          needs.unit.result != 'success' ||
+          needs.integration.result != 'success' ||
+          needs.browser.result != 'success'
+        run: exit 1
+      - name: Accept successful Quality lanes
+        run: echo "All Quality lanes passed."

@@ -54,12 +54,30 @@ def collect(selected: str) -> unittest.TestSuite:
     return suite
 
 
+def shard(suite: unittest.TestSuite, index: int, count: int) -> unittest.TestSuite:
+    """Partition one stable flat suite without overlap or omission."""
+    return unittest.TestSuite(
+        test for ordinal, test in enumerate(suite)
+        if ordinal % count == index - 1
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("unit", "integration", "browser", "all"), default="all")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--shard-index", type=int)
+    parser.add_argument("--shard-count", type=int)
     args = parser.parse_args()
     suite = collect(args.suite)
+    if (args.shard_index is None) != (args.shard_count is None):
+        parser.error("--shard-index and --shard-count must be supplied together")
+    if args.shard_count is not None:
+        if args.shard_count < 2:
+            parser.error("--shard-count must be at least 2")
+        if args.shard_index < 1 or args.shard_index > args.shard_count:
+            parser.error("--shard-index must be between 1 and --shard-count")
+        suite = shard(suite, args.shard_index, args.shard_count)
     if args.list:
         print("\n".join(test.id() for test in suite if isinstance(test, unittest.TestCase)))
         return 0

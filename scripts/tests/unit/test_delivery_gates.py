@@ -7,6 +7,8 @@ import json
 import unittest
 from pathlib import Path
 
+from scripts.tests.run import shard
+
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -72,26 +74,70 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn(".env.local", ignored)
         self.assertTrue((ROOT / ".env.example").is_file())
 
-    def test_release_workflow_orders_nonpublishing_private_release_gates(self) -> None:
+    def test_release_workflow_publishes_the_exact_successful_quality_commit(self) -> None:
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         ordered = [
             "pnpm install --frozen-lockfile",
-            "pnpm exec playwright install --with-deps chromium",
             "pnpm run release:preflight",
             "pnpm run release:preflight:selftest",
-            "pnpm run verify:ci",
             "pnpm run cms:certifications",
             "pnpm exec semantic-release",
         ]
-        self.assertIn('PLAYWRIGHT_BROWSERS_PATH: "0"', workflow)
         offsets = [workflow.index(item) for item in ordered]
         self.assertEqual(sorted(offsets), offsets)
+        self.assertIn("workflow_run:", workflow)
+        self.assertIn("workflows: [Quality]", workflow)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", workflow)
+        self.assertIn("github.event.workflow_run.event == 'push'", workflow)
+        self.assertIn("github.event.workflow_run.head_branch == 'main'", workflow)
+        self.assertIn("ref: ${{ github.event.workflow_run.head_sha }}", workflow)
+        self.assertIn("QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}", workflow)
+        self.assertNotIn("pnpm run verify:ci", workflow)
+        self.assertNotIn("playwright install", workflow)
         self.assertIn("contents: write", workflow)
         self.assertNotIn("id-token:", workflow)
         self.assertNotIn("NPM_TOKEN", workflow)
         release_config = (ROOT / ".releaserc.cjs").read_text(encoding="utf-8")
         self.assertIn('npmPublish: false', release_config)
         self.assertIn('@semantic-release/github', release_config)
+
+    def test_quality_runs_complete_verification_in_parallel_lanes(self) -> None:
+        workflow = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
+        for job in ("static:", "unit:", "integration:", "browser:", "quality:"):
+            self.assertIn(f"  {job}", workflow)
+        for command in (
+            "pnpm run lint:python",
+            "pnpm run typecheck:python",
+            "pnpm run cms:catalog",
+            "pnpm run validate:skill",
+            "pnpm run wiki:check",
+            "pnpm run test:unit",
+            "pnpm run test:integration",
+            "pnpm run capture:doctor",
+            "pnpm run test:browser",
+        ):
+            self.assertEqual(1, workflow.count(command), command)
+        self.assertEqual(1, workflow.count("playwright install"))
+        self.assertIn("shard: [1, 2, 3]", workflow)
+        self.assertIn(
+            "run: pnpm run test:integration --shard-index ${{ matrix.shard }} --shard-count 3",
+            workflow,
+        )
+        self.assertIn("needs: [static, unit, integration, browser]", workflow)
+        self.assertIn("name: quality (3.13)", workflow)
+        self.assertNotIn("pnpm run verify:ci", workflow)
+
+    def test_shards_cover_a_suite_once_without_overlap(self) -> None:
+        class Example(unittest.TestCase):
+            def runTest(self) -> None:
+                pass
+
+        tests = unittest.TestSuite(Example() for _ in range(11))
+        partitions = [list(shard(tests, index, 3)) for index in (1, 2, 3)]
+        self.assertEqual([4, 4, 3], [len(items) for items in partitions])
+        self.assertEqual(11, sum(len(items) for items in partitions))
+        identities = [id(test) for items in partitions for test in items]
+        self.assertEqual(len(identities), len(set(identities)))
 
 
 if __name__ == "__main__":

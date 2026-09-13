@@ -1,9 +1,9 @@
 name: Release
 
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [Quality]
+    types: [completed]
 
 permissions:
   contents: write
@@ -14,11 +14,14 @@ concurrency:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  PLAYWRIGHT_BROWSERS_PATH: "0"
 
 jobs:
   release:
     name: release
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
 
     steps:
@@ -26,6 +29,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Verify tested commit
+        env:
+          QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: test "$(git rev-parse HEAD)" = "$QUALITY_HEAD_SHA"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -40,32 +49,14 @@ jobs:
       - name: Enable pnpm via Corepack
         run: corepack enable && corepack prepare pnpm@10.33.0 --activate
 
-      - name: Get pnpm store path
-        id: pnpm-cache
-        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
-
-      - name: Cache pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Install pinned Chromium
-        run: pnpm exec playwright install --with-deps chromium
 
       - name: Reject aggregated breaking-change bodies
         run: pnpm run release:preflight
 
       - name: Verify release policy self-tests
         run: pnpm run release:preflight:selftest
-
-      - name: Verify repository
-        run: pnpm run verify:ci
 
       - name: Verify live CMS certifications
         run: pnpm run cms:certifications
