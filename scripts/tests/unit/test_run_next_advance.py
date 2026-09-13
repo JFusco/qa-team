@@ -108,9 +108,9 @@ class RunNextAdvanceTests(unittest.TestCase):
             for change in (
                 {"paths": {"outside": str(root / "file.json")}},
                 {"authority_digests": [{"path": str(run / "escape/file.json")}]},
-                {"argv": [advance.HARNESS_PATH, "orchestration-schedule-ready", "--run-dir", str(root), "--evaluated-at", WHEN]},
+                {"argv": [advance.HARNESS_PATH, "orchestration-schedule-ready", "--run-dir", str(root), "--expected-state-digest", "sha256:" + "0" * 64]},
             ):
-                with self.subTest(change=change), self.assertRaises(qh.HarnessError):
+                with self.subTest(change=change), self.assertRaisesRegex(qh.HarnessError, "escapes the current run"):
                     advance._local_arguments({**original, **change}, run, build_parser())
 
     def test_no_progress_is_not_replayed_and_final_batch_stays_visible(self):

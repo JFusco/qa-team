@@ -807,6 +807,20 @@ def summarize_checkpoints(case: dict[str, Any], executions: list[dict[str, Any]]
     return counts, gaps
 
 
+# Successful secret scans are pure for these exact bytes and regex rules.
+# Keep hashes only, never the scanned payload, and bound process-local storage.
+_SECRET_FREE_DIGESTS: set[tuple[tuple[re.Pattern[str], ...], str]] = set()
+_SECRET_FREE_CACHE_LIMIT = 2048
+
+
 def has_secret(value: Any) -> bool:
     text = canonical_json(value)
-    return any(pattern.search(text) for pattern in SECRET_PATTERNS)
+    key = (SECRET_PATTERNS, hashlib.sha256(text.encode("utf-8")).hexdigest())
+    if key in _SECRET_FREE_DIGESTS:
+        return False
+    if any(pattern.search(text) for pattern in SECRET_PATTERNS):
+        return True
+    if len(_SECRET_FREE_DIGESTS) >= _SECRET_FREE_CACHE_LIMIT:
+        _SECRET_FREE_DIGESTS.clear()
+    _SECRET_FREE_DIGESTS.add(key)
+    return False
