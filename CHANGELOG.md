@@ -1,3 +1,10 @@
+## [2.1.0](https://github.com/JFusco/qa-team/compare/v2.0.0...v2.1.0) (2026-09-13)
+
+### Features
+
+* **learning:** reuse QA procedures and measure execution effort ([5b2041c](https://github.com/JFusco/qa-team/commit/5b2041c33aec3a9e5c188381e4e63fb7dede0708))
+* **learning:** reuse QA procedures and measure execution effort ([#68](https://github.com/JFusco/qa-team/issues/68)) ([3ae78f5](https://github.com/JFusco/qa-team/commit/3ae78f54c4969b39677b2040573350137d7a9fc8))
+
 ## [2.0.0](https://github.com/JFusco/qa-team/compare/v1.9.0...v2.0.0) (2026-09-13)
 
 ### ⚠ BREAKING CHANGES
