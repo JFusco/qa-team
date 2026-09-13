@@ -442,6 +442,159 @@ class BrowserBindingCliTests(unittest.TestCase):
             self.assertEqual("lead-owned-degraded", lane["execution_mode"])
             self.assertIsNone(lane["binding_id"])
 
+    def test_confirmed_run_cancellation_revokes_binding_and_terminally_blocks_lane(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            run_dir, _ = materialize_unstarted_run(workspace)
+            state = _schedule(run_dir)
+            _, assignment, resource = _reserved_specialist(state)
+            stale_lane = next(
+                item for item in state["assignment_lanes"]
+                if item["assignment_id"] == assignment["assignment_id"]
+            )
+            stale_revision = stale_lane["revision"]
+            stale_digest = assignment_lane_authority_digest(
+                state, assignment["assignment_id"]
+            )
+            input_path = workspace / "binding-attestation.json"
+            opened = _attestation(state, assignment, resource, generation=1)
+            atomic_write_json(input_path, opened)
+            code, _, errors = run_cli(
+                "browser-binding-attest",
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(input_path),
+            )
+            self.assertEqual(0, code, errors)
+            state = read_json(run_dir / "orchestration" / "state.json")
+            revocation = seal_browser_binding_revocation(
+                {
+                    "run_id": state["run_id"],
+                    "assignment_id": assignment["assignment_id"],
+                    "binding_id": opened["binding_id"],
+                    "binding_generation": 1,
+                    "status": "revoked",
+                    "reason": "run-cancelled",
+                    "provider_attestation_digest": DIGEST,
+                    "evidence_ids": ["provider-confirmed-run-cancelled"],
+                    "observed_at": "2026-09-11T14:02:00Z",
+                }
+            )
+            revocation_path = workspace / "binding-revocation.json"
+            atomic_write_json(revocation_path, revocation)
+            code, _, errors = run_cli(
+                "browser-binding-revoke",
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(revocation_path),
+                "--expected-lane-revision",
+                str(stale_revision),
+                "--expected-lane-digest",
+                stale_digest,
+            )
+            self.assertNotEqual(0, code)
+            self.assertEqual("ORCHESTRATION_LANE_CONFLICT", errors[0]["error"]["code"])
+            code, output, errors = run_cli(
+                "browser-binding-revoke",
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(revocation_path),
+            )
+            self.assertEqual(0, code, errors)
+            self.assertEqual("blocked", output[0]["lane_status"])
+            state = read_json(run_dir / "orchestration" / "state.json")
+            lane = next(
+                item for item in state["assignment_lanes"]
+                if item["assignment_id"] == assignment["assignment_id"]
+            )
+            self.assertEqual("blocked", lane["status"])
+            self.assertIsNone(lane["binding_id"])
+            blocker = next(
+                item for item in state["blockers"]
+                if item["blocker_id"] == lane["blocker_id"]
+            )
+            self.assertEqual("qa-orchestration", blocker["domain"])
+            self.assertEqual("run-cancelled", blocker["code"])
+            self.assertEqual("terminal", blocker["recoverability"])
+            self.assertEqual(revocation["evidence_ids"], blocker["evidence_ids"])
+            code, _, errors = run_cli(
+                "browser-binding-attest",
+                "--run-dir",
+                str(run_dir),
+                "--input",
+                str(input_path),
+            )
+            self.assertNotEqual(0, code)
+            self.assertIn("reserved assignment lane", errors[0]["error"]["message"])
+
+    def test_run_cancellation_rejects_an_unresolved_browser_call(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            run_dir, plan = materialize_unstarted_run(workspace)
+            state = _schedule(run_dir)
+            _, assignment, resource = _reserved_specialist(state)
+            opened = _attestation(state, assignment, resource, generation=1)
+            input_path = workspace / "binding-attestation.json"
+            atomic_write_json(input_path, opened)
+            code, _, errors = run_cli(
+                "browser-binding-attest", "--run-dir", str(run_dir),
+                "--input", str(input_path),
+            )
+            self.assertEqual(0, code, errors)
+            state_path = run_dir / "orchestration" / "state.json"
+            state = read_json(state_path)
+            claim_id = f"claim-{assignment['assignment_id']}"
+            for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+                state = qh.advance_browser_claim(
+                    state,
+                    event_type=event_type,
+                    assignment_id=assignment["assignment_id"],
+                    claim_id=claim_id,
+                )
+            state = renew_attachment_lease(state, assignment["assignment_id"])
+            packet = read_json(
+                run_dir / "packets" / assignment["assignment_id"] / "packet.json"
+            )
+            state = qh.start_browser_call(
+                state,
+                plan,
+                packet,
+                packet["execution_queue"]["actions"][0]["action_id"],
+                evaluated_at="2026-09-10T14:10:00Z",
+            )
+            atomic_write_json(state_path, state)
+            revocation = seal_browser_binding_revocation(
+                {
+                    "run_id": state["run_id"],
+                    "assignment_id": assignment["assignment_id"],
+                    "binding_id": opened["binding_id"],
+                    "binding_generation": 1,
+                    "status": "revoked",
+                    "reason": "run-cancelled",
+                    "provider_attestation_digest": DIGEST,
+                    "evidence_ids": ["provider-confirmed-run-cancelled"],
+                    "observed_at": "2026-09-11T14:02:00Z",
+                }
+            )
+            revocation_path = workspace / "binding-revocation.json"
+            atomic_write_json(revocation_path, revocation)
+            code, _, errors = run_cli(
+                "browser-binding-revoke", "--run-dir", str(run_dir),
+                "--input", str(revocation_path),
+            )
+            self.assertNotEqual(0, code)
+            self.assertIn("assignment call to close", errors[0]["error"]["message"])
+            current = read_json(state_path)
+            lane = next(
+                item for item in current["assignment_lanes"]
+                if item["assignment_id"] == assignment["assignment_id"]
+            )
+            self.assertEqual(opened["binding_id"], lane["binding_id"])
+            self.assertEqual("active", lane["status"])
+
     def test_role_generation_and_lane_cas_fences_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)

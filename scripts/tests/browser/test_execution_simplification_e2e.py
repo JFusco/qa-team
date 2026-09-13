@@ -80,8 +80,12 @@ class RealExecutionSimplificationTests(unittest.TestCase):
             workspace = Path(tmp)
             plan, run, aid = self.prepare_run(workspace, connection)
             result = self.cli('execute-browser-queue','--run-dir',run,'--assignment-id',aid,'--cdp-endpoint',connection['endpoint'],'--max-actions','32')[-1]
-            self.assertEqual('handoff-required', result.get('next_action',{}).get('reason_code'), result)
+            self.assertEqual('released', result.get('status'), result)
             self.assertEqual(2, result['completed_actions'])
+            batch = self.cli('run-next','--run-dir',run,'--evaluated-at',now())[0]
+            self.assertEqual(1, len(batch['actions']), batch)
+            action = batch['actions'][0]
+            self.assertEqual('handoff-required', action.get('reason_code'), action)
             state = qh.read_json(run/'orchestration/state.json')
             self.assertEqual('lead-owned-degraded',state['assignment_lanes'][0]['execution_mode'])
             packet = qh.read_json(run/'packets'/aid/'packet.json')
@@ -102,7 +106,6 @@ class RealExecutionSimplificationTests(unittest.TestCase):
                 'executions':[{'attempt_id':'live-name-check','case_id':plan['coverage'][0]['case_id'],'status':'pass','observed_at':now(),'browser_profile':'chrome-desktop','persona':'buyer','segment_id':terminal['segment_id'], 'evidence':[{'evidence_id':eid,'kind':'ui','summary':'Actual pinned Playwright Name locator was visible on the exact CDP target.','redaction_status':'reviewed-safe'} for eid in evidence_ids], 'checkpoint_results':[{'checkpoint_id':'open','status':'pass','action_results':action_results,'evidence_ids':evidence_ids}]}],
                 'findings':[], 'cleanup':{'status':'not-required','evidence':[],'artifacts':[],'notes':'Only read-only accessibility and visibility checks executed.'},
             }
-            action = result['next_action']
             qh.atomic_write_json(Path(action['required_input']['path']), handoff)
             self.cli(*action['argv'][1:])
             for _ in range(10):
