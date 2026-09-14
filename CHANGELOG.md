@@ -1,3 +1,15 @@
+## [2.1.1](https://github.com/JFusco/qa-team/compare/v2.1.0...v2.1.1) (2026-09-14)
+
+### Bug Fixes
+
+* **qa-team:** Update graphify labels for consistency ([49e4acb](https://github.com/JFusco/qa-team/commit/49e4acb14d027c5642947159686e7141edf6d2e4)), closes [#4](https://github.com/JFusco/qa-team/issues/4) [#9](https://github.com/JFusco/qa-team/issues/9) [#59](https://github.com/JFusco/qa-team/issues/59) [#76](https://github.com/JFusco/qa-team/issues/76)
+
+### Performance Improvements
+
+* **memory:** batch local QA lifecycle commands ([e69fa50](https://github.com/JFusco/qa-team/commit/e69fa505413dec47f5a378613c4ffa8f35b6d9a6))
+* **memory:** reduce repeated QA bookkeeping ([fdc842e](https://github.com/JFusco/qa-team/commit/fdc842e7c4adc13badbbd08b08bb919b1d9ae643))
+* **memory:** reuse sanitized subtrees across recall wrappers ([b217248](https://github.com/JFusco/qa-team/commit/b2172485402cfcb533b9b86fff3ea9dd80d9ae01))
+
 ## [2.1.0](https://github.com/JFusco/qa-team/compare/v2.0.0...v2.1.0) (2026-09-13)
 
 ### Features
