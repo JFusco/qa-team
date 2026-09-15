@@ -1,3 +1,9 @@
+## [2.1.2](https://github.com/JFusco/qa-team/compare/v2.1.1...v2.1.2) (2026-09-15)
+
+### Bug Fixes
+
+* **qa:** restore fallback and capture evidence binding ([#75](https://github.com/JFusco/qa-team/issues/75)) ([18d41ae](https://github.com/JFusco/qa-team/commit/18d41ae023172ada4df09b7588fa009e62ee6e50)), closes [#74](https://github.com/JFusco/qa-team/issues/74)
+
 ## [2.1.1](https://github.com/JFusco/qa-team/compare/v2.1.0...v2.1.1) (2026-09-14)
 
 ### Bug Fixes
