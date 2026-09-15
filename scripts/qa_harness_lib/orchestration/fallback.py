@@ -20,6 +20,7 @@ from .attachment_lease import append_browser_attachment_lease
 from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
 from .contract import validate_orchestration_state
 from .lanes import replace_assignment_lane, validate_assignment_lane
+from .queue_progress import is_repeat_safe_interruption
 from .resources import browser_session_alias
 
 __all__ = ["transition_to_lead_fallback"]
@@ -128,11 +129,6 @@ def _validate_fallback_request(
         "browser-lead-fallback:$.observed",
         required={"predicate", "value"},
     )
-    if observed != {"predicate": "accessible", "value": False}:
-        fail(
-            "failed compiled readiness fallback requires an inaccessible observation",
-            "browser-lead-fallback:$.observed",
-        )
     lane = next(
         item
         for item in current["assignment_lanes"]
@@ -171,7 +167,7 @@ def _validate_fallback_request(
     ]
     if len(closed_matches) != 1:
         fail(
-            "fallback requires one exact closed specialist readiness interruption",
+            "fallback requires one exact closed specialist interruption",
             "browser-lead-fallback:$",
         )
     specialist_pair = closed_matches[0]
@@ -180,11 +176,10 @@ def _validate_fallback_request(
     if (
         before["call_id"] != failed_call_id
         or before["assignment_id"] != assignment_id
-        or before["operation_kind"] != "accessibility-readiness"
         or before["owner_agent_id"] == current["lead_agent_id"]
     ):
         fail(
-            "fallback does not match the specialist readiness call",
+            "fallback does not match the specialist call",
             "browser-lead-fallback:$.failed_call_id",
         )
     if (
@@ -199,12 +194,26 @@ def _validate_fallback_request(
             "fallback input differs from the persisted specialist interruption",
             "browser-lead-fallback:$",
         )
-    compiled_readiness = before.get("execution_action")
-    if compiled_readiness is None or "execution_queue_digest" not in before:
+    if before["operation_kind"] == "accessibility-readiness":
+        if observed != {"predicate": "accessible", "value": False}:
+            fail("readiness fallback requires an inaccessible observation", "browser-lead-fallback:$.observed")
+    elif not is_repeat_safe_interruption(specialist_pair):
+        fail("Lead retry requires a repeat-safe nonmutating interruption", "browser-lead-fallback:$.failed_call_id")
+    if before.get("execution_action") is None or "execution_queue_digest" not in before:
         fail(
-            "Lead fallback requires the interrupted packet-compiled readiness action",
+            "Lead fallback requires the interrupted packet-compiled action",
             "browser-lead-fallback:$.failed_call_id",
         )
+    readiness_calls = [
+        pair for pair in current["browser_calls"]
+        if pair["before"]["attempt_lineage_id"] == before["attempt_lineage_id"]
+        and pair["before"]["operation_kind"] == "accessibility-readiness"
+        and pair["before"].get("execution_queue_digest") == before["execution_queue_digest"]
+        and "lead_fallback_of_call_id" not in pair["before"]
+    ]
+    if len(readiness_calls) != 1:
+        fail("Lead fallback requires the exact original compiled readiness", "browser-lead-fallback:$.failed_call_id")
+    compiled_readiness = readiness_calls[0]["before"]["execution_action"]
     if any(
         item["claim_id"] == lead_claim_id for item in current["claim_history"]
     ):

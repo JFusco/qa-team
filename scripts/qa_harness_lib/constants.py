@@ -99,7 +99,7 @@ def _load_skill_version() -> str:
 SKILL_VERSION = _load_skill_version()
 
 
-CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1"
+CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2"
 
 
 PLAYWRIGHT_VERSION = "1.62.1"

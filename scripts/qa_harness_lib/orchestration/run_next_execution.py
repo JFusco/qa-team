@@ -9,6 +9,7 @@ from ..constants import SCHEMA_VERSION
 from ..core import build_agent_identity, fail
 from .attachment_lease import attachment_lease_input_path
 from .lanes import assignment_lane_authority_digest, is_pending_binding_recovery
+from .queue_progress import project_execution_queue
 from .run_next_contract import (
     build_run_next_action,
     command_argv,
@@ -369,7 +370,6 @@ def lead_fallback_action(
 ) -> dict[str, Any]:
     """Request the Lead claim transfer after revoke and fresh Lead attachment."""
 
-    before = failed_pair["before"]
     input_path = (
         run_dir
         / "orchestration"
@@ -404,7 +404,6 @@ def lead_fallback_action(
             f"{SCHEMA_VERSION}#browser-lead-fallback",
             _LEAD_FALLBACK_FIELDS,
         ),
-        execution_action=before.get("execution_action"),
     )
 
 
@@ -574,20 +573,9 @@ def active_assignment_action(
         if pair["before"]["attempt_lineage_id"] == lineage["attempt_lineage_id"]
     ]
     queue = packet["execution_queue"]
-    attempted = [
-        pair["before"].get("execution_action", {}).get("action_id")
-        for pair in lineage_calls
-        if "lead_fallback_of_call_id" not in pair["before"]
-    ]
-    if any(item is None for item in attempted):
-        from ..core import fail
-
-        fail(
-            "canonical run-next found an uncompiled browser call",
-            "orchestration-state:$.browser_calls",
-        )
+    progress = project_execution_queue(lineage_calls, queue)
     failed = bool(lineage_calls) and lineage_calls[-1].get("after", {}).get("status") != "completed"
-    exhausted = len(attempted) == len(queue["actions"])
+    exhausted = progress.next_action is None
     if (
         failed
         and lane["execution_mode"] == "lead-owned-degraded"
@@ -603,7 +591,7 @@ def active_assignment_action(
             authorities=authorities,
             failed_pair=lineage_calls[-1],
         )
-    if latest == "accessibility-verified" and exhausted:
+    if latest == "accessibility-verified" and exhausted and not failed:
         command, argv = claim_command(
             run_dir,
             state,
@@ -631,7 +619,7 @@ def active_assignment_action(
         from ..core import fail
 
         fail(
-            "failed browser execution blocks release before the canonical queue is exhausted",
+            "failed browser execution must be resolved before release",
             "orchestration-state:$.browser_calls",
         )
     if exhausted:
@@ -641,7 +629,7 @@ def active_assignment_action(
             "exhausted execution queue has not reached releasable claim state",
             "orchestration-state:$.claim_history",
         )
-    next_action = queue["actions"][len(attempted)]
+    next_action = progress.next_action
     if attachment_lease_status != "current":
         input_path = attachment_lease_input_path(
             run_dir, state, lock["assignment_id"]

@@ -38,6 +38,7 @@ def _capture_index_template(run_id: str) -> dict[str, Any]:
             {
                 "checkpoint_id": "repro-start",
                 "status": "succeeded",
+                "locator": {"strategy": "css", "value": "main"},
                 "filename": "01-repro-start.png",
                 "image_path": "01-repro-start.png",
                 "sidecar_path": "01-repro-start.png.json",
@@ -49,6 +50,7 @@ def _capture_index_template(run_id: str) -> dict[str, Any]:
             {
                 "checkpoint_id": "observed-bug",
                 "status": "succeeded",
+                "locator": {"strategy": "css", "value": "[role='alert']"},
                 "filename": "02-observed-bug.png",
                 "image_path": "02-observed-bug.png",
                 "sidecar_path": "02-observed-bug.png.json",

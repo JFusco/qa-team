@@ -22,6 +22,7 @@ from ..core import (
 )
 from ..planning.execution import build_assignment_execution_queue
 from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
+from .queue_progress import is_repeat_safe_interruption, project_execution_queue
 
 __all__ = [
     "derive_handoff_execution_proof",
@@ -428,15 +429,19 @@ def derive_handoff_execution_proof(
         if pair["before"]["attempt_lineage_id"] == attempt_lineage_id
         and pair["before"]["assignment_id"] == assignment_id
         and pair["before"]["resource_id"] == terminal["browser_resource_id"]
-        and pair["before"]["owner_agent_id"] == terminal["executor_agent_id"]
-        and pair["before"]["claim_id"] == terminal["claim_id"]
-        and pair["before"]["lease_generation"] == terminal["lease_generation"]
     ]
     if any("execution_action" not in pair["before"] for pair in calls):
         fail(
             "handoff execution proof requires only packet-compiled browser calls",
             path,
         )
+    lineage = next(
+        item for item in orchestration_state["attempt_lineages"]
+        if item["attempt_lineage_id"] == attempt_lineage_id
+    )
+    for pair in calls:
+        _segment_for_call(pair["before"], lineage, path)
+    calls = list(project_execution_queue(calls, queue, path).effective_calls)
     if (
         len(calls) != len(queue["actions"])
         or [pair["before"]["execution_action"] for pair in calls]
@@ -545,8 +550,6 @@ def validate_lead_takeover_authority(
         return authority
     if orchestration_state["run_id"] != run_id:
         fail("takeover orchestration run does not match the handoff", f"{path}.orchestration_state_digest")
-    if authority["orchestration_state_digest"] != orchestration_state["content_digest"]:
-        fail("takeover authority is bound to a different orchestration state", f"{path}.orchestration_state_digest")
     if authority["executor_agent_id"] != orchestration_state["lead_agent_id"]:
         fail("takeover executor is not the run Lead", f"{path}.executor_agent_id")
     expected = validate_handoff_terminal_segment(
@@ -559,6 +562,10 @@ def validate_lead_takeover_authority(
     if expected["executor_role"] != "lead":
         fail("takeover handoff requires the latest fenced Lead segment", path)
     for field, expected_value in expected.items():
+        # This records the origin snapshot. Unrelated lanes may advance after
+        # acceptance; the fenced segment and exact execution proof stay binding.
+        if field == "orchestration_state_digest":
+            continue
         if authority[field] != expected_value:
             fail(f"takeover authority {field} does not match the latest lineage segment", f"{path}.{field}")
     return authority
@@ -679,18 +686,28 @@ def validate_recovery_policy(
                     prior_before is None
                     or prior_after is None
                     or fallback_id != prior_before["call_id"]
-                    or prior_before["operation_kind"] != "accessibility-readiness"
                     or prior_after["state_class"] != "access-interruption"
                     or before["operation_kind"] != "accessibility-readiness"
                     or any(field in before for field in ("replay_of_call_id", "reconciles_call_id"))
-                    or prior_before.get("execution_action") != before.get("execution_action")
                     or prior_before.get("execution_queue_digest")
                     != before.get("execution_queue_digest")
                 ):
                     fail(
-                        "Lead fallback readiness must exactly retry the immediately preceding interrupted compiled readiness action",
+                        "Lead fallback readiness must follow the immediately preceding interrupted compiled action",
                         f"{path}.{lineage_id}[{index}].before.lead_fallback_of_call_id",
                     )
+                original_readiness = next(
+                    (candidate["before"].get("execution_action") for candidate in ordered[:index]
+                     if candidate["before"]["operation_kind"] == "accessibility-readiness"),
+                    None,
+                )
+                if (
+                    original_readiness is None
+                    or before.get("execution_action") != original_readiness
+                    or (prior_before["operation_kind"] != "accessibility-readiness"
+                        and not is_repeat_safe_interruption(previous))
+                ):
+                    fail("Lead fallback requires canonical readiness and a repeat-safe nonmutating interruption", f"{path}.{lineage_id}[{index}]")
             recovery_used_before_current = recovery_count == 1
             if before["operation_kind"] == "access-recovery":
                 recovery_count += 1

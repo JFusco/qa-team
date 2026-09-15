@@ -23,9 +23,11 @@ The doctor must report the exact Playwright and Chromium versions. A missing bro
 
 Use one immutable JSON spec per coverage case and phase. Bind it to the run, case, browser profile, repro spec, tested Git SHA, allowed origins, authenticated persona storage state, and the exact expected OS. The storage-state path is absolute; artifacts record the persona ID, never cookies or authentication values.
 
+A readable storage-state file with `cookies` and `origins` arrays does not prove an authenticated session. Use state valid for the actual target server and, immediately after the first protected navigation, an existing `assert` action against an application-specific persona or session marker. An authenticated observing Chrome tab does not authenticate this isolated context. When investigating failure, preserve the planned checkpoint locator and assertion; changing a meaningful subject to `body` cannot produce evidence for the original plan.
+
 ```json
 {
-  "schema_version": "browser-qa-capture/v1",
+  "schema_version": "browser-qa-capture/v2",
   "run_id": "checkout-qa-001",
   "phase": "initial",
   "case_id": "checkout.payment-error.desktop",
@@ -53,6 +55,12 @@ Use one immutable JSON spec per coverage case and phase. Bind it to the run, cas
   "steps": [
     {"kind": "action", "action": "goto", "url": "/checkout"},
     {
+      "kind": "action",
+      "action": "assert",
+      "locator": {"strategy": "test-id", "value": "checkout-form"},
+      "assertion": {"type": "attribute-equals", "name": "data-persona", "value": "qa-buyer"}
+    },
+    {
       "kind": "checkpoint",
       "checkpoint_id": "repro-start",
       "filename": "01-repro-start.png",
@@ -77,7 +85,7 @@ Use one immutable JSON spec per coverage case and phase. Bind it to the run, cas
 }
 ```
 
-The first step is always `goto`. Allowed action types are `goto`, `click`, `fill`, `press`, `select-option`, `check`, `uncheck`, and `assert`. A `fill` value may come from exactly one literal `value` or environment-variable name in `value_env`. Locator strategies are `css`, `test-id`, `role`, `label`, `placeholder`, and `text`. Assertions are `visible`, `text-equals`, `text-contains`, and `attribute-equals`.
+The first step is always `goto`. The example's `data-persona` attribute illustrates an application-specific session marker; select a marker actually exposed by the target application. Allowed action types are `goto`, `click`, `fill`, `press`, `select-option`, `check`, `uncheck`, and `assert`. A `fill` value may come from exactly one literal `value` or environment-variable name in `value_env`. Locator strategies are `css`, `test-id`, `role`, `label`, `placeholder`, and `text`. Assertions are `visible`, `text-equals`, `text-contains`, and `attribute-equals`.
 
 Every checkpoint needs a unique stable ID, an increasing `NN-lowercase-slug.png` basename, a subject locator, a passing assertion, and an explicit masks array. The adapter rejects arbitrary waits, script evaluation, unknown actions, duplicate IDs or filenames, unsafe paths, full-page capture options, and mask locators that match nothing. Console and network facts remain structured evidence; render them into an asserted page locator before using a PNG such as `03-console-or-network-evidence.png`.
 
@@ -97,9 +105,11 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" validate \
   --input "$QA_RUN_DIR/captures/checkout-payment-error/initial/capture-index.json"
 ```
 
-Each successful locator screenshot disables animations, transitions, smooth scrolling, and the caret; it applies every configured mask. Beside each PNG, the adapter writes a `CHECKPOINT.png.json` sidecar containing the URL, exact Playwright/browser and OS data, viewport, DPR, locale, timezone, color scheme, persona ID, run/case/checkpoint identity, UTC timestamp, Git SHA, assertion, mask count, and PNG SHA-256. `capture-index.json` for initial testing and `retest-capture-index.json` for retesting record every successful or failed checkpoint and carry a content seal.
+Each successful locator screenshot disables animations, transitions, smooth scrolling, and the caret; it applies every configured mask. Beside each PNG, the adapter writes a `CHECKPOINT.png.json` sidecar containing the URL, exact Playwright/browser and OS data, viewport, DPR, locale, timezone, color scheme, persona ID, run/case/checkpoint identity, UTC timestamp, Git SHA, exact locator, assertion, mask count, and PNG SHA-256. `capture-index.json` for initial testing and `retest-capture-index.json` for retesting record every successful or failed checkpoint and carry a content seal. Each successful record repeats the exact locator used for its screenshot.
 
-The harness rereads the actual PNG and sidecar, validates the PNG signature, recomputes both digests, and binds the capture index to the plan's case, profile, repro spec, persona, Git SHA, and context. A screenshot evidence item must repeat its `capture_index_digest`, `checkpoint_id`, `sidecar_path`, and PNG `sha256`.
+The harness rereads the actual PNG and sidecar, validates the PNG signature, recomputes both digests, and binds the capture index to the plan's case, profile, repro spec, persona, Git SHA, and context. The successful record's locator must exactly match its planned checkpoint, and the sidecar must repeat that locator; changing or omitting `exact` also fails this comparison. A screenshot evidence item must repeat its `capture_index_digest`, `checkpoint_id`, `sidecar_path`, and PNG `sha256`.
+
+Capture artifacts now use `browser-qa-capture/v2`; the run schema remains `browser-qa/v13`. Older v1 artifacts remain historical diagnostics and cannot be admitted as current evidence. Recapture with the current adapter into a new immutable directory. Never backfill an old locator from the plan: the original artifact did not record which locator produced the image.
 
 ## Capture failures and result delivery
 

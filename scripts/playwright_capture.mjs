@@ -13,7 +13,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = "0";
 const require = createRequire(import.meta.url);
 const PLAYWRIGHT_VERSION = "1.62.1";
 const CHROMIUM_VERSION = "151.0.7922.34";
-const CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v1";
+const CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2";
 const INDEX_NAMES = {
   initial: "capture-index.json",
   retest: "retest-capture-index.json",
@@ -628,6 +628,7 @@ async function runCapture(chromium, expect, specPath, outputDir) {
           persona_id: spec.persona.persona_id,
           captured_at: new Date().toISOString(),
           git_sha: spec.git_sha,
+          locator: step.locator,
           assertion: step.assertion,
           animations_disabled: true,
           mask_count: masks.length,
@@ -638,6 +639,7 @@ async function runCapture(chromium, expect, specPath, outputDir) {
         captures.push({
           checkpoint_id: step.checkpoint_id,
           status: "succeeded",
+          locator: step.locator,
           filename: step.filename,
           image_path: step.filename,
           sidecar_path: `${step.filename}.json`,

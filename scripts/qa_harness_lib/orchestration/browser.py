@@ -27,6 +27,7 @@ from ..core import (
     verify_artifact_seal,
 )
 from .claims import validate_accessibility_snapshot
+from .queue_progress import is_repeat_safe_interruption
 from .resources import browser_session_alias, validate_browser_resources
 
 __all__ = [
@@ -718,11 +719,24 @@ def validate_browser_call_sidecars(
                 candidate["after"].get("reconciled_mutation_outcome") == "not-applied"
                 for candidate in reconciliations
             )
-            if (
-                not original["before"]["mutation_intent"]
-                or original["before"]["repeatability"] != "repeat-safe"
-                or not proven_absent
-            ):
+            previous = next(reversed(lineage["calls"].values()), None)
+            read_only_retry = (
+                is_repeat_safe_interruption(original)
+                and original["before"].get("execution_action") is not None
+                and before.get("execution_action") == original["before"]["execution_action"]
+                and before.get("execution_queue_digest") == original["before"].get("execution_queue_digest")
+                and before["executor_role"] == "lead"
+                and previous is not None
+                and previous["before"].get("lead_fallback_of_call_id") == replay_id
+                and previous["before"]["claim_id"] == before["claim_id"]
+                and (previous.get("after") or {}).get("status") == "completed"
+            )
+            mutation_retry = (
+                original["before"]["mutation_intent"]
+                and original["before"]["repeatability"] == "repeat-safe"
+                and proven_absent
+            )
+            if not (read_only_retry or mutation_retry):
                 fail("browser action replay requires proven absence and repeat-safe intent", f"{pair_path}.before.replay_of_call_id")
         reconciles_id = before.get("reconciles_call_id")
         if reconciles_id is not None:

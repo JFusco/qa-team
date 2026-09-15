@@ -32,6 +32,7 @@ from .bootstrap import (
 )
 from .knowledge import validate_peer_claim_authority
 from .fallback import _claim_event, transition_to_lead_fallback
+from .queue_progress import project_execution_queue
 from .lanes import (
     build_assignment_lanes,
     replace_assignment_lane,
@@ -547,17 +548,12 @@ def start_browser_call(
         for pair in current["browser_calls"]
         if pair["before"]["attempt_lineage_id"] == assignment["attempt_lineage_id"]
     ]
-    attempted_action_ids = [
-        pair["before"].get("execution_action", {}).get("action_id")
-        for pair in lineage_calls
-        if "lead_fallback_of_call_id" not in pair["before"]
-    ]
-    if any(item is None for item in attempted_action_ids):
-        fail("canonical execution cannot follow an uncompiled browser call", "browser_calls")
-    expected_offset = len(attempted_action_ids)
-    if expected_offset >= len(queue["actions"]):
+    progress = project_execution_queue(lineage_calls, queue)
+    if lineage_calls and (lineage_calls[-1].get("after") or {}).get("status") != "completed":
+        fail("unresolved browser action cannot be skipped in the canonical queue", "action_id")
+    if progress.next_action is None:
         fail("assignment execution queue is already exhausted", "action_id")
-    expected_action = queue["actions"][expected_offset]
+    expected_action = progress.next_action
     if queued != expected_action:
         fail(
             "browser action is not the next packet-compiled action",
@@ -573,7 +569,8 @@ def start_browser_call(
             "attachment_leases",
             details={"status": lease_status},
         )
-    call_id = f"call-{queued['sequence']}-{queued['action_id']}"
+    call_sequence = len(lineage_calls) + 1 if progress.retry_of_call_id else queued["sequence"]
+    call_id = f"call-{call_sequence}-{queued['action_id']}"
     executor_identity = (
         current["lead"]
         if latest_claim["owner_agent_id"] == current["lead_agent_id"]
@@ -616,6 +613,8 @@ def start_browser_call(
     before["session_browser_id"] = browser_session_alias(
         resource, latest_claim["owner_agent_id"]
     )
+    if progress.retry_of_call_id is not None:
+        before["replay_of_call_id"] = progress.retry_of_call_id
     if lineage_calls:
         prior_after = lineage_calls[-1].get("after")
         if prior_after is None:

@@ -122,6 +122,7 @@ class RetestCaptureBindingTests(unittest.TestCase):
             "persona_id": capture_index["persona_id"],
             "captured_at": "2026-09-04T16:00:00Z",
             "git_sha": capture_index["git_sha"],
+            "locator": capture["locator"],
             "assertion": checkpoint["assertion"],
             "animations_disabled": True,
             "mask_count": len(checkpoint["masks"]),
@@ -210,6 +211,14 @@ class RetestCaptureBindingTests(unittest.TestCase):
             self.pr_results,
             artifacts_root=self.run_root,
         )
+
+    def test_retest_rejects_resealed_locator_substitution(self) -> None:
+        retest = self._build_retest()
+        retest["capture_indexes"][0]["captures"][0]["locator"] = {"strategy": "css", "value": "body"}
+        self._reseal_capture(retest)
+        with self.assertRaises(qh.HarnessError) as caught:
+            self._validate(retest)
+        self.assertIn("capture locator does not match the plan", caught.exception.message)
 
     def test_preview_capture_binds_exact_pr_head_origin_and_files(self) -> None:
         self._validate(self._build_retest())
