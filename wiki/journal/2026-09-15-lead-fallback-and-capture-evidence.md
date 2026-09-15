@@ -1,6 +1,8 @@
 ---
 topics: [workflow-reuse-and-effort]
 plans: [2026-09-15-repair-lead-fallback-and-capture-evidence-validation-77da598378.md]
+issue: "https://github.com/jfusco/qa-team/issues/74"
+issues: ["https://github.com/jfusco/qa-team/issues/74"]
 ---
 
 # Repair Lead fallback and capture evidence validation
