@@ -31,6 +31,7 @@ from .bootstrap import (
     validate_browser_bootstrap_decision,
 )
 from .knowledge import validate_peer_claim_authority
+from .lead_execution import can_start_unbound_lead_claim, is_unbound_lead_execution
 from .fallback import _claim_event, transition_to_lead_fallback
 from .queue_progress import project_execution_queue
 from .lanes import (
@@ -352,6 +353,11 @@ def advance_browser_claim(
         if event_type == "release-confirmed"
         else {"active"}
     )
+    starting_unbound_lead = (
+        event_type == "claim-requested" and can_start_unbound_lead_claim(current, lane)
+    )
+    if starting_unbound_lead:
+        allowed_lane_statuses = {"reserved"}
     if lane["status"] not in allowed_lane_statuses:
         fail(
             "browser claim transition requires the assignment's active binding fence",
@@ -459,6 +465,10 @@ def advance_browser_claim(
     next_lane["last_transition_id"] = (
         f"{event_type}-{claim_id}-{next_lane['revision']}"
     )
+    if starting_unbound_lead:
+        next_lane["status"] = "active"
+    if event_type == "release-requested" and is_unbound_lead_execution(current, lane):
+        next_lane["status"] = "reserved"
     if event_type == "release-confirmed":
         if lane["binding_id"] is not None:
             fail(
