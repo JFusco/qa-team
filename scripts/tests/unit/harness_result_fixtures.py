@@ -104,6 +104,7 @@ def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") 
             {
                 "checkpoint_id": "observed-bug",
                 "status": "succeeded",
+                "locator": {"strategy": "css", "value": "main"},
                 "filename": "02-observed-bug.png",
                 "image_path": "02-observed-bug.png",
                 "sidecar_path": "02-observed-bug.png.json",
@@ -167,6 +168,7 @@ def materialize_capture_index_files(
         "persona_id": capture_index["persona_id"],
         "captured_at": "2026-09-04T16:00:00Z",
         "git_sha": capture_index["git_sha"],
+        "locator": capture["locator"],
         "assertion": checkpoint["assertion"],
         "animations_disabled": True,
         "mask_count": len(checkpoint["masks"]),

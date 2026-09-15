@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
+from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -26,7 +27,20 @@ CAPTURE_SCRIPT = ROOT / "scripts" / "playwright_capture.mjs"
 
 class FixtureHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
-        if self.path != "/checkout":
+        if self.path == "/protected" and "persona=buyer" not in self.headers.get("Cookie", ""):
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.end_headers()
+            return
+        if self.path == "/login":
+            body = b"<!doctype html><html><body><h1>Sign in</h1></body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path not in {"/checkout", "/protected"}:
             self.send_response(404)
             self.end_headers()
             return
@@ -198,12 +212,59 @@ class PlaywrightCaptureTests(unittest.TestCase):
             self.assertEqual(1, first_sidecar["mask_count"])
             self.assertTrue(first_sidecar["animations_disabled"])
             self.assertTrue(first_sidecar["local_integrity_verified"])
+            spec = json.loads(spec_path.read_text())
+            self.assertEqual(spec["steps"][2]["locator"], index["captures"][0]["locator"])
+            self.assertEqual(index["captures"][0]["locator"], first_sidecar["locator"])
 
             with (output / "02-observed-bug.png").open("ab") as handle:
                 handle.write(b"tampered")
             with self.assertRaises(qh.HarnessError) as caught:
                 qh.validate_capture_index_files(index, output)
             self.assertIn("SHA-256", caught.exception.message)
+
+    def test_login_diagnostic_cannot_replace_protected_checkpoint(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa playwright auth ") as raw:
+            root = Path(raw)
+            spec_path = self.write_spec(root)
+            spec = json.loads(spec_path.read_text())
+            Path(spec["persona"]["storage_state_path"]).write_text(json.dumps({"cookies": [], "origins": []}))
+            checkpoint = {**spec["steps"][2], "masks": []}
+            spec["steps"] = [{"kind": "action", "action": "goto", "url": "/protected"}, checkpoint]
+            spec["assertion_timeout_ms"] = 300
+            spec_path.write_text(json.dumps(spec))
+
+            output = root / "initial"
+            result = self.run_adapter("run", "--spec", str(spec_path), "--output-dir", str(output))
+            self.assertNotEqual(0, result.returncode)
+            blocked = json.loads((output / "capture-index.json").read_text())
+            self.assertEqual("blocked", blocked["status"])
+            self.assertEqual("failed", blocked["captures"][0]["status"])
+            self.assertFalse(list(output.glob("*.png")))
+
+            plan = plan_fixture()
+            plan["run_id"] = spec["run_id"]
+            plan["contract"]["target"].update(git_sha=spec["git_sha"], allowed_origins=spec["allowed_origins"])
+            profile = plan["contract"]["browser_profiles"][0]
+            profile.update({key: spec["browser"][key] for key in (
+                "viewport", "device_scale_factor", "locale", "timezone_id", "color_scheme",
+            )})
+            profile.update(profile_id=spec["browser_profile_id"], version=spec["browser"]["browser_version"], os=spec["browser"]["expected_os"])
+            plan["coverage"][0].update(case_id=spec["case_id"], capture_spec_id=spec["repro_spec_id"])
+            plan["coverage"][0]["variants"].update(browser_profile=spec["browser_profile_id"], persona=spec["persona"]["persona_id"])
+            plan["contract"]["capture"]["repro_specs"] = [{"spec_id": spec["repro_spec_id"], "steps": copy.deepcopy(spec["steps"])}]
+
+            spec["steps"][1]["locator"] = {"strategy": "css", "value": "body"}
+            diagnostic_spec = root / "diagnostic-spec.json"
+            diagnostic_spec.write_text(json.dumps(spec))
+            diagnostic_output = root / "diagnostic"
+            result = self.run_adapter("run", "--spec", str(diagnostic_spec), "--output-dir", str(diagnostic_output))
+            self.assertEqual(0, result.returncode, result.stderr)
+            diagnostic = json.loads((diagnostic_output / "capture-index.json").read_text())
+            self.assertEqual(f"{self.base_url}/login", diagnostic["captures"][0]["url"])
+            qh.validate_capture_index_files(diagnostic, diagnostic_output)
+            with self.assertRaises(qh.HarnessError) as caught:
+                qh.validate_capture_index(diagnostic, "$", plan=plan)
+            self.assertIn("capture locator does not match the plan", caught.exception.message)
 
     def test_wait_evaluate_and_full_page_shapes_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa playwright invalid ") as raw:

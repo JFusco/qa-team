@@ -6,6 +6,7 @@ from typing import Any, Mapping
 from ..core import build_agent_identity, canonical_json, fail
 from ..planning.execution import build_assignment_execution_queue
 from .browser_bindings import validate_browser_binding_records
+from .queue_progress import project_execution_queue
 
 
 _DEFERRED_RECOVERY_LANE_STATUSES = frozenset({"active", "fallback-pending"})
@@ -261,13 +262,14 @@ def _validate_execution_queue_authority(
         for assignment in expected_plan["agent_assignments"]
     }
     for assignment_id, queue in queues.items():
-        compiled_pairs = [
+        assignment_calls = [
             pair
             for pair in calls
             if pair["before"]["assignment_id"] == assignment_id
             and "execution_action" in pair["before"]
-            and "lead_fallback_of_call_id" not in pair["before"]
         ]
+        progress = project_execution_queue(assignment_calls, queue, f"{path}.browser_calls")
+        compiled_pairs = list(progress.effective_calls)
         compiled_calls = [pair["before"] for pair in compiled_pairs]
         if [item["execution_action"] for item in compiled_calls] != queue["actions"][:len(compiled_calls)]:
             fail(
@@ -310,6 +312,8 @@ def _validate_execution_queue_authority(
             len(compiled_pairs) != len(queue["actions"])
             or any(pair.get("after") is None for pair in compiled_pairs)
             or not compiled_pairs[-1]["before"]["execution_action"]["terminal"]
+            or progress.retry_of_call_id is not None
+            or any((pair.get("after") or {}).get("status") != "completed" for pair in compiled_pairs)
         ):
             fail(
                 "browser release requires a closed, exhausted canonical execution queue",

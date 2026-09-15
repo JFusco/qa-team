@@ -261,7 +261,7 @@ def _validate_capture_runtime(
     index: dict[str, Any], path: str, expected_phase: str | None
 ) -> tuple[str, str, str, str, str, dict[str, Any]]:
     if index["schema_version"] != CAPTURE_SCHEMA_VERSION or index["kind"] != "capture-index":
-        fail(f"expected a {CAPTURE_SCHEMA_VERSION} capture-index", path)
+        fail(f"expected a {CAPTURE_SCHEMA_VERSION} capture-index; recapture older evidence with the current adapter", path)
     expect_stable_id(index["run_id"], f"{path}.run_id")
     phase = expect_enum(index["phase"], f"{path}.phase", {"initial", "retest"})
     if expected_phase is not None and phase != expected_phase:
@@ -358,8 +358,9 @@ def _validate_capture_records(
         if capture_status == "succeeded":
             expect_keys(capture, capture_path, required={
                 "checkpoint_id", "status", "filename", "image_path", "sidecar_path",
-                "sha256", "sidecar_digest", "url", "local_integrity_verified",
+                "sha256", "sidecar_digest", "url", "local_integrity_verified", "locator",
             })
+            validate_capture_locator(capture["locator"], f"{capture_path}.locator")
             successful += 1
             expect_url(capture["url"], f"{capture_path}.url")
             if expect_bool(capture["local_integrity_verified"], f"{capture_path}.local_integrity_verified") is not True:
@@ -445,6 +446,8 @@ def _validate_capture_plan_context(
         checkpoint = expected.get(capture["checkpoint_id"])
         if checkpoint is None or checkpoint["filename"] != capture["filename"]:
             fail("capture index checkpoint is not declared by the plan", f"{path}.captures[{capture_index}]")
+        if capture["status"] == "succeeded" and capture["locator"] != checkpoint["locator"]:
+            fail("capture locator does not match the plan", f"{path}.captures[{capture_index}].locator")
     if index["status"] == "completed" and checkpoint_ids != set(expected):
         fail("completed capture index must contain every planned checkpoint exactly once", f"{path}.captures", details={"expected": sorted(expected), "received": sorted(checkpoint_ids)})
 
@@ -557,6 +560,7 @@ def validate_capture_index_files(
                 "persona_id",
                 "captured_at",
                 "git_sha",
+                "locator",
                 "assertion",
                 "animations_disabled",
                 "mask_count",
@@ -587,6 +591,7 @@ def validate_capture_index_files(
             "color_scheme": index["color_scheme"],
             "persona_id": index["persona_id"],
             "git_sha": index["git_sha"],
+            "locator": capture["locator"],
             "sha256": capture["sha256"],
             "animations_disabled": True,
             "local_integrity_verified": True,
@@ -597,6 +602,7 @@ def validate_capture_index_files(
         captured_at = expect_string(sidecar_obj["captured_at"], f"{capture_path}.sidecar.captured_at")
         if not RFC3339_RE.fullmatch(captured_at):
             fail("capture sidecar timestamp must be RFC 3339", f"{capture_path}.sidecar.captured_at")
+        validate_capture_locator(sidecar_obj["locator"], f"{capture_path}.sidecar.locator")
         validate_capture_assertion(sidecar_obj["assertion"], f"{capture_path}.sidecar.assertion")
         expect_int(sidecar_obj["mask_count"], f"{capture_path}.sidecar.mask_count", minimum=0)
         if plan is not None:
