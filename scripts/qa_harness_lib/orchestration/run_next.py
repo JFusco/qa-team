@@ -16,6 +16,7 @@ from ..memory.feedback import validate_memory_feedback
 from ..memory.review import validate_learning_report
 from ..tickets.tracking import validate_triage
 from .lanes import is_pending_binding_recovery
+from .lead_execution import can_start_unbound_lead_claim
 from .run_next_authority import (
     bind_persisted_attachment_lease_authority,
     ensure_peer,
@@ -161,7 +162,7 @@ def _peer_or_claim_action(
         for item in state["assignment_lanes"]
         if item["assignment_id"] == lock["assignment_id"]
     )
-    if lane["status"] in {"reserved", "fallback-pending"}:
+    if lane["status"] in {"reserved", "fallback-pending"} and not can_start_unbound_lead_claim(state, lane):
         return browser_binding_open_action(
             run_dir=run_dir,
             run_id=run_id,

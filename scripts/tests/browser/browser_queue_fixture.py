@@ -51,7 +51,7 @@ def prepare_browser_run(workspace, connection):
         batch = cli(['run-next', '--run-dir', str(run), '--evaluated-at', now()])
         action = batch['actions'][0]
         reason = action['reason_code']
-        if reason == 'browser-binding-open-required':
+        if reason in {'browser-binding-open-required', 'claim-request-required'}:
             return run, action['assignment']['assignment_id']
         if reason == 'orchestration-setup-required':
             plan = read_json(run / 'plan.json')

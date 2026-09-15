@@ -170,3 +170,27 @@ class PlaywrightHostTests(unittest.TestCase):
             self.assertIsNone(lane['open_call_id'])
             self.assertEqual(3, len(state['browser_calls']))
             self.assertTrue(all(row['after']['observed'] == row['before']['execution_action']['expected'] for row in state['browser_calls']))
+            self.assertEqual([], state['browser_bindings'])
+            pending = [row for row in state['assignment_lanes'] if row['status'] == 'pending']
+            self.assertEqual(1, len(pending))
+            second_id = pending[0]['assignment_id']
+            scheduled = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                'orchestration-schedule-ready', '--run-dir', str(run),
+                '--expected-state-digest', state['content_digest']], capture_output=True, text=True)
+            self.assertEqual(0, scheduled.returncode, scheduled.stderr)
+            second = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                'execute-browser-queue', '--run-dir', str(run), '--assignment-id', second_id,
+                '--cdp-endpoint', self.connection['endpoint']], capture_output=True, text=True)
+            self.assertEqual(0, second.returncode, second.stderr)
+            self.assertEqual('released', json.loads(second.stdout)['status'])
+            state = json.loads((run / 'orchestration/state.json').read_text())
+            self.assertTrue(all(row['status'] == 'completed' for row in state['assignment_lanes']))
+            self.assertEqual([], state['browser_bindings'])
+            self.assertEqual(6, len(state['browser_calls']))
+            self.assertTrue(all(row['before']['executor_role'] == 'lead' for row in state['browser_calls']))
+            events = state['claim_history']
+            first_release = next(i for i, row in enumerate(events)
+                                 if row['assignment_id'] == assignment_id and row['event_type'] == 'release-confirmed')
+            second_claim = next(i for i, row in enumerate(events)
+                                if row['assignment_id'] == second_id and row['event_type'] == 'claim-requested')
+            self.assertLess(first_release, second_claim)

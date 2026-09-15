@@ -28,6 +28,8 @@ Explicit prerequisites and resource ownership constrain scheduling; risk priorit
 
 Before claiming parallel execution, verify that the host can provide independent browser ownership. The supported Playwright host attaches the exact allowed browser target and proves current liveness. If the available runtime cannot provide safe specialist ownership, use the reducer's explicit Lead execution fallback and report it. Never claim specialist-owned parallelism from model availability or an agent launch alone.
 
+For fresh Lead-only CUA runs without durable binding support, set `parallel_browser_execution: off` and follow the claim and attachment-lease inputs in [browser execution](references/browser-execution.md). This supports harness-validated Lead execution; it does not authorize specialist takeover or bypass evidence requirements.
+
 Every browser operation uses the current packet, owner, origin, permission, revision, and lease checks. Execute only the selected typed action and persist the actual observed result. A failed expectation is a product observation; it is not permission to change the expected behavior. Resume through recorded state after interruption instead of replaying uncertain mutations.
 
 ## Evidence, safety, and learning
