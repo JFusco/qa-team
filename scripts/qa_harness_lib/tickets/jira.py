@@ -24,7 +24,9 @@ JIRA_TARGET_FIELDS = {
     "site_url", "cloud_id", "project_id", "project_key", "issue_type_id",
     "issue_type_name", "source_url", "board_id", "field_map", "field_values",
 }
-FIELD_ALIASES = {
+# These meanings belong to the Bug issue type in every project. The IDs remain
+# target metadata and must never be copied from a previously resolved project.
+BUG_FIELD_ALIASES = {
     "steps_to_reproduce": {"steps to reproduce", "reproduction steps", "repro steps"},
     "actual_behavior": {"actual results", "actual behavior", "current behavior"},
     "expected_behavior": {"expected results", "expected behavior"},
@@ -97,7 +99,7 @@ def validate_jira_target(target: dict[str, Any], path: str) -> None:
             if target.get(key) != value:
                 fail("Jira source URL contradicts the resolved target", path + ".source_url")
     mapping = expect_object(target["field_map"], path + ".field_map")
-    expect_keys(mapping, path + ".field_map", required=set(), optional=FIELD_ALIASES)
+    expect_keys(mapping, path + ".field_map", required=set(), optional=BUG_FIELD_ALIASES)
     used: set[str] = set()
     for semantic, raw in mapping.items():
         item_path = f"{path}.field_map.{semantic}"
@@ -221,8 +223,8 @@ def resolve_jira_target(url: str, metadata: dict[str, Any], target_id: str = "ji
     rows = metadata_index(metadata.get("fields"))
     mapping = {}
     overrides = expect_object(metadata.get("field_map", {}), "jira.metadata.field_map")
-    expect_keys(overrides, "jira.metadata.field_map", required=set(), optional=FIELD_ALIASES)
-    for semantic, aliases in FIELD_ALIASES.items():
+    expect_keys(overrides, "jira.metadata.field_map", required=set(), optional=BUG_FIELD_ALIASES)
+    for semantic, aliases in BUG_FIELD_ALIASES.items():
         matches = [field for field, row in rows.items() if str(row["name"]).strip().casefold() in aliases]
         selected = overrides.get(semantic)
         if selected is not None:

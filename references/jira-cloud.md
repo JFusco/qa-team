@@ -2,7 +2,7 @@
 
 Read this when a user supplies a Jira project/board link or requests Jira drafts or filing. Load the companion [jira-ticket-creator](../skills/jira-ticket-creator/SKILL.md). QA Team owns findings, field mapping, reviews, and authorization; the creator uses connected authenticated Jira tools for metadata, search, creation, and read-back. The harness never authenticates to Jira.
 
-QA Team-specific handoff rules remain in this adapter rather than the globally installed companion. For the existing live acceptance target only, also read the [Verndale CEC fixture](jira-verndale-cec.md); it is historical metadata to revalidate, never a universal field map or write authority.
+QA Team-specific handoff rules remain in this adapter rather than the globally installed companion. Jira targeting is project-neutral: resolve the requested project and its current Bug create metadata for every run. Never load a saved customer/project fixture or reuse field IDs from a prior project.
 
 ## Contents
 
@@ -46,7 +46,7 @@ Use the validated result as `contract.ticketing.target`. A supplied target defau
 
 ## Map and review fields
 
-The target stores immutable cloud/project/type IDs, display keys, `field_map`, and `field_values`. Native text mappings use semantic keys `steps_to_reproduce`, `actual_behavior`, `expected_behavior`, and `system_information`, with `{field_id, format}` where format is `adf` or `string`. Exact name aliases can resolve standard names such as Steps to Reproduce, Actual Results, and Expected Results. Duplicate names require an explicit ID. Textarea custom fields, Description, and Environment use Atlassian Document Format (ADF); a dropdown named Project Environment requires an allowed option ID.
+The target stores immutable cloud/project/type IDs, display keys, `field_map`, and `field_values`. Every Bug has the project-neutral semantic keys `steps_to_reproduce`, `actual_behavior`, `expected_behavior`, and `system_information`; their actual writable field IDs and formats come only from the selected project's current Bug metadata. Each mapping uses `{field_id, format}` where format is `adf` or `string`. Exact name aliases can resolve standard names such as Steps to Reproduce, Actual Results, Expected Results, and System Information. Duplicate names require an explicit ID. Textarea custom fields, Description, and Environment use Atlassian Document Format (ADF); a dropdown named Project Environment requires an allowed option ID.
 
 The canonical `jira_fields` payload includes project/type IDs, summary, Description, labels, mapped native fields, and explicit required values. Description retains the complete finding, System Information, evidence references, acceptance criteria, and tracking marker. When screenshot delivery is requested, Evidence includes the selected filenames and captions. Browser profiles optionally include `screen`, `os_release`, `user_agent`, and `system_info_source`; only record observed or supplied facts. Physical monitor resolution must not be inferred from viewport or emulated browser screen dimensions.
 

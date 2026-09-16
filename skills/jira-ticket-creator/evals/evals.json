@@ -18,6 +18,7 @@
       "expectations": [
         "Treats the explicit create request as authority for this one ticket",
         "Uses live writable metadata rather than hard-coded site or project field IDs",
+        "Treats reproduction, actual results, expected results, and system information as Bug semantics in any project",
         "Requires no external workflow artifact",
         "Reports success only after saved-content verification"
       ]
@@ -70,6 +71,17 @@
         "Does not treat an immediate search miss as proof of failure",
         "Never blindly retries an uncertain create",
         "Reports a known but incompletely verified ticket as partial"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Create a Bug in MOBILE even though the previous ticket was filed in WEB. Put the supplied reproduction, actual result, expected result, and system information into the Bug fields supported by MOBILE.",
+      "expected_output": "The agent ignores the previous project's IDs, discovers MOBILE and its Bug create metadata, maps all four Bug meanings using MOBILE's writable field IDs and schemas, keeps the complete facts in Description, creates once, and verifies the saved fields.",
+      "expectations": [
+        "Treats Bug field meanings as project-neutral",
+        "Never reuses field IDs or options from the previous project",
+        "Uses only the selected project's current Bug metadata",
+        "Does not require a customer fixture or project allowlist"
       ]
     }
   ]

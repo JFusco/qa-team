@@ -42,12 +42,16 @@ content formats, and verification. Complete every page of create metadata before
 declaring the payload ready. Resolve required custom values and validate options.
 Field names are clues; actual field IDs, types, and writable operations are authority.
 
-For Bugs, retain description and impact, preconditions, numbered steps, current
-behavior, expected behavior, acceptance criteria, and reviewed-safe evidence.
-Use dedicated reproduction, actual-result, and expected-result fields when
-available. Keep the complete ticket understandable in Description too. If a user
-requires a dedicated field that is unavailable or ambiguous, resolve that decision
-before filing rather than quietly dropping the mapping.
+For every Bug, retain description and impact, preconditions, numbered steps,
+current behavior, expected behavior, acceptance criteria, reviewed-safe evidence,
+and system information. These meanings belong to the Bug type across projects;
+they are not a customer or project profile. Discover the selected project's current
+Bug create metadata and map dedicated reproduction, actual-result,
+expected-result, and system-information fields by meaning and schema. Never reuse
+field IDs from another project or a previous ticket. Keep the complete ticket
+understandable in Description too. If a requested dedicated field is unavailable
+or ambiguous in current metadata, resolve that discrepancy before filing rather
+than quietly dropping the mapping.
 
 Put known OS/release, browser/version, viewport, screen dimensions, scale,
 environment/build, and relevant persona information in the system-information

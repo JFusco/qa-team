@@ -13,7 +13,15 @@ do not use the deprecated all-project metadata endpoint. Capture the exact field
 ID, name, schema, required flag, writable operations, default availability, and
 allowed values. A required field without a usable value/default blocks filing.
 
-## Content mapping
+## Bug field contract
+
+The four meanings below apply to Bugs in every project. The meanings are stable;
+their provider representation is discovered. Resolve field IDs, names, schemas,
+allowed operations, and writable availability from the selected project's current
+Bug create metadata on every request. A site that exposes no dedicated writable
+field still retains the meaning in Description. Do not load a customer fixture,
+project allowlist, or remembered field ID. For non-Bug issue types, use
+type-appropriate fields instead of applying this table automatically.
 
 | Meaning | Candidate field names | Fallback |
 | --- | --- | --- |
@@ -23,8 +31,8 @@ allowed values. A required field without a usable value/default blocks filing.
 | System information | System Information, System Info, text Environment | Description section |
 
 Match meanings and schemas, not name fragments. A name with several candidate
-IDs needs an explicit ID choice. Validate overrides against this project's current
-create metadata. `Project Environment` is usually a dropdown identifying QA/UAT/etc.
+IDs needs an explicit ID choice. Validate overrides against the selected project's
+current Bug create metadata. `Project Environment` is usually a dropdown identifying QA/UAT/etc.
 Map only known deployment environments to an exact allowed option; do not place
 OS/browser details there.
 

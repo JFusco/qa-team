@@ -1455,8 +1455,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira.py": {
-    "mtime": 1789239917.5210323,
-    "ast_hash": "70b2484effc3bde597be7278af35664c",
+    "mtime": 1789576176.2804778,
+    "ast_hash": "fb8701575a34dd8883c7c72a89abc3d5",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_attachment_files.py": {
@@ -1500,8 +1500,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_jira_ticketing.py": {
-    "mtime": 1789245903.2783704,
-    "ast_hash": "9093af6cbfb1b12339ca801e0f6e4fbd",
+    "mtime": 1789576973.0281293,
+    "ast_hash": "c0044a2b28745397c6b36b835fa00b71",
     "semantic_hash": ""
   },
   "skills/jira-ticket-creator/scripts/jira_format.py": {
@@ -1640,8 +1640,8 @@
     "semantic_hash": ""
   },
   "skills/jira-ticket-creator/evals/evals.json": {
-    "mtime": 1789570111.3930256,
-    "ast_hash": "0131fb1b9a2849ef252aa72d1e0ec1f7",
+    "mtime": 1789576098.8491018,
+    "ast_hash": "c8acb4bfbf0501c7a4d72a8a774a4263",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_attachment_api.py": {
