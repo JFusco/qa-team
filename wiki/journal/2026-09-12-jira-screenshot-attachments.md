@@ -46,6 +46,6 @@ an oversized function. Ruff and both skill validators pass.
 
 Local live evidence is in `/private/tmp/qa-jira-attachments/verification-summary.json`,
 `live-proof.json`, and the before/after issue exports. These temporary artifacts support
-this verification and are not required for future standalone use. See the maintained
-[screenshot workflow](../../skills/jira-ticket-creator/references/screenshots.md) and
+this verification and are not required for future standalone use. As of 2026-09-16,
+the maintained screenshot workflow is root-owned; see the
 [QA integration guidance](../../references/jira-cloud.md#screenshots).

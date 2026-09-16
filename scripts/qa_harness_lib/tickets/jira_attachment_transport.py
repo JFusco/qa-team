@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upload a reviewed screenshot bundle through Jira REST, with persistent reconciliation."""
+"""Upload a QA-reviewed screenshot bundle through Jira REST with reconciliation."""
 from __future__ import annotations
 
 import argparse
@@ -11,8 +11,12 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
-from jira_api import JiraApi, JiraApiError, issue_destination, numeric_id
-from jira_attachments import reconcile, screenshot_bytes, verify_staged
+try:
+    from .jira_attachment_api import JiraApi, JiraApiError, issue_destination, numeric_id
+    from .jira_attachment_files import reconcile, screenshot_bytes, verify_staged
+except ImportError:  # Direct script execution from this directory.
+    from jira_attachment_api import JiraApi, JiraApiError, issue_destination, numeric_id
+    from jira_attachment_files import reconcile, screenshot_bytes, verify_staged
 
 STATE_VERSION = "jira-api-upload-v2"
 IDENTITY_FIELDS = {"project", "issuetype", "summary", "description", "labels", "attachment", "status"}
@@ -76,7 +80,7 @@ def verified_issue(client: JiraApi, identity: dict[str, Any], fields: list[str])
     if key and (key not in actual.get("labels", [])
                 or f"Tracking key: {key}" not in json.dumps(actual.get("description"))
                 or actual.get("status", {}).get("statusCategory", {}).get("key") not in {"new", "indeterminate"}):
-        raise ValueError("QA issue must retain its exact tracking marker and open state")
+        raise ValueError("Jira issue must retain its exact tracking marker and open state")
     return issue
 
 

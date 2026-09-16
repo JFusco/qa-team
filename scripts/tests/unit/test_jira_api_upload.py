@@ -17,11 +17,10 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "skills/jira-ticket-creator/scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from jira_api import JiraApi, JiraApiError, NoRedirect
-from jira_upload import binding, main, upload, upload_state
-from jira_attachments import stage_screenshots
+from qa_harness_lib.tickets.jira_attachment_api import JiraApi, JiraApiError, NoRedirect
+from qa_harness_lib.tickets.jira_attachment_transport import binding, main, upload, upload_state
+from qa_harness_lib.tickets.jira_attachment_files import stage_screenshots
 from qa_harness_lib.cli.commands import _jira_upload_screenshots
 from qa_harness_lib.core import HarnessError
 from qa_harness_lib.tickets.jira_attachments import stage_action_screenshots
@@ -252,29 +251,31 @@ class JiraUploadRecoveryTests(unittest.TestCase):
         bundle_path = self.root / "bundle.json"
         bundle_path.write_text(json.dumps(self.bundle))
         output, readback = self.root / "result.json", self.root / "issue.json"
-        argv = ["jira_upload.py", "upload", "--issue-url", IDENTITY["site"] + "/browse/WEB-12", "--issue-id", "1234",
+        argv = ["jira_attachment_transport.py", "upload", "--issue-url", IDENTITY["site"] + "/browse/WEB-12", "--issue-id", "1234",
                 "--project-id", "100", "--issue-type-id", "1", "--bundle", str(bundle_path), "--state", str(self.state),
                 "--out", str(output), "--issue-out", str(readback)]
         with self.state.with_name(self.state.name + ".lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with patch.object(sys, "argv", argv), patch("jira_upload.JiraApi.from_environment", return_value=self.client), \
+            with patch.object(sys, "argv", argv), patch("qa_harness_lib.tickets.jira_attachment_transport.JiraApi.from_environment", return_value=self.client), \
                     patch("sys.stdout", new_callable=io.StringIO):
                 self.assertEqual(1, main())
         self.assertEqual([], self.client.posts)
         argv[argv.index("--out") + 1] = str(bundle_path)
-        with patch.object(sys, "argv", argv), patch("jira_upload.JiraApi.from_environment", return_value=self.client), \
+        with patch.object(sys, "argv", argv), patch("qa_harness_lib.tickets.jira_attachment_transport.JiraApi.from_environment", return_value=self.client), \
                 patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(1, main())
         self.assertEqual(self.bundle, json.loads(bundle_path.read_text()))
         self.assertEqual([], self.client.posts)
 
-    def test_copied_global_skill_cli_needs_no_qa_import_and_fails_cleanly_without_auth(self):
-        skill = self.root / "standalone"
-        shutil.copytree(ROOT / "skills/jira-ticket-creator/scripts", skill)
+    def test_copied_qa_transport_cli_fails_cleanly_without_auth(self):
+        helper = self.root / "standalone"
+        helper.mkdir()
+        for name in ("jira_attachment_api.py", "jira_attachment_files.py", "jira_attachment_transport.py"):
+            shutil.copy2(ROOT / "scripts/qa_harness_lib/tickets" / name, helper / name)
         bundle_path = self.root / "bundle.json"
         bundle_path.write_text(json.dumps(self.bundle))
         result_path, readback_path = self.root / "result.json", self.root / "issue.json"
-        command = [sys.executable, "-B", str(skill / "jira_upload.py"), "preflight", "--issue-url",
+        command = [sys.executable, "-B", str(helper / "jira_attachment_transport.py"), "preflight", "--issue-url",
                    IDENTITY["site"] + "/browse/WEB-12", "--issue-id", "1234", "--project-id", "100",
                    "--issue-type-id", "1", "--bundle", str(bundle_path), "--state", str(self.state),
                    "--out", str(result_path), "--issue-out", str(readback_path)]
@@ -305,7 +306,7 @@ class QaApiUploadAuthorizationTests(unittest.TestCase):
             def fake_process(command, **kwargs):
                 self.assertIn("--tracking-key", command)
                 self.assertNotIn("--cloud-id", command)
-                self.assertTrue(command[2].endswith("skills/jira-ticket-creator/scripts/jira_upload.py"))
+                self.assertTrue(command[2].endswith("scripts/qa_harness_lib/tickets/jira_attachment_transport.py"))
                 args.out.write_text(json.dumps({"status": "ready", "complete": False}))
                 return SimpleNamespace(returncode=0)
 

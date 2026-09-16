@@ -1,4 +1,4 @@
-"""Small Jira Cloud attachment client. Credentials stay in environment and memory."""
+"""QA-owned Jira Cloud attachment client; credentials stay in environment and memory."""
 from __future__ import annotations
 
 import base64
