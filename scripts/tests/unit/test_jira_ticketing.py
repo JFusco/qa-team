@@ -95,6 +95,37 @@ class JiraTicketTests(unittest.TestCase):
         legacy = parse_jira_url("https://example.atlassian.net/secure/RapidBoard.jspa?rapidView=42")
         self.assertEqual("42", legacy["board_id"])
 
+    def test_bug_field_contract_uses_live_metadata_for_each_project(self) -> None:
+        metadata = jira_metadata()
+        metadata.update(project_id="900", project_key="MOBILE")
+        metadata["board"] = {"id": "84", "project_keys": ["MOBILE"]}
+        replacements = {
+            "customfield_101": "customfield_901",
+            "customfield_102": "customfield_902",
+            "customfield_103": "customfield_903",
+            "customfield_104": "customfield_904",
+        }
+        for field in metadata["fields"]:
+            field["fieldId"] = replacements.get(field["fieldId"], field["fieldId"])
+        metadata["fields"].append({
+            "fieldId": "customfield_905", "name": "System Information",
+            "schema": {"type": "string"}, "required": False, "operations": ["set"],
+        })
+        metadata["field_values"] = {"customfield_904": {"id": "200"}}
+
+        target = resolve_jira_target(
+            "https://example.atlassian.net/jira/software/c/projects/MOBILE/boards/84/backlog",
+            metadata,
+        )
+
+        self.assertEqual("MOBILE", target["project_key"])
+        self.assertEqual({
+            "steps_to_reproduce": {"field_id": "customfield_901", "format": "adf"},
+            "expected_behavior": {"field_id": "customfield_902", "format": "adf"},
+            "actual_behavior": {"field_id": "customfield_903", "format": "adf"},
+            "system_information": {"field_id": "customfield_905", "format": "string"},
+        }, target["field_map"])
+
     def test_bad_or_ambiguous_destinations(self) -> None:
         for url in ("https://example.atlassian.net/", "http://example.atlassian.net/projects/WEB", "https://evil.test/projects/WEB", "https://user@example.atlassian.net/projects/WEB", "https://example.atlassian.net/projects/OTHER"):
             with self.subTest(url=url), self.assertRaises(qh.HarnessError):
