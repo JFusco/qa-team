@@ -7,7 +7,7 @@ issues: ["https://github.com/JFusco/qa-team/issues/79"]
 ---
 # Canonical GitHub issue creator
 
-[JFusco/qa-team#79](https://github.com/JFusco/qa-team/issues/79) tracks the repository ownership and reliability work. The local implementation branch `codex/79-canonicalize-github-issue-creator` starts from the verified `main` SHA `f4852ff143f4fdeb2f65fdae8a2c51e5c5686a1e`. At the initial implementation handoff it had not been pushed and no pull request had been created.
+[JFusco/qa-team#79](https://github.com/JFusco/qa-team/issues/79) tracks the repository ownership and reliability work. The implementation branch `codex/79-canonicalize-github-issue-creator` starts from the verified `main` SHA `f4852ff143f4fdeb2f65fdae8a2c51e5c5686a1e`. Follow-up delivery authorization produced commit `ad76c56b8db4ddf8daa8f88006b51a1cab8ff6d8` and [JFusco/qa-team#80](https://github.com/JFusco/qa-team/pull/80).
 
 `skills/github-issue-creator` is now the canonical package. Its public contract keeps the four title prefixes and fixed five-section body while treating ordinary direct requests as the default and optional exact caller payloads as provider-neutral constraints. It does not require a QA Team handoff, selection file, run directory, or tracking key unless one is actually supplied. The creation path preflights access and labels, reconciles exact tracking-key and title candidates, passes content through `gh issue create --body-file`, reads the saved issue back, and retains known identities when transport or verification is partial. Creation still authorizes no comments, attachment uploads, assignment, state changes, branches, pull requests, fixes, merges, or releases.
 
@@ -21,6 +21,8 @@ The personal installation is an absolute symlink from `~/.agents/skills/github-i
 - The repository validator and the standard skill validator passed for the canonical package and installed symlink.
 - The focused provider, formatter, and relocated-transport suite passed 58 tests; the validator module passed eight structural tests.
 - `pnpm run verify:ci` passed the Chromium doctor, all 774 unit/integration/browser tests, skill validation, and wiki integrity. One unrelated temporary-workspace Git timeout failed on an earlier run; the exact memory test passed in isolation and the complete clean rerun passed.
+- The final local and pre-push unit gates each passed all 618 tests, and the repository validator passed again during push.
+- GitHub-hosted PR jobs did not start: every job reported zero steps and the check-run annotation identified the account payment/spending limit. This was an external Actions availability failure rather than a test result.
 - `graphify update .` completed after the code changes. The original unstaged manifest timestamp changes were never stashed, reset, or staged.
 
 No validation command created a GitHub issue; only tracking issue #79 was created.

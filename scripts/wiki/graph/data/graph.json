@@ -794,9 +794,15 @@
           "kind": "issue",
           "number": 79,
           "url": "https://github.com/jfusco/qa-team/issues/79"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 80,
+          "url": "https://github.com/jfusco/qa-team/pull/80"
         }
       ],
-      "bytes": 3673,
+      "bytes": 4074,
       "degree": 2,
       "x": -0.949056,
       "y": 0.315108,
@@ -1440,9 +1446,15 @@
           "kind": "issue",
           "number": 79,
           "url": "https://github.com/jfusco/qa-team/issues/79"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 80,
+          "url": "https://github.com/jfusco/qa-team/pull/80"
         }
       ],
-      "bytes": 6009,
+      "bytes": 6188,
       "degree": 3,
       "x": 0.871319,
       "y": -0.490718,
