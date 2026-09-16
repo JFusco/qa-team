@@ -2,6 +2,8 @@
 
 Read this when a user supplies a Jira project/board link or requests Jira drafts or filing. Load the companion [jira-ticket-creator](../skills/jira-ticket-creator/SKILL.md). QA Team owns findings, field mapping, reviews, and authorization; the creator uses connected authenticated Jira tools for metadata, search, creation, and read-back. The harness never authenticates to Jira.
 
+QA Team-specific handoff rules remain in this adapter rather than the globally installed companion. For the existing live acceptance target only, also read the [Verndale CEC fixture](jira-verndale-cec.md); it is historical metadata to revalidate, never a universal field map or write authority.
+
 ## Contents
 
 - [Resolve the destination](#resolve-the-destination)
@@ -92,13 +94,12 @@ python3 -B scripts/qa_harness.py jira-stage-screenshots \
 ```
 
 The staging helper checks actual image bytes against the reviewed capture SHA-256
-and confines source paths to the run, including resolved symlinks. The companion's
-[screenshot workflow](../skills/jira-ticket-creator/references/screenshots.md) uploads
-through its direct REST API companion using existing environment credentials, then
+and confines source paths to the run, including resolved symlinks. QA Team's
+repository-owned attachment transport uses existing environment credentials, then
 reconciles filenames, sizes, types, and numeric attachment IDs. No browser is needed.
 Retry reconciliation holds conflicts and reuses existing matching attachments.
-The harness validates authority and invokes the companion; it does not authenticate
-or store credentials. Browser/MCP uploads remain explicitly selected alternatives.
+The harness validates authority before invoking this transport; it does not store
+credentials. Browser/MCP uploads remain explicitly selected alternatives.
 
 Read `attachment` with the issue fields. Add `--attachment-bundle` to `jira-verify`;
 it verifies the bundle against the selected action, rehashes staged files, and
@@ -111,7 +112,11 @@ metadata verification, not a claim of downloaded-byte hashing.
 
 ## Direct API command
 
-Configure the environment described in the companion's [screenshot workflow](../skills/jira-ticket-creator/references/screenshots.md#direct-api-upload).
+Configure `ATLASSIAN_SITE_URL` or `ATLASSIAN_SITE_NAME` plus
+`ATLASSIAN_USER_EMAIL` and `ATLASSIAN_API_TOKEN` (`JIRA_API_TOKEN` is a fallback).
+For a scoped token that requires the Atlassian gateway, pass `--api-gateway` so the
+transport uses the target's metadata-verified cloud ID. Never print or persist these
+credentials in run artifacts.
 Use the same current authority inputs as `ticket-action`, plus the staged bundle
 and saved issue identity. The command below illustrates the argument names; replace
 all example paths and IDs with this run's artifacts and verified Jira identities.
@@ -131,10 +136,10 @@ python3 -B scripts/qa_harness.py jira-upload-screenshots \
 ```
 
 Add `--preflight` for a read-only check. Add `--api-gateway` only for a scoped API
-token requiring the resolved cloud ID. Before invoking the companion, this command
+token requiring the resolved cloud ID. Before invoking the transport, this command
 revalidates the plan, canonical ledger, scan, manifest, current selection/action,
 destination, and exact screenshot bundle. It supplies required labels and tracking
-key automatically. The companion authenticates and validates the actual issue's
+key automatically. The transport authenticates and validates the actual issue's
 identity, open state, labels, permissions, and size limit before uploading.
 
 Keep the same `--state` path for this issue/bundle, including after interruption.

@@ -54,5 +54,5 @@ The maintained tests are in [test_jira_api_upload.py](../../scripts/tests/unit/t
 Local live evidence is in `/private/tmp/qa-jira-api/live-proof.json`, with the upload
 and repeat results, durable state, and before/after issue exports beside it. These
 temporary files are verification artifacts, not runtime installation dependencies.
-See [the global screenshot workflow](../../skills/jira-ticket-creator/references/screenshots.md)
-and [the QA API command](../../references/jira-cloud.md#direct-api-command).
+As of 2026-09-16, this historical upload implementation is root-owned rather than part
+of the global creator package. See [the QA API command](../../references/jira-cloud.md#direct-api-command).

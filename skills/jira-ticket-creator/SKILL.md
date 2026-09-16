@@ -1,13 +1,14 @@
 ---
 name: jira-ticket-creator
-description: Draft, create, reformat, or attach screenshots to Jira Cloud tickets with a deterministic template, discovered fields, and saved-content verification. Use for standalone Jira requests or QA Team's selected Jira filing actions.
+description: Draft, create, or reformat Jira Cloud tickets with a deterministic template, discovered fields, and saved-content verification. Use for direct Jira requests or an explicitly authorized exact ticket payload from any calling workflow.
 ---
 
 # Jira Ticket Creator
 
 Create actionable Jira Cloud tickets using the selected project's actual fields.
-Work standalone from the user's request, or publish an exact payload supplied by
-QA Team. This skill does not require QA Team code for standalone use.
+Work directly from the user's request by default. A calling workflow may optionally
+supply an exact payload and narrower authority, but ordinary Jira work requires no
+run directory or external orchestration artifact.
 
 ## Resolve the request and connection
 
@@ -16,12 +17,16 @@ QA Team. This skill does not require QA Team code for standalone use.
   A destination link alone is not a creation request.
 - An explicit request to reformat an existing ticket authorizes that ticket's
   formatting edit. Follow the existing-ticket workflow below; do not create a copy.
+- Treat caller-supplied constraints as optional and additive. When a caller
+  explicitly authorizes a mutation and supplies exact fields,
+  preserve that payload and scope. Otherwise use the ordinary direct-request flow.
+  Never look for an approval record, selection file, tracking key, or run artifact
+  unless the current request actually supplies one.
 - Use connected authenticated Atlassian/Jira tools. Discover their current schemas;
   tool names and content formats vary between connector versions. If available,
   use `discover` and `executeRead`/`executeWrite` to access deferred tools.
-  For screenshots, the bundled REST uploader can use the user's configured Jira
-  API credentials without a browser or upload MCP tool. This skill supplies no
-  credentials. If required capabilities are absent, retain the draft and name them.
+  This skill supplies no credentials. If required capabilities are absent, retain
+  the draft and name them.
 - Resolve the supplied HTTPS Jira Cloud site against accessible resources, then
   resolve the exact project and issue type. Defects use the project's Bug type.
   Other requests use the appropriate available type and type-appropriate facts.
@@ -52,13 +57,14 @@ browser-reported screen size in CSS pixels (which may be emulated), configured
 profiles from observed runtime values, and kernel release from OS marketing version.
 Missing facts are `Not recorded`; never copy example runtime values as observations.
 
-## Render the fixed template
+## Render Bug content deterministically
 
-Read [the deterministic formatting contract](references/ticket-format.md). For
-standalone drafts and creates, put the resolved facts into its content JSON and
-run the bundled `scripts/jira_format.py`. Use its ADF Description, native-field
-documents, and matching preview verbatim. Do not improvise headings, bold labels,
-list styles, or section order. The helper works without QA Team or a Jira connection.
+Read [the deterministic Bug formatting contract](references/ticket-format.md). For
+Bug drafts and creates without an exact pre-rendered payload, put the resolved facts
+into its content JSON and run the bundled `scripts/jira_format.py`. Use its ADF
+Description, native-field documents, and matching preview verbatim. Do not
+improvise headings, bold labels, list styles, or section order. The helper works
+without a Jira connection or another workflow.
 
 Start directly with the description text and impact; Jira already supplies the
 Description field label, so never add another Description heading in its body.
@@ -70,9 +76,11 @@ The formatter sorts browser profiles by ID, preserves meaningful list order,
 and has no time-dependent or random output. Its format version stays local and
 is not an extra Jira field.
 
-Use concise type-appropriate content for tasks, stories, and other work types.
-Do not invent a reproduction, requirement, owner, priority, or root cause.
-Preserve project defaults unless the request or established policy supplies a value.
+For tasks, stories, and other non-defect types, use concise type-appropriate content
+and the target project's discovered fields instead of forcing the Bug template.
+Use the formatter only when the user explicitly asks for that structure. Do not
+invent a reproduction, requirement, owner, priority, or root cause. Preserve project
+defaults unless the request or established policy supplies a value.
 
 ## Reformat an existing ticket
 
@@ -98,9 +106,8 @@ reading the same ticket; do not retry blindly or create a replacement.
   unambiguous matching ticket; hold closed, conflicting, or ambiguous matches.
 - If a tracking key is supplied, preserve its exact Description line and tracking
   label. Search label equality, then directly verify the key, destination, state,
-  and requested metadata. Ordinary reuse is read-only. A selected screenshot
-  bundle separately authorizes uploading those files to the verified issue;
-  do not change its fields or labels to make it satisfy a new payload.
+  and requested metadata. Ordinary reuse is read-only; do not change an existing
+  ticket's fields or labels merely to make it satisfy a new payload.
 - Submit structured fields using the connector's documented interface. Never
   silently substitute Markdown for ADF or omit custom fields because a tool lacks
   support. Keep all requested labels; no field or workflow configuration changes.
@@ -117,32 +124,21 @@ reading the same ticket; do not retry blindly or create a replacement.
 Return the verified issue key/link and a short field-verification result. Retain
 authorized mock tickets for inspection unless the user asks for cleanup.
 
-## Attach screenshots
+## Honor optional exact inputs
 
-When screenshots are requested, read [screenshot delivery](references/screenshots.md).
-Accept explicitly supplied files or the QA action's exact `jira_attachments` bundle.
-Inspect each image before marking it reviewed-safe; preserve its original bytes.
-Use the bundled helper for stable filenames, local staging, and duplicate/metadata
-checks. Upload after resolving the saved issue identity with `scripts/jira_upload.py`
-and configured Jira API credentials; the QA handoff uses `jira-upload-screenshots`
-to revalidate its current FILE authority first. Keep the same durable state file
-for retries. Then re-read the
-issue's attachments. Requested files that are missing or unverified make delivery
-partial, even when ticket creation succeeded. A local path is never an attachment.
-If the API route is unavailable, report the missing configuration or permission;
-do not silently switch to browser interaction. A discovered upload MCP tool or
-browser picker remains an option when the user selects that transport.
+When a caller supplies an explicitly authorized exact ticket payload, use its
+project, issue type, summary, ADF/native fields, labels, and tracking key without
+reformatting or filling in defaults. Verify destination metadata
+and provider capabilities, but do not mutate caller-owned content to make it fit.
+If Jira requires a different representation or the exact payload is stale, return
+the conflict and ask the caller for a replacement payload.
 
-## QA Team handoff
+This mode is optional. A normal user request is complete authority for the specific
+draft, create, or reformat operation it explicitly asks for once the
+required destination and facts are resolved. Do not impose another workflow's
+approval vocabulary or artifact requirements on direct use.
 
-When QA Team supplies a selected filing action, read
-[the QA handoff](references/qa-team-handoff.md). QA Team owns findings, expectation
-evidence, draft selection, and payload authority. Publish its exact selected
-`jira_fields`; do not rewrite the content or substitute standalone defaults.
-QA Team already uses this same formatter before sealing the draft. Never reformat
-a selected action after approval; a formatting change requires regenerated QA
-artifacts and a current selection. A separately requested edit of an existing
-ticket uses the workflow above and does not rewrite the original creation receipt.
-
-Use [the Verndale CEC reference](references/verndale-cec.md) only for that exact
-site/project. It records observed mappings to revalidate, not universal field IDs.
+This skill does not upload attachments. Preserve attachments already present when
+reformatting a ticket, but do not add, replace, or delete them. When a request
+requires an attachment, do not silently omit it; report the boundary and ask
+whether the user wants the supported ticket-only operation.

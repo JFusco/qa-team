@@ -610,8 +610,8 @@
     "semantic_hash": ""
   },
   "scripts/validate_skill.py": {
-    "mtime": 1789172354.0095704,
-    "ast_hash": "4fd6c99be574a21e51eb5131a475c332",
+    "mtime": 1789567477.3169909,
+    "ast_hash": "6f85f0ce8f079c9506e95add0e14cdc7",
     "semantic_hash": ""
   },
   "setup.sh": {
@@ -1460,8 +1460,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_attachment_files.py": {
-    "mtime": 1789239917.574788,
-    "ast_hash": "5b397290d9c0847052770e06e251d627",
+    "mtime": 1789568479.9296172,
+    "ast_hash": "ec791c93bd0b5eebc0271f83a6bd9099",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_attachments.py": {
@@ -1470,28 +1470,28 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_content.py": {
-    "mtime": 1789239917.5263882,
-    "ast_hash": "09271b27399c6f584ff03fb93ceadd47",
+    "mtime": 1789570111.835077,
+    "ast_hash": "de11fddc329f6960c770e6e601c1f9f4",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_format.py": {
-    "mtime": 1789239917.5767133,
-    "ast_hash": "fd1c9c301f9c21644cb00f9a5ccb315f",
+    "mtime": 1789570111.567301,
+    "ast_hash": "f0baddf52f78d346396f404b5b33c134",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_upload.py": {
-    "mtime": 1789239917.5282328,
-    "ast_hash": "241fd112d3a30db1326924ba24b0c31e",
+    "mtime": 1789568571.936359,
+    "ast_hash": "dc35a0f2c36a4e47788048ddaf909170",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_jira_api_upload.py": {
-    "mtime": 1789245903.2759101,
-    "ast_hash": "14805313162988dfc6d35389ba03eb3f",
+    "mtime": 1789568572.0947669,
+    "ast_hash": "d47bb55bd0d309dac7e5a6c1de714579",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_jira_attachments.py": {
-    "mtime": 1789245903.2768881,
-    "ast_hash": "cb1c82f3bdf01dc0e7f9ef40da450b6e",
+    "mtime": 1789568523.154135,
+    "ast_hash": "dc7903e77223bfee31809dd21037037a",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_jira_formatting.py": {
@@ -1504,24 +1504,9 @@
     "ast_hash": "9093af6cbfb1b12339ca801e0f6e4fbd",
     "semantic_hash": ""
   },
-  "skills/jira-ticket-creator/scripts/jira_api.py": {
-    "mtime": 1789239917.5715191,
-    "ast_hash": "21e1bc745400c535f9dad760856c9baa",
-    "semantic_hash": ""
-  },
-  "skills/jira-ticket-creator/scripts/jira_attachments.py": {
-    "mtime": 1789239917.574788,
-    "ast_hash": "5b397290d9c0847052770e06e251d627",
-    "semantic_hash": ""
-  },
   "skills/jira-ticket-creator/scripts/jira_format.py": {
-    "mtime": 1789239917.5767133,
-    "ast_hash": "fd1c9c301f9c21644cb00f9a5ccb315f",
-    "semantic_hash": ""
-  },
-  "skills/jira-ticket-creator/scripts/jira_upload.py": {
-    "mtime": 1789245903.295761,
-    "ast_hash": "b27450509cbfb79ad03a04f1e47d9db8",
+    "mtime": 1789570111.567301,
+    "ast_hash": "f0baddf52f78d346396f404b5b33c134",
     "semantic_hash": ""
   },
   "skills/jira-ticket-creator/agents/openai.yaml": {
@@ -1637,6 +1622,36 @@
   "scripts/tests/unit/test_lead_cua_execution.py": {
     "mtime": 1789477596.8978221,
     "ast_hash": "d558eed9e5f45bea0041132181a10d34",
+    "semantic_hash": ""
+  },
+  "scripts/tests/unit/test_skill_validation.py": {
+    "mtime": 1789570111.981008,
+    "ast_hash": "e4955f8ca72d32574a4ae05bc4b4d2c3",
+    "semantic_hash": ""
+  },
+  "skills/github-issue-creator/evals/evals.json": {
+    "mtime": 1789570111.1560817,
+    "ast_hash": "33d3f44e4f5a3ded4fc678177a96d26e",
+    "semantic_hash": ""
+  },
+  "skills/github-issue-creator/agents/openai.yaml": {
+    "mtime": 1789564489.982066,
+    "ast_hash": "1bce3366164178c7de5ee1b47b207f15",
+    "semantic_hash": ""
+  },
+  "skills/jira-ticket-creator/evals/evals.json": {
+    "mtime": 1789570111.3930256,
+    "ast_hash": "0131fb1b9a2849ef252aa72d1e0ec1f7",
+    "semantic_hash": ""
+  },
+  "scripts/qa_harness_lib/tickets/jira_attachment_api.py": {
+    "mtime": 1789568480.2888393,
+    "ast_hash": "ac0f77cbd2c8dbe93c655bfbf7713a7c",
+    "semantic_hash": ""
+  },
+  "scripts/qa_harness_lib/tickets/jira_attachment_transport.py": {
+    "mtime": 1789568480.5864637,
+    "ast_hash": "7ea06e335263dd217b9db60dc308f1d2",
     "semantic_hash": ""
   }
 }

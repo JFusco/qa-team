@@ -1,7 +1,8 @@
-# Deterministic Jira ticket format
+# Deterministic Jira Bug format
 
 `scripts/jira_format.py` is the source of truth for `jira-ticket-v1`. Run it for
-standalone authoring; QA Team imports the same source. It generates ADF with real
+Bug authoring or when this exact structure is explicitly requested; other workflows
+may import the same source. It generates ADF with real
 headings, `bulletList`, `orderedList` starting at 1, and `strong` label marks.
 The Markdown preview is derived from that ADF. Native string fields get readable
 plain text with the same lists and facts. Missing values are `Not recorded`.
@@ -21,11 +22,11 @@ remaining seven sections have fixed H2 headings.
 | 5 | System Information | Application, Browser Profiles, and Test Context H3 groups; bold labels and one attribute per bullet |
 | 6 | Acceptance Criteria | Outcome bullets |
 | 7 | Evidence | Reviewed-safe evidence bullets |
-| 8 | Additional Notes | Fixed labeled bullets; supplied QA run/finding/tracking markers last |
+| 8 | Additional Notes | Fixed labeled bullets; supplied source/item/tracking markers last |
 
 All sections remain present. If facts establish that a section does not apply,
 provide `Not applicable — reason` as its content. Unknown facts remain unknown.
-QA trace markers are appended only when supplied, in QA run / finding key /
+Optional trace markers are appended only when supplied, in run / item key /
 tracking key order; their complete text stays contiguous for exact-key lookup.
 
 ## Input and invocation
@@ -52,8 +53,8 @@ and preserve existing linked/media nodes when reformatting a ticket.
 
 `notes` accepts strings or lists of strings for `severity`, `confidence`,
 `occurrence`, `workarounds`, `related`, `anchors`, `hypotheses`, `cleanup`,
-`affected_case_ids`, `regression_scope`, and `retest_guidance`. Supplied `qa_run`,
-`finding_key`, and `tracking_key` must be strings. Metadata inside these notes
+`affected_case_ids`, `regression_scope`, and `retest_guidance`. Supplied `source_run`,
+`source_item_key`, and `tracking_key` must be strings. Metadata inside these notes
 does not authorize setting a native priority, severity, or assignment field.
 
 Minimal example shape (replace its content with actual facts):
@@ -94,7 +95,7 @@ field IDs. Custom native documents use the same section content as Description.
 
 For the same facts, repeated runs produce byte-identical JSON. Input dictionary
 order and profile order do not affect output; ordered observations and steps do.
-Formatting changes must happen before a QA draft is sealed and selected for filing.
+Formatting changes must happen before a caller approves an exact payload for filing.
 
 ADF references: [document structure](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/),
 [ordered lists](https://developer.atlassian.com/cloud/jira/platform/apis/document/nodes/orderedList/),

@@ -67,6 +67,6 @@ def jira_ticket_content(plan: dict[str, Any], finding: dict[str, Any], key: str)
             "hypotheses": finding["hypotheses"], "cleanup": finding["cleanup_states"],
             "affected_case_ids": affected_ids, "regression_scope": adjacent,
             "retest_guidance": "rerun the affected case IDs and acceptance criteria, then inspect UI, console, and network evidence.",
-            "qa_run": plan["run_id"], "finding_key": finding["finding_key"], "tracking_key": key,
+            "source_run": plan["run_id"], "source_item_key": finding["finding_key"], "tracking_key": key,
         },
     }

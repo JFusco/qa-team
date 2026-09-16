@@ -94,16 +94,23 @@ A home option without positional agents selects its matching agent, including wh
 
 Setup verifies the checkout and harness runtime, Python, and every selected destination before creating anything. A matching symlink is accepted as already installed. An existing file or directory, a broken link, or a link to another checkout is reported as a conflict and is never replaced. Paths containing spaces are supported. Reload the selected agents after installation.
 
-### Jira ticket creator companion
+### Ticket creator companions
 
-The standalone skill is maintained in `skills/jira-ticket-creator`. To make it available in your personal `.agents` skills folder, run these commands from the permanent checkout, preserving any existing installation:
+The standalone GitHub and Jira skills are maintained in `skills/github-issue-creator` and `skills/jira-ticket-creator`. Companion installation intentionally follows the same manual symlink pattern for both; `setup.sh` installs only the root QA Team skill. Run these commands from the permanent checkout, preserving any existing installation:
 
 ```bash
 mkdir -p "$HOME/.agents/skills"
+ln -s "$PWD/skills/github-issue-creator" "$HOME/.agents/skills/github-issue-creator"
 ln -s "$PWD/skills/jira-ticket-creator" "$HOME/.agents/skills/jira-ticket-creator"
 ```
 
-When Codex and Claude share that folder through their `skills` symlinks, both see the companion automatically. Otherwise link this same skill directory into the selected host's skills folder. Reload the host after installation and connect Atlassian with access to the chosen Jira project. Ticket creation and field editing use the authenticated connector. Screenshot uploads use the bundled REST client with `ATLASSIAN_SITE_NAME` or `ATLASSIAN_SITE_URL`, `ATLASSIAN_USER_EMAIL`, and `ATLASSIAN_API_TOKEN` configured in the environment; no credentials belong in this repository. See the companion's [screenshot workflow](skills/jira-ticket-creator/references/screenshots.md) for scoped-token routing and upload recovery. The skill also handles standalone requests such as `Use jira-ticket-creator to draft a Bug for this Jira board...`; an explicit standalone create request authorizes that ticket, while a draft request remains a draft.
+When Codex and Claude share that folder through their `skills` symlinks, both see the companions automatically. Otherwise link these same canonical directories into the selected host's skills folder. Reload the host after installation.
+
+Both companions are globally usable provider skills. Direct requests for their documented draft, create, and Jira reformat operations need no QA Team handoff or run artifact. Either skill can also honor an explicitly authorized exact payload from any calling workflow without learning that workflow's approval vocabulary. The GitHub companion uses the authenticated `gh` CLI, writes bodies through `--body-file`, validates labels, reconciles uncertain creates, and verifies saved content; see its [authentication guidance](skills/github-issue-creator/references/authentication.md). Jira discovers each target project's live field metadata and uses its deterministic Bug formatter where appropriate. Attachment upload is intentionally outside both companion skills for now.
+
+QA Team-specific `FILE`, selection, and receipt rules stay in the root [GitHub adapter](references/github-issues.md) and [Jira adapter](references/jira-cloud.md), outside the installed provider packages. The Verndale CEC acceptance fixture likewise lives only in the root [Jira fixture reference](references/jira-verndale-cec.md); neither companion contains customer-specific field IDs.
+
+For Jira, connect Atlassian with access to the chosen project. Ticket creation and field editing use the authenticated connector. The skill handles standalone requests such as `Use jira-ticket-creator to draft a Bug for this Jira board...`; an explicit standalone create request authorizes that ticket, while a draft request remains a draft. QA Team's separate screenshot delivery path remains documented in the root [Jira adapter](references/jira-cloud.md) and is not installed as part of the companion.
 
 ### Update or uninstall
 

@@ -1,4 +1,4 @@
-"""Invoke the global Jira API companion only for an authorized screenshot action."""
+"""Invoke QA Team's Jira attachment transport for an authorized screenshot action."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +26,7 @@ def upload_action_screenshots(action: dict[str, Any], args: Any) -> dict[str, An
         fail("upload issue must belong to the selected Jira destination", "jira-upload:$")
     if action["provider_operation"] == "reuse" and args.issue_url != payload["url"]:
         fail("upload issue differs from the selected reuse match", "jira-upload:$")
-    script = Path(jira_attachment_files.__file__).resolve().with_name("jira_upload.py")
+    script = Path(jira_attachment_files.__file__).resolve().with_name("jira_attachment_transport.py")
     command = [sys.executable, "-B", str(script), "preflight" if args.preflight else "upload",
                "--issue-url", args.issue_url, "--issue-id", args.issue_id,
                "--project-id", target["project_id"], "--issue-type-id", target["issue_type_id"],
@@ -40,7 +40,7 @@ def upload_action_screenshots(action: dict[str, Any], args: Any) -> dict[str, An
         command.extend(["--field", field])
     completed = subprocess.run(command, capture_output=True, text=True, check=False)
     if completed.returncode:
-        # Companion persists sanitized failure and attempted-upload state. Never retry here.
+        # The transport persists sanitized failure and attempted-upload state. Never retry here.
         fail("Jira API upload incomplete; inspect its result/state and record partial for the known issue", "jira-upload:$")
     result = read_json(args.out)
     if result.get("complete"):

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Render the fixed Jira ticket template from facts; no network or QA dependency.
+"""Render the fixed Jira ticket template from facts without network access.
 
-QA Team imports this same source through tickets/jira_format.py's relative
-symlink. Standalone skills can copy this directory and run the CLI directly.
+Other workflows can import this source; the installed skill can run it directly.
 """
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ PROFILE_FIELDS = (
     ("user_agent", "User agent"), ("system_info_source", "Source of system information"),
 )
 CONTEXT_FIELDS = (
-    ("personas", "Personas"), ("roles", "QA roles"),
+    ("personas", "Personas"), ("roles", "Roles"),
     ("feature_flags", "Feature flags"), ("test_data", "Test data"),
 )
 NOTE_FIELDS = (
@@ -41,7 +40,11 @@ NOTE_FIELDS = (
     ("cleanup", "Cleanup"), ("affected_case_ids", "Affected case IDs"),
     ("regression_scope", "Regression scope"), ("retest_guidance", "Retest guidance"),
 )
-TRACE_FIELDS = (("qa_run", "QA run"), ("finding_key", "Finding key"), ("tracking_key", "Tracking key"))
+TRACE_FIELDS = (
+    ("source_run", "Source run"),
+    ("source_item_key", "Source item key"),
+    ("tracking_key", "Tracking key"),
+)
 LIST_FIELDS = (
     "impact", "preconditions", "steps", "current_behavior", "expected_behavior",
     "acceptance_criteria", "evidence",

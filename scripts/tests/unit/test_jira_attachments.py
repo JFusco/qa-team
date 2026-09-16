@@ -4,7 +4,6 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -142,11 +141,10 @@ class JiraScreenshotFilesTests(unittest.TestCase):
         self.assertTrue(all(node in updated["content"] for node in description["content"]))
         self.assertEqual(len(description["content"]) + 1, len(updated["content"]))
 
-    def test_standalone_cli_works_outside_checkout(self) -> None:
-        shutil.copytree(ROOT / "skills/jira-ticket-creator", self.root / "copied-skill")
+    def test_qa_helper_cli_works_outside_package_imports(self) -> None:
         (self.root / "sources.json").write_text(json.dumps(self.sources))
         completed = subprocess.run([
-            sys.executable, "-I", "-B", str(self.root / "copied-skill/scripts/jira_attachments.py"),
+            sys.executable, "-I", "-B", str(ROOT / "scripts/qa_harness_lib/tickets/jira_attachment_files.py"),
             "prepare", "--sources", str(self.root / "sources.json"), "--stage-dir", str(self.root / "stage"),
             "--out", str(self.root / "bundle.json"),
         ], cwd=self.root, capture_output=True, text=True)

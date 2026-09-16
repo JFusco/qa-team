@@ -5,7 +5,7 @@ slug: jira-ticket-delivery
 
 QA Team supports one Jira Cloud destination selected through a project or board link. Ordinary QA retains ticketing off; a supplied Jira destination starts draft preparation, and the current digest-bound `FILE` selection authorizes filing. Explicit upfront filing authorization derives that selection after readiness and ticket limits without another approval pause. The standalone `jira-ticket-creator` skill also accepts direct draft/create requests independently of the QA harness.
 
-The maintained skill source lives in `skills/jira-ticket-creator` in the QA Team checkout. The user's `~/.agents/skills/jira-ticket-creator` symlink points there; their Codex and Claude skills roots share `.agents`, so the same installation serves both. This keeps the global instructions versioned with their QA integration while leaving standalone operation independent of QA code and artifacts. Authenticated Atlassian tools supply remote operations; no API tokens or Jira authentication code belong in the harness.
+The maintained skill source lives in `skills/jira-ticket-creator` in the QA Team checkout. The user's `~/.agents/skills/jira-ticket-creator` symlink points there; their Codex and Claude skills roots share `.agents`, so the same installation serves both. This keeps the global instructions versioned with their QA integration while leaving standalone operation independent of QA code and artifacts. Authenticated Atlassian tools supply ticket operations. Optional QA-only attachment credentials and transport code belong to the root harness rather than the global skill.
 
 The pure Jira adapter resolves complete exported create metadata into a validated target. Cloud ID plus project ID define tracking identity, making equivalent project and board links idempotent. A board is context, not the creation destination. Board-only ambiguity requires a selected project; a link that explicitly identifies the project can proceed with that verified project and separately checked backlog visibility.
 
@@ -27,18 +27,18 @@ review status, paths, and captions form `jira_attachments` in the manifest, deve
 review, and FILE action. A selected reuse can upload that exact bundle while preserving
 the existing issue fields. GitHub has the equivalent explicit screenshot opt-in; Azure Boards is no longer a ticket destination.
 
-The standalone screenshot helper is maintained with the global skill and imported by
-the harness through `jira_attachment_files.py`, a relative symlink. It stages byte-identical
+The screenshot helper is maintained by the root QA harness in
+`jira_attachment_files.py`. It stages byte-identical
 PNG/JPEG/WebP images with deterministic evidence/hash filenames, checks signatures and size,
 and confines QA sources to their artifacts root. Description references filenames and
 captions under Evidence; the Jira Attachments area supplies native previews. No local path
 or invented ADF media identity is published as an attachment.
 
-Uploads now use the global skill's REST companion, `jira_api.py` and `jira_upload.py`,
-with same-site Jira API credentials read from the process environment. The QA command
+Uploads use the root QA transport, `jira_attachment_api.py` and
+`jira_attachment_transport.py`, with same-site Jira API credentials read from the process environment. The QA command
 `jira-upload-screenshots` revalidates current plan/ledger/scan/manifest/selection/action
-authority and the exact screenshot bundle before invoking that companion. Network and
-authentication code remain outside the harness. No browser or upload MCP tool is needed;
+authority and the exact screenshot bundle before invoking that transport. Network and
+authentication code remain isolated to this QA-only boundary. No browser or upload MCP tool is needed;
 those transports remain explicitly selected alternatives. The current Verndale MCP
 connection did not expose an upload tool, and native Chrome upload was verified before
 the user requested this API path.

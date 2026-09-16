@@ -1,0 +1,4 @@
+interface:
+  display_name: "GitHub Issue Creator"
+  short_description: "Draft and file verified GitHub issues"
+  default_prompt: "Use $github-issue-creator to draft or file a verified GitHub issue."

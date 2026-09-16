@@ -30,13 +30,13 @@ Before offering a provider write, run the exact-key/title duplicate scan and val
 
 The generated draft includes the title, detailed finding and impact, environment/build/browser context, preconditions, numbered reproduction steps, actual/expected behavior, occurrence, severity, evidence references, testable acceptance criteria, regression scope, run ID, and tracking key. Optional unknown facts are explicitly marked as not recorded. Hypotheses remain labeled as hypotheses.
 
-GitHub uses the creator skill’s five-section Markdown template and native `gh issue create --body-file` attachments. Read back the saved body and verify that only local image references became GitHub asset URLs.
+GitHub uses the creator skill’s five-section Markdown template for issue content. When QA screenshot delivery is separately selected, the root GitHub transport uses native `gh issue create/edit --attach` operations and verifies that only the selected local image references became GitHub asset URLs.
 
 Jira uses `jira_fields` with native reproduction, actual, expected, and system fields when metadata resolves them unambiguously. Description retains complete finding details and a System Information section, so projects without a dedicated system field retain OS, browser/version, viewport, and recorded screen size. Screen dimensions are browser-reported CSS pixels and may be emulated; they are separate from viewport and physical display resolution. Optional missing facts are marked as not recorded. A categorical Project Environment field must never receive OS/browser prose.
 
 ## Evidence and screenshots
 
-Screenshots retain their capture index, sidecar, and digest bindings. Both `contract.ticketing.github_screenshots` and `jira_screenshots` default to `off`; “with screenshots” enables `finding-evidence` for the one selected provider. The exact reviewed files, stable filenames, captions, and hashes are sealed through manifest, review, FILE action, receipts, and final report. An opted-in finding with no reviewed screenshot is held under `G026_SCREENSHOT_EVIDENCE_MISSING`. The creator uploads and verifies saved images; incomplete verification is partial. See [GitHub screenshots](github-issues.md#screenshots) and [Jira screenshots](jira-cloud.md#screenshots). Never render an absolute local artifact path as a provider URL.
+Screenshots retain their capture index, sidecar, and digest bindings. Both `contract.ticketing.github_screenshots` and `jira_screenshots` default to `off`; “with screenshots” enables `finding-evidence` for the one selected provider. The exact reviewed files, stable filenames, captions, and hashes are sealed through manifest, review, FILE action, receipts, and final report. An opted-in finding with no reviewed screenshot is held under `G026_SCREENSHOT_EVIDENCE_MISSING`. QA Team's root provider transports upload and verify saved images; the global creator skills do not. Incomplete verification is partial. See [GitHub screenshots](github-issues.md#screenshots) and [Jira screenshots](jira-cloud.md#screenshots). Never render an absolute local artifact path as a provider URL.
 
 ## Intake authorization
 
