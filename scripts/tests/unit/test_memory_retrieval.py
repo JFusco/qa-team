@@ -567,6 +567,54 @@ class MemoryRetrievalTests(unittest.TestCase):
             self.assertEqual(0, results["diagnostics"]["excluded_incompatible"])
             qh.validate_memory_artifact(results, "memory-results")
 
+    def test_byte_cap_keeps_a_smaller_eligible_record(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            memory_dir = root / "memory"
+            plan = qh.validate_plan(plan_fixture(mode="off"))
+            smaller = memory_record(
+                "workflow",
+                plan,
+                suffix="smaller",
+                observed_at="2026-09-02T15:10:00Z",
+            )
+            larger = memory_record(
+                "workflow",
+                plan,
+                suffix="larger",
+                observed_at="2026-09-03T15:10:00Z",
+            )
+            observation = copy.deepcopy(larger["observations"][0])
+            observation["evidence_ids"] = [
+                f"evidence-byte-cap-{index:04d}" for index in range(1000)
+            ]
+            observation = qh.seal_artifact(
+                {
+                    key: value
+                    for key, value in observation.items()
+                    if key != "content_digest"
+                }
+            )
+            larger["observations"] = [observation]
+            larger = qh.seal_artifact(
+                {key: value for key, value in larger.items() if key != "content_digest"}
+            )
+            self.assertGreater(
+                len(qh.canonical_json(larger).encode("utf-8")), 24_576
+            )
+            initialize_catalog(memory_dir, records=[larger, smaller])
+
+            query_path = make_query(root, memory_dir, max_bytes=24_576)
+            results = retrieve(query_path, memory_dir, root / "results.json")
+
+            self.assertEqual("matched-with-omissions", results["status"])
+            self.assertEqual(2, results["diagnostics"]["eligible_matches"])
+            self.assertEqual(1, results["diagnostics"]["omitted_by_byte_cap"])
+            self.assertEqual(
+                [smaller["memory_id"]],
+                [item["record"]["memory_id"] for item in results["matches"]],
+            )
+
     def test_missing_or_mismatched_namespace_fails_closed_and_namespaces_are_isolated(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

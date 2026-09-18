@@ -432,7 +432,7 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
         trial = {**match, "rank": len(selected) + 1}
         selected.append(trial)
         per_kind[kind] = per_kind.get(kind, 0) + 1
-    def build_result() -> dict[str, Any]:
+    def build_result(matches: list[dict[str, Any]] = selected) -> dict[str, Any]:
         return seal_artifact({
             "schema_version": MEMORY_SCHEMA_VERSION,
             "kind": "memory-results",
@@ -445,9 +445,9 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
             "catalog_digest": catalog["content_digest"],
             "catalog_generation": catalog["generation"],
             "intake_digest": query_value["intake_digest"],
-            "status": _results_status(selected, diagnostics),
+            "status": _results_status(matches, diagnostics),
             "diagnostics": diagnostics,
-            "matches": selected,
+            "matches": matches,
         })
 
     result = build_result()
@@ -469,7 +469,24 @@ def retrieve_memory(query: Mapping[str, Any], memory_dir: str) -> dict[str, Any]
                 largest["record"]
             )
         else:
-            selected.pop()
+            oversized = [
+                item
+                for item in selected
+                if len(canonical_json(build_result([item])).encode("utf-8"))
+                > query_value["limits"]["max_bytes"]
+            ]
+            if oversized:
+                largest = max(
+                    oversized,
+                    key=lambda item: (
+                        len(canonical_json(item["record"]).encode("utf-8")),
+                        item["rank"],
+                        item["record"]["memory_id"],
+                    ),
+                )
+                selected.remove(largest)
+            else:
+                selected.pop()
             diagnostics["omitted_by_byte_cap"] += 1
         for index, item in enumerate(selected):
             item["rank"] = index + 1
