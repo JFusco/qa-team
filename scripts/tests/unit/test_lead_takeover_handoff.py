@@ -342,7 +342,7 @@ class LeadTakeoverHandoffTests(
         handoff["attempt_lineage_id"] = packet["attempt_lineage_id"]
         handoff["source"] = {
             "agent_id": LEAD_ID,
-            "model": "gpt-5.6-terra",
+            "model": "gpt-6-sol",
             "reasoning_effort": "medium",
             "roles": ["functional"],
         }

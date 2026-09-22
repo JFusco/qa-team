@@ -387,8 +387,8 @@ class HarnessContractTests(unittest.TestCase):
             "status": "performed",
             "reasons": ["The gated checkout behavior was not documented."],
             "agent_id": "workflow-mapper-a",
-            "model": "gpt-5.6-luna",
-            "reasoning_effort": "low",
+            "model": "gpt-6-luna",
+            "reasoning_effort": "high",
             "observed_at": "2026-09-02T15:00:00Z",
             "browser_profile": "chrome-desktop",
             "persona": "buyer",
@@ -527,8 +527,8 @@ class HarnessContractTests(unittest.TestCase):
                 "title": "Functional QA Specialist",
                 "roster_slot": 1,
                 "task_label": "functional_qa_specialist",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["functional"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
                 "knowledge_depends_on_assignment_ids": [],
@@ -559,8 +559,8 @@ class HarnessContractTests(unittest.TestCase):
             {
                 "agent_id": "qa-coalesced-a",
                 "title": "Functional QA Specialist",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["functional"],
                 "case_ids": [case["case_id"] for case in plan["coverage"]],
                 "knowledge_depends_on_assignment_ids": [],
@@ -621,7 +621,7 @@ class HarnessContractTests(unittest.TestCase):
 
     def test_model_metadata_is_exact_and_never_silently_substituted(self) -> None:
         wrong_source = copy.deepcopy(self.handoff)
-        wrong_source["source"]["model"] = "gpt-5.6-terra"
+        wrong_source["source"]["model"] = "gpt-6-sol"
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_handoff(wrong_source, self.plan)
         self.assertIn("must match the planned assignment", caught.exception.message)
@@ -635,13 +635,13 @@ class HarnessContractTests(unittest.TestCase):
 
         ledger = self.merge()
         execution = ledger["coverage"][0]["executions"][0]
-        self.assertEqual("gpt-5.6-luna", execution["source_model"])
-        self.assertEqual("low", execution["source_reasoning_effort"])
+        self.assertEqual("gpt-6-luna", execution["source_model"])
+        self.assertEqual("high", execution["source_reasoning_effort"])
 
     def test_escalation_model_requires_recorded_provenance(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["agent_assignments"][0].update(
-            {"model": "gpt-5.6-terra", "reasoning_effort": "medium"}
+            {"model": "gpt-6-sol", "reasoning_effort": "medium"}
         )
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_plan(plan)
@@ -650,8 +650,8 @@ class HarnessContractTests(unittest.TestCase):
             {
                 "block_id": "functional-mini-capability-block",
                 "agent_id": "functional-mini-attempt",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["functional"],
                 "case_ids": ["checkout.rapid-submit.desktop"],
                 "observed_at": "2026-09-04T12:00:00Z",
@@ -663,10 +663,10 @@ class HarnessContractTests(unittest.TestCase):
                 "failure_phase": "before-execution",
                 "runtime_evidence": "The delegated runtime rejected Luna before execution.",
                 "ui_model_picker_visible": True,
-                "terra_authorization": {
+                "escalation_authorization": {
                     "source": "user-instruction",
                     "observed_at": "2026-09-04T12:01:00Z",
-                    "evidence": "The user explicitly authorized Terra for this assignment.",
+                    "evidence": "The user explicitly authorized Sol for this assignment.",
                 },
             }
         ]
@@ -715,8 +715,8 @@ class HarnessContractTests(unittest.TestCase):
             {
                 "agent_id": "qa-coalesced-a",
                 "title": "Functional QA Specialist",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["functional", "regression", "ux-accessibility"],
                 "roster_slot": 1,
                 "task_label": "functional_qa_specialist",

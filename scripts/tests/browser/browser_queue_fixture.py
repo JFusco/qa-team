@@ -45,7 +45,7 @@ def prepare_browser_run(workspace, connection):
     ]
     flow = {'workflow_id': 'readback', 'title': 'Synthetic fixture readback', 'prerequisites': [{'prerequisite_id': 'local-server', 'statement': 'The disposable HTTP fixture is running.', 'source': source}], 'entry_step_ids': ['open'], 'terminal_step_ids': ['read'], 'steps': steps, 'transitions': [{'transition_id': 'open-to-read', 'from_step_id': 'open', 'to_step_id': 'read', 'condition': 'The fixture is readable.', 'unmet_behavior': 'Keep the missing evidence visible.', 'source': source}]}
     cases = [{'case_id': f'fixture.{role}', 'scope_id': 'fixture', 'module_id': 'fixture', 'workflow_id': 'readback', 'scenario_id': 'read', 'title': 'Read the synthetic fixture', 'risk': 'medium', 'critical': False, 'owner': role, 'variants': {'browser_profile': 'chrome-desktop', 'persona': 'default-user'}, 'expected_invariants': ['fixture-readable'], 'required_evidence': ['ui', 'console'], 'checkpoints': [{'checkpoint_id': 'open', 'workflow_step_id': 'open'}, {'checkpoint_id': 'read', 'workflow_step_id': 'read', 'via_transition_id': 'open-to-read'}]} for role in ('functional', 'regression')]
-    plan = {'schema_version': 'browser-qa/v13', 'kind': 'plan', 'run_id': run_id, 'knowledge_policy': 'explicit', 'contract': contract, 'workflows': [flow], 'coverage': cases}
+    plan = {'schema_version': 'browser-qa/v14', 'kind': 'plan', 'run_id': run_id, 'knowledge_policy': 'explicit', 'contract': contract, 'workflows': [flow], 'coverage': cases}
     atomic_write_json(run / 'plan-input.json', plan)
     for _ in range(20):
         batch = cli(['run-next', '--run-dir', str(run), '--evaluated-at', now()])

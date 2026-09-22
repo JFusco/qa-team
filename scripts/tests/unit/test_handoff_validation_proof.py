@@ -422,7 +422,7 @@ class HandoffValidationProofTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             root, _, plan_path, handoff, handoff_path, receipt_path = self._authority(root)
-            handoff["source"]["model"] = "gpt-5.6-terra"
+            handoff["source"]["model"] = "gpt-6-sol"
             write_json(handoff_path, handoff)
             code, _, _ = self._validate(root, plan_path, handoff_path, receipt_path)
             self.assertEqual(qh.EXIT_VALIDATION, code)
@@ -535,7 +535,7 @@ class HandoffValidationProofTests(unittest.TestCase):
             )
             self.assertEqual(qh.EXIT_OK, code, stderr)
             invalid = copy.deepcopy(handoff)
-            invalid["source"]["model"] = "gpt-5.6-terra"
+            invalid["source"]["model"] = "gpt-6-sol"
             write_json(handoff_path, invalid)
             forged = dict(stdout[0])
             forged["handoff_digest"] = qh.document_digest(invalid)

@@ -1,4 +1,4 @@
-"""Deterministic delegated-runtime Luna rejection to Terra escalation."""
+"""Deterministic delegated-runtime Luna rejection to Sol escalation."""
 from __future__ import annotations
 
 from typing import Any
@@ -26,10 +26,10 @@ __all__ = ["escalate_delegated_model_rejection"]
 def escalate_delegated_model_rejection(
     plan: dict[str, Any], event: Any
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Bind genuine pre-execution Luna rejection evidence to one Terra retry.
+    """Bind genuine pre-execution Luna rejection evidence to one Sol retry.
 
     The transition is intentionally atomic: the returned plan contains both the
-    capability block and its exactly-one Terra escalation, so no orphaned block
+    capability block and its exactly-one Sol escalation, so no orphaned block
     can be mistaken for authority. UI picker visibility is retained only as
     diagnostic context and never influences the routing decision.
     """
@@ -42,7 +42,7 @@ def escalate_delegated_model_rejection(
         required={
             "block_id",
             "blocked_agent_id",
-            "terra_agent_id",
+            "escalation_agent_id",
             "execution_surface",
             "error_category",
             "runtime_error_code",
@@ -60,11 +60,11 @@ def escalate_delegated_model_rejection(
     blocked_agent_id = expect_stable_id(
         source["blocked_agent_id"], "model-rejection:$.blocked_agent_id"
     )
-    terra_agent_id = expect_stable_id(
-        source["terra_agent_id"], "model-rejection:$.terra_agent_id"
+    escalation_agent_id = expect_stable_id(
+        source["escalation_agent_id"], "model-rejection:$.escalation_agent_id"
     )
-    if terra_agent_id == blocked_agent_id:
-        fail("the Terra retry must use a new agent identity", "model-rejection:$.terra_agent_id")
+    if escalation_agent_id == blocked_agent_id:
+        fail("the Sol retry must use a new agent identity", "model-rejection:$.escalation_agent_id")
     if source["execution_surface"] != "delegated-agent":
         fail(
             "only delegated-agent runtime rejection is model-capability evidence",
@@ -95,9 +95,9 @@ def escalate_delegated_model_rejection(
             fail("expected an RFC 3339 timestamp", f"model-rejection:$.{field}")
     evidence = expect_string(source["runtime_evidence"], "model-rejection:$.runtime_evidence")
     expect_bool(source["ui_model_picker_visible"], "model-rejection:$.ui_model_picker_visible")
-    if source["authorization_source"] != "user-instruction":
+    if source["authorization_source"] not in {"user-instruction", "lead-policy"}:
         fail(
-            "Terra escalation requires explicit user-instruction authority",
+            "Sol escalation requires explicit user or scoped Lead policy authority",
             "model-rejection:$.authorization_source",
         )
     expect_string(source["authorization_evidence"], "model-rejection:$.authorization_evidence")
@@ -121,11 +121,11 @@ def escalate_delegated_model_rejection(
         or "escalation_of" in assignment
     ):
         fail(
-            "only an un-escalated Luna/low assignment may record this transition",
+            "only an un-escalated Luna/high assignment may record this transition",
             "model-rejection:$.blocked_agent_id",
         )
-    if any(item["agent_id"] == terra_agent_id for item in current["agent_assignments"]):
-        fail("terra_agent_id is already in use", "model-rejection:$.terra_agent_id")
+    if any(item["agent_id"] == escalation_agent_id for item in current["agent_assignments"]):
+        fail("escalation_agent_id is already in use", "model-rejection:$.escalation_agent_id")
     if any(item["block_id"] == block_id for item in current.get("model_capability_blocks", [])):
         fail("model capability block already exists", "model-rejection:$.block_id")
 
@@ -145,7 +145,7 @@ def escalate_delegated_model_rejection(
         "failure_phase": source["failure_phase"],
         "runtime_evidence": evidence,
         "ui_model_picker_visible": source["ui_model_picker_visible"],
-        "terra_authorization": {
+        "escalation_authorization": {
             "source": source["authorization_source"],
             "observed_at": source["authorization_observed_at"],
             "evidence": source["authorization_evidence"],
@@ -160,7 +160,7 @@ def escalate_delegated_model_rejection(
     updated_assignments = [dict(item) for item in current["agent_assignments"]]
     updated_assignments[assignment_index].update(
         {
-            "agent_id": terra_agent_id,
+            "agent_id": escalation_agent_id,
             "model": ESCALATION_MODEL,
             "reasoning_effort": ESCALATION_REASONING_EFFORT,
             "escalation_of": block_id,

@@ -414,7 +414,7 @@ def schedule_ready(args: Any, emit: Emit) -> int:
 
 
 def model_capability_escalate(args: Any, emit: Emit) -> int:
-    """Atomically record a pre-execution Luna rejection and authorized Terra retry."""
+    """Atomically record a pre-execution Luna rejection and authorized Sol retry."""
 
     run_dir, run_id = validated_run_dir(args.run_dir)
     state_path = _canonical_state_path(run_dir)
@@ -447,7 +447,7 @@ def model_capability_escalate(args: Any, emit: Emit) -> int:
             "command": "model-capability-escalate",
             "block_id": block["block_id"],
             "blocked_agent_id": block["agent_id"],
-            "terra_agent_id": next(
+            "escalation_agent_id": next(
                 item["agent_id"]
                 for item in updated["agent_assignments"]
                 if item.get("escalation_of") == block["block_id"]

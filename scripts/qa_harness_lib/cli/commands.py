@@ -73,6 +73,7 @@ from ..execution.observations import (
 from ..planning.intake import bind_intake, build_mapper_packet, validate_intake
 from ..execution.ledger import load_handoffs, merge_run, validate_canonical_ledger
 from ..planning.plan import validate_plan
+from ..planning.model_policy import build_model_policy, build_model_retry
 from ..remediation.pr import (
     build_pr_manifest,
     record_pr_result,
@@ -107,6 +108,16 @@ from .finalization_learning import finalize_command, rederive_persisted_final_re
 from ..memory import recall_mapper_memory
 
 Emit = Callable[[Any], None]
+
+def model_retry(args: Any, emit: Callable) -> int:
+    receipt = build_model_retry(read_json(args.input))
+    output = Path(args.out)
+    if output.exists() and read_json(output) != receipt:
+        fail("model retry receipt is immutable", str(output))
+    atomic_write_json(output, receipt)
+    emit({"ok": True, "output": str(output), "attempt": receipt["attempt"]})
+    return EXIT_OK
+
 
 def _template(args: Any, emit: Emit) -> int:
     expect_stable_id(args.run_id, "--run-id")
@@ -908,6 +919,8 @@ COMMANDS = {
     "browser-call-start": start_call,
     "browser-call-complete": complete_call,
     "browser-lead-fallback": lead_fallback,
+    "model-retry": model_retry,
+    "model-policy": lambda args, emit: (emit(build_model_policy()), EXIT_OK)[1],
     "model-capability-escalate": model_capability_escalate,
     "run-next": run_next,
     "browser-call-before": persist_browser_call,

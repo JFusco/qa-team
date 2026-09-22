@@ -78,8 +78,8 @@ def build_handoff_template(run_id: str) -> dict[str, Any]:
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": "functional-example",
-            "model": "gpt-5.6-luna",
-            "reasoning_effort": "low",
+            "model": "gpt-6-luna",
+            "reasoning_effort": "high",
             "roles": ["functional"],
         },
         "executions": [

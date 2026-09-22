@@ -194,8 +194,8 @@ def handoff_fixture(agent: str = "functional-a", role: str = "functional", suffi
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": agent,
-            "model": "gpt-5.6-luna",
-            "reasoning_effort": "low",
+            "model": "gpt-6-luna",
+            "reasoning_effort": "high",
             "roles": [role],
         },
         "executions": [
@@ -361,8 +361,8 @@ def passing_handoff(role: str, case_id: str, suffix: str) -> dict:
         "capture_indexes": [capture_index],
         "source": {
             "agent_id": f"{role}-a",
-            "model": "gpt-5.6-luna",
-            "reasoning_effort": "low",
+            "model": "gpt-6-luna",
+            "reasoning_effort": "high",
             "roles": [role],
         },
         "executions": [
