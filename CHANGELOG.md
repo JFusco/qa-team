@@ -1,3 +1,20 @@
+## [3.0.0](https://github.com/JFusco/qa-team/compare/v2.1.2...v3.0.0) (2026-09-22)
+
+### ⚠ BREAKING CHANGES
+
+* **models:** Only browser-qa/v14 and the current Sol/Luna routing contracts are supported. Drain active runs before upgrading.
+
+### Features
+
+* **models:** adopt Sol and Luna QA routing ([9f7742e](https://github.com/JFusco/qa-team/commit/9f7742e0ad871ac507c1510452655b0bdc95a133)), closes [#83](https://github.com/JFusco/qa-team/issues/83)
+* **skills:** generalize ticket creators ([#80](https://github.com/JFusco/qa-team/issues/80)) ([9035937](https://github.com/JFusco/qa-team/commit/9035937281007118a42109f8c9df69443e2d2c7f)), closes [#79](https://github.com/JFusco/qa-team/issues/79)
+
+### Bug Fixes
+
+* **jira:** make bug fields project-neutral ([#81](https://github.com/JFusco/qa-team/issues/81)) ([973d680](https://github.com/JFusco/qa-team/commit/973d680d01523187005d51adc4a804c480f0c42f))
+* **memory:** retain usable recalls under byte cap ([a08d13e](https://github.com/JFusco/qa-team/commit/a08d13e0d3ad491806566f4ecaee42d4935ed225))
+* **qa:** support fresh Lead-only CUA execution ([#78](https://github.com/JFusco/qa-team/issues/78)) ([7b3dbc2](https://github.com/JFusco/qa-team/commit/7b3dbc2965d0523c5a5f402d6ef3ba95805fc093))
+
 ## [2.1.2](https://github.com/JFusco/qa-team/compare/v2.1.1...v2.1.2) (2026-09-15)
 
 ### Bug Fixes
