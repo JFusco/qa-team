@@ -18,6 +18,14 @@ Resolve this skill's absolute directory as `QA_SKILL_DIR` and the tested project
 
 Ticketing defaults to `off`. Ordinary QA does not require a provider, tracker scan, ticket destination, or filing decision. Load a creator skill and provider guidance only when ticket preparation or creation is requested. Draft readiness does not grant authority to write.
 
+## Model routing
+
+Read `model-policy` from the installed harness before dispatch. The current policy uses Sol Medium for the Lead and Fixer and Luna High for Mapper, routine QA, and independent retest. Record requested model/effort separately from observed runtime values; retain unavailable observations as unknown. Desktop declarations are not runtime measurements.
+
+The Lead may authorize one Sol Medium retry per routine assignment when the model is unavailable or results are insufficient, within current project permission and budget limits. Stop the original attempt, preserve evidence and consumed usage, and use a new executor identity. Infrastructure, access, authentication, and browser ownership failures do not authorize a stronger model. Stop after the retry and report remaining work as blocked or inconclusive. Never replay a mutation whose outcome is unknown. Keep the Fixer and retester independent.
+
+Use the managed runtime's attempt ledger and `build_model_retry` contract for quality retries. The pre-orchestration `model-capability-escalate` command handles model rejection only; it does not reset active browser ownership. Drain active work before upgrading to the current harness contract; old contracts are unsupported.
+
 ## Let code coordinate the team
 
 For new runs, use `template --kind plan-input`; `agent-packets` compiles its assignments. Use accepted coverage as planning input. The compiler derives assignments, identities, role slots, variants, independence boundaries, and packets. Never launch a specialist with no eligible work. Read [role briefs](references/role-briefs.md) only for the roles the compiler selects.

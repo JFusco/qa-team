@@ -101,7 +101,7 @@ class HarnessRemediationTests(unittest.TestCase):
             "cluster_id": cluster["cluster_id"],
             "source": {
                 "agent_id": "fixer-checkout",
-                "model": "gpt-5.6-terra",
+                "model": "gpt-6-sol",
                 "reasoning_effort": "medium",
                 "roles": ["fixer"],
             },
@@ -222,8 +222,8 @@ class HarnessRemediationTests(unittest.TestCase):
             "cluster_id": cluster["cluster_id"],
             "source": {
                 "agent_id": "regression-retest",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["independent-retest"],
             },
             "attempt": 1,

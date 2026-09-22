@@ -497,6 +497,7 @@ def merge_run(
                 "assignment_id": handoff_assignment_id(handoff),
                 "attempt_lineage_id": handoff["attempt_lineage_id"],
                 "model": handoff["source"]["model"],
+                **({"runtime": handoff["source"]["runtime"]} if "runtime" in handoff["source"] else {}),
                 "reasoning_effort": handoff["source"]["reasoning_effort"],
                 "roles": handoff["source"]["roles"],
                 "validation": acceptance_by_file[filename],

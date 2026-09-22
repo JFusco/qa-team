@@ -1,16 +1,16 @@
-# Graph Report - qa-team  (2026-09-18)
+# Graph Report - qa-team-agent-platform  (2026-09-22)
 
 ## Corpus Check
-- 322 files · ~299,752 words
+- 319 files · ~299,955 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4179 nodes · 19200 edges · 146 communities (129 shown, 17 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 517 edges (avg confidence: 0.64)
+- 4174 nodes · 19281 edges · 130 communities (114 shown, 16 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 519 edges (avg confidence: 0.64)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `973d680d`
+- Built from commit: `a08d13e0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,11 +19,11 @@
 - lifecycle.py
 - configuration.py
 - test_jira_api_upload.py
-- memory_record
-- plan_fixture
+- write_json
+- handoff_fixture
 - scan_fixture
-- expect_keys
-- refresh_plan_intake
+- verify_artifact_seal
+- validate_plan
 - SetupScriptTests
 - run_next_remediation.py
 - render_ticket
@@ -31,30 +31,30 @@
 - catalog.py
 - peer.py
 - on-merge-sync.cjs
-- ModelRoutingContractTests
+- plan_fixture
 - WorkerTurnController
 - audit-plan-candidates.cjs
 - playwright_capture.mjs
-- fail
+- browser.py
 - orchestration/__init__.py
-- expect_enum
-- BrowserBindingStore
 - expect_object
+- seal_artifact
+- expect_bool
 - learning_commands.py
 - plans.cjs
 - wiki-graph.cjs
-- test_performance_telemetry.py
-- validate_claim_history
+- test_performance_benchmark.py
+- test_orchestration_contract.py
 - archive-plan.cjs
 - viewer.js
 - routing.cjs
-- MemoryStore
+- expect_enum
 - browser_state_commands.py
 - common.cjs
-- validate_browser_call_sidecars
+- console.py
 - scripts
 - performance.py
-- learning_summary.py
+- storage.py
 - check.cjs
 - github_attachments.py
 - test_harness_architecture.py
@@ -64,114 +64,98 @@
 - test_browser_binding_cli.py
 - PlaywrightCaptureTests
 - RemediationRetryLifecycleTests
-- test_worker_turn.py
+- model_policy.py
 - JiraApi
 - BrowserCapabilityCache
 - build_parser
-- run_finalization.py
+- run_finalization_artifacts.py
 - RetestCaptureBindingTests
-- RunNextCliTestCase
+- record_performance_span
 - setup.sh
 - package.json
 - referrals.py
 - benchmark.py
-- expect_stable_id
-- doctor_retention.py
+- validate_orchestration_state
+- canonical_json
 - DeliveryGateTests
 - test_orchestration_knowledge_gate.py
 - routing.js
 - validate_package
-- learning_loop_e2e_fixtures.py
+- refresh_plan_intake
 - playwright_host.mjs
-- timestamp_value
-- core.py
-- validate_memory_artifact
+- candidates.py
+- expect_digest
+- memory_commands.py
 - execution/__init__.py
-- validate_action_review
-- seal_artifact
+- action_review.py
+- diagnose_memory
 - ._authority
 - manifest_build.py
 - attachment_lease.py
-- expect_list
-- feedback_comparison.py
-- document_digest
-- canonical_json
+- expect_stable_id
+- feedback.py
+- core.py
+- expect_keys
 - orchestration_commands.py
-- record_binding.py
+- timestamp_value
 - run_next_authority.py
 - ActionSelectionRemediationTests
-- validate_orchestration_state
+- plan_impact.py
 - run_next.py
 - materialize_completed_run
-- PlaywrightHostTests
+- document_digest
 - MemorySanitizationCacheTests
 - dates.cjs
-- FixtureHandler
+- fail
 - .initialize_run
 - run_cli
 - HarnessError
 - OrchestrationStore
-- planning/templates.py
+- intake.py
 - mapper_execution.py
-- load_mapper_packet_authority
+- run_next_bootstrap.py
 - run_next_delivery.py
 - semantic-release
 - @semantic-release/npm
 - build_result_handoff
-- test_learning_trace_roles.py
-- host_executor.py
-- record_performance_span
+- JiraUploadRecoveryTests
+- report_context.py
+- performance_commands.py
 - RunNextAdvanceTests
-- test_execution_simplification_e2e.py
-- _completed_authority
+- execute_browser_queue
+- memory_run_finalization_fixtures.py
 - cms_plan_fixture
-- RuntimeError
+- peer_classification.py
 - rendering.py
-- RunNextTailContractTests
+- summary.py
 - jira.py
-- test_referral_report.py
+- CmsTraceAndCertificationTests
 - GitHubScreenshotsTests
 - SecretScanCacheTests
-- build_run_next_batch
-- finalize_run
+- run_next_batch.py
+- finalization.py
 - ticket_action.py
-- Path
-- build_run_next_action
+- run_next_execution.py
 - compile_reuse_input
 - test_observations_action_handoff.py
-- test_orchestration_contract.py
-- execution_templates.py
-- attachment_lease_input_path
-- Q: How should the GitHub issue creator and Jira ticket creator be generalized for global use without QA Team, CEC, handoff, or screenshot coupling?
-- learning_identity.py
-- run_next_preplan.py
-- doctor.py
+- resources.py
+- .initialize
+- build_run_next_action
 - CaptureLocatorBindingTests
-- summary.py
-- compile_plan_assignments
-- Q: CEC is just one project though - we shouldn't be targeting one project - those fields exist on bug tickets no matter what project
-- Q: Adversarially review the canonical GitHub issue creator implementation before commit, push, PR, and merge.
-- Any
-- Q: Were ticket screenshot attachments removed, and why is tickets/screenshots.py still present?
 - @commitlint/cli
-- project_execution_queue
-- agent_summary.py
-- Q: Where should the GitHub issue creator be canonicalized and which QA Team validation and delivery contracts must it align with?
-- can_start_unbound_lead_claim
-- CmsTraceAndCertificationTests
 - @playwright/test
 
 ## God Nodes (most connected - your core abstractions)
-1. `fail()` - 615 edges
-2. `expect_object()` - 394 edges
-3. `expect_keys()` - 296 edges
-4. `expect_stable_id()` - 291 edges
-5. `HarnessError` - 279 edges
+1. `fail()` - 620 edges
+2. `expect_object()` - 397 edges
+3. `expect_keys()` - 299 edges
+4. `expect_stable_id()` - 293 edges
+5. `HarnessError` - 281 edges
 6. `document_digest()` - 234 edges
-7. `expect_string()` - 212 edges
-8. `canonical_json()` - 211 edges
-9. `seal_artifact()` - 210 edges
-10. `expect_enum()` - 209 edges
+7. `expect_string()` - 215 edges
+8. `expect_enum()` - 213 edges
+9. `seal_artifact()` - 212 edges
+10. `canonical_json()` - 211 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `attach()` --indirect_call--> `candidate()`  [INFERRED]
@@ -182,49 +166,49 @@
   scripts/qa_harness_lib/cli/commands.py → scripts/qa_harness_lib/cli/browser_state_commands.py
 - `_manifest()` --calls--> `build_manifest()`  [INFERRED]
   scripts/qa_harness_lib/cli/commands.py → scripts/qa_harness_lib/tickets/manifest_build.py
-- `_initial_review_lineage()` --calls--> `validate_memory_review_queue()`  [INFERRED]
-  scripts/qa_harness_lib/cli/memory_commands.py → scripts/qa_harness_lib/memory/review_decisions.py
+- `validate_artifact()` --indirect_call--> `validate_handoff()`  [INFERRED]
+  scripts/qa_harness_lib/cli/validation.py → scripts/qa_harness_lib/execution/handoff.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (146 total, 17 thin omitted)
+## Communities (130 total, 16 thin omitted)
 
 ### Community 0 - "commands.py"
-Cohesion: 0.08
-Nodes (84): canonical_run_finalization_args(), _effective_retest_artifacts_root(), load_action_selection_authority(), load_finalization_authority(), _load_finalization_remediation(), load_ledger_authority(), load_remediation_authority(), _load_run_learning_authority() (+76 more)
+Cohesion: 0.16
+Nodes (47): parse_verified_field_arguments(), Parse repeatable REFERENCE_NAME=SHA256 read-back assertions., _action_selection(), _bind_intake(), _certify_cms(), _cms_catalog_check(), _developer_action_review(), _execute_browser_queue() (+39 more)
 
 ### Community 1 - "lifecycle.py"
-Cohesion: 0.12
-Nodes (42): _build_mapper_query(), _encoded_json(), initialize_run_learning(), _learning_path(), load_mapper_memory_recall(), load_plan_mapper_memory_recall(), load_run_learning_session(), _persist_immutable() (+34 more)
+Cohesion: 0.14
+Nodes (39): _build_mapper_query(), _encoded_json(), initialize_run_learning(), _learning_path(), load_mapper_memory_recall(), load_plan_mapper_memory_recall(), load_run_learning_session(), _persist_immutable() (+31 more)
 
 ### Community 2 - "configuration.py"
-Cohesion: 0.19
-Nodes (27): build_learning_session(), build_memory_configuration(), build_unconfigured_learning_session(), _canonical_memory_path(), enable_memory(), _git(), load_memory_configuration(), memory_configuration_path() (+19 more)
+Cohesion: 0.18
+Nodes (28): build_learning_session(), build_memory_configuration(), build_unconfigured_learning_session(), _canonical_memory_path(), enable_memory(), _git(), load_memory_configuration(), memory_configuration_path() (+20 more)
 
 ### Community 3 - "test_jira_api_upload.py"
-Cohesion: 0.10
-Nodes (30): Ticket targets, validation, rendering, and tracking internals., attachment_name(), evidence_description(), main(), Any, Path, No match permits an initial upload; an uncertain upload always requires a new…, Append deterministic filename/caption bullets without changing other rich nodes. (+22 more)
+Cohesion: 0.09
+Nodes (32): Ticket targets, validation, rendering, and tracking internals., attachment_name(), evidence_description(), main(), Any, Path, No match permits an initial upload; an uncertain upload always requires a new…, Append deterministic filename/caption bullets without changing other rich nodes. (+24 more)
 
-### Community 4 - "memory_record"
-Cohesion: 0.19
-Nodes (15): MemoryAdversarialReviewTests, bind_selection(), MemoryBindingTests, Any, Path, initialize_catalog(), make_query(), memory_payload() (+7 more)
+### Community 4 - "write_json"
+Cohesion: 0.11
+Nodes (22): BaseHTTPRequestHandler, Small fixtures for the Lead-only attachment-lease execution path., Compiled assignments preserve expertise/independence without risk-based waits., MemoryAdversarialReviewTests, bind_selection(), mapper_required_intake(), MemoryBindingTests, Any (+14 more)
 
-### Community 5 - "plan_fixture"
-Cohesion: 0.04
-Nodes (52): build_finding_readiness(), Any, Project canonical findings into ready/needs-info/not-applicable rows. A ready…, _bind_workflow_sources(), cms_publish_trace_fixture(), plan_fixture(), Bind workflow source descriptors into the sealed intake authority., Overwrite fixture knowledge edges with the harness risk/scope projection. (+44 more)
+### Community 5 - "handoff_fixture"
+Cohesion: 0.05
+Nodes (54): Overwrite fixture knowledge edges with the harness risk/scope projection., refresh_plan_knowledge(), remediation_plan_fixture(), bind_handoffs_to_packets_fixture(), capture_index_fixture(), checkpoint_result_fixture(), _handoff_binding(), handoff_fixture() (+46 more)
 
 ### Community 6 - "scan_fixture"
-Cohesion: 0.05
-Nodes (4): scan_fixture(), HarnessContractTests, HarnessMergeTicketingTests, HarnessTicketProviderTests
+Cohesion: 0.04
+Nodes (12): build_finding_readiness(), Any, Project canonical findings into ready/needs-info/not-applicable rows. A ready…, action_selection_fixture(), provider_field_validation_fixture(), Build a digest-bound selection from the public typed input contract., scan_fixture(), HarnessContractTests (+4 more)
 
-### Community 7 - "expect_keys"
-Cohesion: 0.06
-Nodes (117): expect_digest(), expect_keys(), verify_artifact_seal(), Exact browser-result projections consumed by specialist handoffs., Validate one lossless projection of a persisted compiled-action result., Require a checkpoint to equal its ordered persisted browser results., validate_action_result_projection(), validate_checkpoint_execution_projection() (+109 more)
-
-### Community 8 - "refresh_plan_intake"
+### Community 7 - "verify_artifact_seal"
 Cohesion: 0.09
-Nodes (7): Rebind the default no-interview intake after a fixture changes its contract., refresh_plan_intake(), passing_handoff(), HarnessContractFinalizationTests, LeadTakeoverHandoffTests, Execute the exact queue in one Lead-first degraded lineage., Build one ordinary specialist segment from the compiled queue.
+Nodes (58): verify_artifact_seal(), Any, Strict run-sidecar and catalog artifact validation., Validate exactly one canonical public memory artifact kind., Bind a process-local validation result to sealed bytes and exact context., _remember_validated_artifact(), _validate_candidates(), validate_case_selector() (+50 more)
+
+### Community 8 - "validate_plan"
+Cohesion: 0.10
+Nodes (57): canonical_run_finalization_args(), _effective_retest_artifacts_root(), load_action_selection_authority(), load_finalization_authority(), _load_finalization_remediation(), load_ledger_authority(), load_remediation_authority(), _load_run_learning_authority() (+49 more)
 
 ### Community 9 - "SetupScriptTests"
 Cohesion: 0.14
@@ -232,35 +216,35 @@ Nodes (3): CompletedProcess, Path, SetupScriptTests
 
 ### Community 10 - "run_next_remediation.py"
 Cohesion: 0.22
-Nodes (28): _commit_gate(), _decision_gate(), _fix_input_action(), _load_fix_handoffs(), _load_prior_retests(), _load_remediation_plan(), _next_fix_target(), _pr_manifest_gate() (+20 more)
+Nodes (27): _commit_gate(), _decision_gate(), _fix_input_action(), _load_fix_handoffs(), _load_prior_retests(), _load_remediation_plan(), _next_fix_target(), _pr_manifest_gate() (+19 more)
 
 ### Community 11 - "render_ticket"
-Cohesion: 0.20
-Nodes (22): descendants(), JiraFormattingTests, Verify deterministic rich-text structure, fact preservation and shared delivery., Any, _blocks(), document(), heading(), _inline() (+14 more)
+Cohesion: 0.19
+Nodes (21): _blocks(), document(), heading(), _inline(), items(), labeled_items(), main(), markdown() (+13 more)
 
 ### Community 12 - "cli/__init__.py"
-Cohesion: 0.21
-Nodes (16): advance_run(), _local_arguments(), Any, Path, Amortize CLI startup across canonical, local Lead bookkeeping commands. Every…, Allow only native-emitted local commands, with all paths in this run., dispatch(), main() (+8 more)
+Cohesion: 0.19
+Nodes (18): advance_run(), _local_arguments(), Any, Path, Amortize CLI startup across canonical, local Lead bookkeeping commands. Every…, Allow only native-emitted local commands, with all paths in this run., dispatch(), main() (+10 more)
 
 ### Community 13 - "catalog.py"
 Cohesion: 0.13
 Nodes (37): cms_profile_digest(), _coordinate_shape(), load_cms_catalog(), _parse_timestamp(), _phase_machine(), Any, datetime, Path (+29 more)
 
 ### Community 14 - "peer.py"
-Cohesion: 0.23
-Nodes (17): _active_session(), build_peer_insights(), _checkpoint_action(), _declared_handoff_assignment_id(), _derive_peer_insights(), _event(), _handoff_items(), predecessor_authority_row() (+9 more)
+Cohesion: 0.16
+Nodes (24): _active_session(), build_peer_insights(), _checkpoint_action(), Validate the exact classifier digests embedded in a peer artifact., validate_peer_classification_projection(), _declared_handoff_assignment_id(), _derive_peer_insights(), _event() (+16 more)
 
 ### Community 15 - "on-merge-sync.cjs"
 Cohesion: 0.12
 Nodes (33): atomicWrite(), ensureInside(), hasSymlinkComponent(), advanceFence(), closingIssues(), githubRefs(), key(), normalizeGithubQuery() (+25 more)
 
-### Community 16 - "ModelRoutingContractTests"
-Cohesion: 0.22
-Nodes (3): capability_block(), escalate_first_assignment(), ModelRoutingContractTests
+### Community 16 - "plan_fixture"
+Cohesion: 0.12
+Nodes (10): plan_fixture(), affected_targets(), install_open_intake(), intake_question(), IntakeContractTests, capability_block(), escalate_first_assignment(), ModelRoutingContractTests (+2 more)
 
 ### Community 17 - "WorkerTurnController"
-Cohesion: 0.18
-Nodes (10): Any, Read the runtime-scoped cache or perform one bounded capability probe., Execute serial actions in one worker turn, yielding at the 240s budget., Fence the one recovery attempt before run-next requests a resume., One durable browser binding used by an assignment-local action loop., Use one fenced 10s recovery; otherwise revoke before assignment fallback., Own probe/open/resume/recovery while provider credentials stay adapter-local., WorkerRecoveryResult (+2 more)
+Cohesion: 0.10
+Nodes (22): Barrier, Any, Read the runtime-scoped cache or perform one bounded capability probe., Execute serial actions in one worker turn, yielding at the 240s budget., Fence the one recovery attempt before run-next requests a resume., One durable browser binding used by an assignment-local action loop., Use one fenced 10s recovery; otherwise revoke before assignment fallback., Own probe/open/resume/recovery while provider credentials stay adapter-local. (+14 more)
 
 ### Community 18 - "audit-plan-candidates.cjs"
 Cohesion: 0.12
@@ -270,29 +254,29 @@ Nodes (33): audit(), branchIssueNumbers(), classify(), distinctiveTitleWords(), 
 Cohesion: 0.17
 Nodes (29): assertAllowedPageUrl(), assertLocator(), CaptureError, digestBytes(), digestDocument(), doctor(), executeAction(), expectEnum() (+21 more)
 
-### Community 20 - "fail"
-Cohesion: 0.11
-Nodes (50): fail(), Validate one canonical expected or observed browser predicate/value., validate_action_observation(), canonical_http_origin(), CaptureTargetBinding, Any, Path, Playwright capture, evidence, and finding identity validation. (+42 more)
+### Community 20 - "browser.py"
+Cohesion: 0.14
+Nodes (27): Any, State-specific validation for immutable browser after-sidecars., Validate exact after/before binding and state-specific proof., validate_browser_call_after(), assess_authorized_intermediate(), _call_timestamp(), _claim_for_call(), _intermediate_mismatch_reason() (+19 more)
 
 ### Community 21 - "orchestration/__init__.py"
 Cohesion: 0.10
-Nodes (38): Deterministic browser ownership, recovery, and run orchestration contracts., assignment_lane_authority_digest(), assignment_lane_authority_projection(), _assignment_rows(), build_assignment_lanes(), _optional_digest(), _optional_stable_id(), Any (+30 more)
+Nodes (40): Deterministic browser ownership, recovery, and run orchestration contracts., assignment_lane_authority_digest(), assignment_lane_authority_projection(), _assignment_rows(), build_assignment_lanes(), _optional_digest(), _optional_stable_id(), Any (+32 more)
 
-### Community 22 - "expect_enum"
-Cohesion: 0.13
-Nodes (42): expect_enum(), expect_shell_safe_argument(), expect_string_list(), Reject strings that execute or escape when a downstream CLI uses double quotes., Any, Validation phases for the Lead-owned run contract., _validate_browser_profiles(), validate_contract() (+34 more)
+### Community 22 - "expect_object"
+Cohesion: 0.11
+Nodes (44): expect_object(), expect_string(), Run-wide, privacy-safe network anomaly capture and Lead reconciliation. The…, Bind a defect disposition to the exact occurrence and later ledger proof., _validate_finding_binding(), validate_network_occurrence(), _validate_route(), _validate_outcome() (+36 more)
 
-### Community 23 - "BrowserBindingStore"
-Cohesion: 0.18
-Nodes (9): BrowserBindingStore, Any, Path, PathLike, Immutable, non-secret materialization of provider binding receipts., attestation(), BrowserBindingContractTests, BrowserCapabilityCacheTests (+1 more)
+### Community 23 - "seal_artifact"
+Cohesion: 0.11
+Nodes (27): Stable schema, status, routing, and safety constants., seal_artifact(), append_browser_binding_attestation(), append_browser_binding_revocation(), BrowserBindingStore, Any, datetime, Path (+19 more)
 
-### Community 24 - "expect_object"
-Cohesion: 0.07
-Nodes (66): Validate a benchmark design without granting it QA authority., _validate_cohort(), _validate_pair(), validate_performance_benchmark_plan(), Stable schema, status, routing, and safety constants., expect_bool(), expect_object(), expect_string() (+58 more)
+### Community 24 - "expect_bool"
+Cohesion: 0.16
+Nodes (26): Validate a benchmark design without granting it QA authority., _validate_cohort(), _validate_pair(), validate_performance_benchmark_plan(), expect_bool(), Any, Structured QA, product, environment, and provider blockers., Validate blocker domains without conflating product and harness failures. (+18 more)
 
 ### Community 25 - "learning_commands.py"
-Cohesion: 0.10
-Nodes (50): _learning_console_annotations(), _learning_feedback(), _learning_peer_insights(), _packet_authority(), _peer_predecessor_authority(), _persist_immutable(), _plan(), Any (+42 more)
+Cohesion: 0.23
+Nodes (26): _learning_console_annotations(), _learning_feedback(), _learning_peer_insights(), _packet_authority(), _peer_predecessor_authority(), _persist_immutable(), _plan(), Any (+18 more)
 
 ### Community 26 - "plans.cjs"
 Cohesion: 0.13
@@ -302,13 +286,13 @@ Nodes (26): { discover }, fs, main(), parse(), path, { repoRoot, atomicWrite }, 
 Cohesion: 0.14
 Nodes (24): { collect, resolveWikiLink, kind }, connections(), fs, main(), path, { repoRoot, slash, hasSymlinkComponent, atomicWrite }, slash(), collect() (+16 more)
 
-### Community 28 - "test_performance_telemetry.py"
-Cohesion: 0.17
-Nodes (13): build_performance_span(), measure_performance_span(), Build a completed span whose duration comes only from a monotonic clock., Measure and persist a complete span while preserving caller exceptions., benchmark_plan(), benchmark_spans(), multi_role_spans(), pair_fixture() (+5 more)
+### Community 28 - "test_performance_benchmark.py"
+Cohesion: 0.31
+Nodes (7): benchmark_plan(), benchmark_spans(), multi_role_spans(), pair_fixture(), PerformanceBenchmarkTests, single_role_spans(), span_fixture()
 
-### Community 29 - "validate_claim_history"
-Cohesion: 0.15
-Nodes (6): Validate the global claim chain and return historical/current claim state., validate_claim_history(), ClaimAndCallTests, OrchestrationFixtures, RecoveryAndReducerTests, ResourceAndStorageTests
+### Community 29 - "test_orchestration_contract.py"
+Cohesion: 0.08
+Nodes (16): Validate immutable before/after pairs and per-lineage digest chains., validate_browser_call_sidecars(), Validate the global claim chain and return historical/current claim state., validate_claim_history(), Enforce one assignment, handoff tip, and cleanup identity per lineage., Enforce one same-worker access probe, then freshly claimed Lead takeover. The…, validate_attempt_lineages(), validate_recovery_policy() (+8 more)
 
 ### Community 30 - "archive-plan.cjs"
 Cohesion: 0.13
@@ -322,21 +306,21 @@ Nodes (25): addMetaLink(), addMetaRow(), addRelationship(), applyView(), buildIn
 Cohesion: 0.15
 Nodes (24): adjacency(), edgeCost(), edgeKey(), edgeType(), EVIDENCE_TYPE_PRIORITY, formatBytes(), formatGithubRef(), formatRoute() (+16 more)
 
-### Community 33 - "MemoryStore"
-Cohesion: 0.11
-Nodes (22): validate_memory_catalog(), Public constants for the browser-QA learning-loop v3 contract., _contradicted_rows(), plan_contradiction_quarantine(), Any, quarantine_contradicted_memory(), Recoverable catalog transition for finalized memory contradictions., Apply or resume one exact contradiction quarantine transition. (+14 more)
+### Community 33 - "expect_enum"
+Cohesion: 0.18
+Nodes (30): expect_enum(), expect_url(), canonical_http_origin(), CaptureTargetBinding, Any, Path, Playwright capture, evidence, and finding identity validation., Exact build and origin authority for one capture phase. (+22 more)
 
 ### Community 34 - "browser_state_commands.py"
-Cohesion: 0.17
-Nodes (33): advance_claim(), attest_browser_binding(), bind_browser_alias(), _binding_lane_guard(), complete_call(), lead_fallback(), Any, Emit (+25 more)
+Cohesion: 0.28
+Nodes (23): advance_claim(), attest_browser_binding(), bind_browser_alias(), _binding_lane_guard(), complete_call(), lead_fallback(), Any, Emit (+15 more)
 
 ### Community 35 - "common.cjs"
 Cohesion: 0.11
 Nodes (21): crypto, { execFileSync }, fs, path, repoRoot(), substantive(), wikiPath(), { discover } (+13 more)
 
-### Community 36 - "validate_browser_call_sidecars"
+### Community 36 - "console.py"
 Cohesion: 0.14
-Nodes (10): Validate immutable before/after pairs and per-lineage digest chains., validate_browser_call_sidecars(), Enforce one assignment, handoff tip, and cleanup identity per lineage., Enforce one same-worker access probe, then freshly claimed Lead takeover. The…, validate_attempt_lineages(), validate_recovery_policy(), Reduce current run state to exactly one ordered, executable next action., reduce_next_action() (+2 more)
+Nodes (25): load_claim_peer_authority(), load_peer_classification_authority(), Any, Path, Canonical classifier authority loading for peer-wave reducers., Load the exact predecessor evidence required to claim one knowledge lane., Load exact console annotations and terminal network triage from a run., _regular_json_files() (+17 more)
 
 ### Community 37 - "scripts"
 Cohesion: 0.08
@@ -344,11 +328,11 @@ Nodes (26): scripts, capture:doctor, check:setup, cms:catalog, cms:certification
 
 ### Community 38 - "performance.py"
 Cohesion: 0.20
-Nodes (26): _assignment_concurrency(), _coordination_rates(), _critical_path(), _delegation_wait(), _distribution(), _execution_mode(), _expect_number(), _expect_rfc3339() (+18 more)
+Nodes (24): _assignment_concurrency(), _coordination_rates(), _critical_path(), _delegation_wait(), _distribution(), _execution_mode(), _expect_number(), _expect_rfc3339() (+16 more)
 
-### Community 39 - "learning_summary.py"
-Cohesion: 0.12
-Nodes (26): blocked_memory_learning_summary(), _counts(), disabled_memory_learning_summary(), finalize_memory_learning_summary(), _fixed_target(), _guarded_review_reason_codes(), _mapper_required(), Any (+18 more)
+### Community 39 - "storage.py"
+Cohesion: 0.19
+Nodes (19): build_reference_set_paths(), build_run_paths(), initialize_reference_set_layout(), initialize_run_layout(), _pending_report(), Any, Path, Version-neutral on-disk layout for QA run artifacts. (+11 more)
 
 ### Community 40 - "check.cjs"
 Cohesion: 0.15
@@ -375,36 +359,36 @@ Cohesion: 0.11
 Nodes (19): dotenv, husky, devDependencies, dotenv, husky, @semantic-release/changelog, @semantic-release/commit-analyzer, @semantic-release/git (+11 more)
 
 ### Community 46 - "test_browser_binding_cli.py"
-Cohesion: 0.20
-Nodes (13): seal_browser_binding_revocation(), _attestation(), BrowserBindingCliTests, _complete_assignment(), Path, _reserved_specialist(), _schedule(), CanonicalRunNextTests (+5 more)
+Cohesion: 0.21
+Nodes (11): _attestation(), BrowserBindingCliTests, _complete_assignment(), Path, _reserved_specialist(), _schedule(), CanonicalRunNextTests, mapper_discovery() (+3 more)
 
 ### Community 47 - "PlaywrightCaptureTests"
 Cohesion: 0.32
 Nodes (4): node_arch(), PlaywrightCaptureTests, CompletedProcess, Path
 
-### Community 49 - "test_worker_turn.py"
-Cohesion: 0.20
-Nodes (12): Barrier, validate_browser_binding_records(), _assignment(), _controller(), FailingOpenAdapter, FailingResumeAdapter, FakeAdapter, _resource() (+4 more)
+### Community 49 - "model_policy.py"
+Cohesion: 0.25
+Nodes (12): build_model_policy(), build_model_retry(), model_for_role(), Any, Current model routing and bounded runtime-attempt contracts. These records…, Do not convert a requested model or desktop declaration into observation., Bind one retry to a stopped routine attempt and an explicit scoped grant., validate_model_runtime() (+4 more)
 
 ### Community 50 - "JiraApi"
-Cohesion: 0.08
-Nodes (24): issue_destination(), JiraApi, JiraApiError, NoRedirect, numeric_id(), Any, Exception, QA-owned Jira Cloud attachment client; credentials stay in environment and… (+16 more)
+Cohesion: 0.14
+Nodes (12): issue_destination(), JiraApi, JiraApiError, NoRedirect, numeric_id(), Any, Exception, QA-owned Jira Cloud attachment client; credentials stay in environment and… (+4 more)
 
 ### Community 51 - "BrowserCapabilityCache"
-Cohesion: 0.17
-Nodes (9): Protocol, BrowserBindingAdapter, BrowserCapabilityCache, Any, Path, PathLike, Disposable runtime cache; never an orchestration or evidence authority., External runtime API required for resumable specialist browser ownership.… (+1 more)
+Cohesion: 0.13
+Nodes (12): Protocol, browser_capability_cache_key(), BrowserBindingAdapter, BrowserCapabilityCache, Any, Path, PathLike, Disposable runtime cache; never an orchestration or evidence authority. (+4 more)
 
 ### Community 52 - "build_parser"
 Cohesion: 0.32
 Nodes (17): ArgumentParser, _add_action_authority_arguments(), _add_action_parsers(), add_common_input(), _add_finalization_authority_arguments(), add_github_parsers(), add_jira_parsers(), _add_ledger_arguments() (+9 more)
 
-### Community 53 - "run_finalization.py"
+### Community 53 - "run_finalization_artifacts.py"
 Cohesion: 0.08
-Nodes (53): build_console_annotations(), build_peer_insights(), Load the peer-wave reducer lazily to avoid planning import cycles., Load the console reducer lazily to avoid planning import cycles., Load the console validator lazily to avoid planning import cycles., validate_console_annotations(), _artifact_path(), _encoded_json() (+45 more)
+Nodes (59): _contradicted_rows(), plan_contradiction_quarantine(), Any, quarantine_contradicted_memory(), Recoverable catalog transition for finalized memory contradictions., Apply or resume one exact contradiction quarantine transition., Purely derive the exact contradiction quarantine transition., _review_candidate_ids() (+51 more)
 
-### Community 55 - "RunNextCliTestCase"
-Cohesion: 0.47
-Nodes (3): Path, Shared batch-aware run-next CLI assertions for split test modules., RunNextCliTestCase
+### Community 55 - "record_performance_span"
+Cohesion: 0.23
+Nodes (12): measure_performance_span(), performance_span_path(), _prepare_spans_dir(), Path, Return the fixed non-authoritative path for one immutable span., Create one span exactly once without changing canonical run artifacts., Measure and persist a complete span while preserving caller exceptions., record_performance_span() (+4 more)
 
 ### Community 56 - "setup.sh"
 Cohesion: 0.40
@@ -416,19 +400,19 @@ Nodes (8): description, engines, node, name, packageManager, private, type, vers
 
 ### Community 58 - "referrals.py"
 Cohesion: 0.14
-Nodes (26): _merge_handoff_content(), merge_run(), _probable_duplicates(), Any, Validate and rederive a ledger from its immutable authority inputs., validate_canonical_ledger(), _validate_triage(), _child_metadata() (+18 more)
+Nodes (26): AcceptedHandoffs, List-compatible authority carrying receipts and orchestration proof., load_handoffs(), _merge_handoff_content(), merge_run(), _probable_duplicates(), Any, Path (+18 more)
 
 ### Community 59 - "benchmark.py"
 Cohesion: 0.29
 Nodes (17): _action_durations(), _bootstrap_median_delta(), build_matched_benchmark_report(), _cohort_report(), _derived_seed(), _distribution(), _p90(), _paired_metric() (+9 more)
 
-### Community 60 - "expect_stable_id"
-Cohesion: 0.07
-Nodes (62): build_assignment_identity(), expect_stable_id(), Require an exact, unambiguous logical identity from the fixed roster., Project a unique task identity for one fixed-roster assignment slot., Require an exact fixed-roster identity and deterministic task slot label., validate_agent_identity(), validate_assignment_identity(), bind_browser_session_alias() (+54 more)
+### Community 60 - "validate_orchestration_state"
+Cohesion: 0.05
+Nodes (66): Require an exact, unambiguous logical identity from the fixed roster., validate_agent_identity(), bind_browser_session_alias(), Any, Canonical executor-local browser alias binding., Append one proven executor-local alias to a stable browser identity., Bounded browser-allocation preflight and deterministic execution-mode policy., Bind successful attach/create proof to setup coordinates and roster authority. (+58 more)
 
-### Community 61 - "doctor_retention.py"
-Cohesion: 0.43
-Nodes (16): _check(), _console_authority(), diagnose_retention(), _exists(), _output_state(), Any, Path, Artifact-derived retention and review state for ``memory-doctor``. (+8 more)
+### Community 61 - "canonical_json"
+Cohesion: 0.13
+Nodes (47): _initial_review_lineage(), _memory_review(), canonical_json(), build_memory_review_queue(), Bind review-required held outcomes to exact post-promotion authority., _check(), _console_authority(), diagnose_retention() (+39 more)
 
 ### Community 62 - "DeliveryGateTests"
 Cohesion: 0.17
@@ -436,95 +420,99 @@ Nodes (8): collect(), layer(), main(), Path, Partition one stable flat suite wit
 
 ### Community 63 - "test_orchestration_knowledge_gate.py"
 Cohesion: 0.05
-Nodes (69): advance_browser_claim(), Any, Advance one explicit claim/release handshake transition., Append the next immutable plan-compiled browser action. The caller supplies…, _seal_state(), start_browser_call(), attachment_lease_observation(), attest_fixture_browser_binding() (+61 more)
+Nodes (66): attachment_lease_observation(), attest_fixture_browser_binding(), bootstrap_decision(), bootstrap_decision_for_setup(), bootstrap_observation(), browser_binding_attestation(), browser_binding_revocation(), lead_attachment_lease_observation() (+58 more)
 
 ### Community 65 - "validate_package"
 Cohesion: 0.22
 Nodes (12): Path, SkillPackageValidationTests, frontmatter(), main(), openai_interface(), Path, qualify(), Return structural errors and warnings for one skill package. (+4 more)
 
-### Community 66 - "learning_loop_e2e_fixtures.py"
-Cohesion: 0.28
-Nodes (20): _bind_handoff_to_run(), _browser_result_input(), _claim_event(), drive_run_next_learning_run(), _execute_emitted_action(), _finish_assignment(), _input_for_action(), _orchestration_setup() (+12 more)
+### Community 66 - "refresh_plan_intake"
+Cohesion: 0.09
+Nodes (9): _bind_workflow_sources(), Bind workflow source descriptors into the sealed intake authority., Rebind the default no-interview intake after a fixture changes its contract., refresh_plan_intake(), passing_handoff(), HarnessContractFinalizationTests, LeadTakeoverHandoffTests, Execute the exact queue in one Lead-first degraded lineage. (+1 more)
 
 ### Community 67 - "playwright_host.mjs"
 Cohesion: 0.24
 Nodes (12): allowedOrigins, attach(), { chromium }, consoleEvents, execute(), identity(), inScope(), lines (+4 more)
 
-### Community 68 - "timestamp_value"
-Cohesion: 0.28
-Nodes (23): _all_execution_times(), _checkpoint_reachability(), _console_candidates(), derive_memory_candidates(), _edge_candidates(), _expiry(), _finding_candidates(), _finding_is_promotable() (+15 more)
+### Community 68 - "candidates.py"
+Cohesion: 0.19
+Nodes (28): _all_execution_times(), _checkpoint_reachability(), _console_candidates(), derive_memory_candidates(), _edge_candidates(), _expiry(), _finding_candidates(), _finding_is_promotable() (+20 more)
 
-### Community 69 - "core.py"
+### Community 69 - "expect_digest"
+Cohesion: 0.09
+Nodes (49): expect_digest(), expect_int(), Validate one canonical expected or observed browser predicate/value., validate_action_observation(), Validate one lossless projection of a persisted compiled-action result., validate_action_result_projection(), _prepare_handoff(), Any (+41 more)
+
+### Community 70 - "memory_commands.py"
+Cohesion: 0.16
+Nodes (31): _catalog_namespace(), _derive_candidates_from_sources(), _emit_review(), _load_observations(), _memory_bind(), _memory_candidates(), _memory_doctor(), _memory_enable() (+23 more)
+
+### Community 72 - "action_review.py"
+Cohesion: 0.14
+Nodes (29): build_action_selection_from_input(), build_developer_action_review(), build_intake_action_selection(), _classification(), _held_recommendation(), Any, Digest-bound developer action boards and typed selections., Build a digest-bound board whose typed selections cannot drift. (+21 more)
+
+### Community 74 - "diagnose_memory"
 Cohesion: 0.06
-Nodes (67): canonical_ticket_target(), derive_checkpoint_disposition(), derive_disposition(), evidence_dimension(), expect_int(), Any, Shared constants, deterministic serialization, and validation primitives., summarize_checkpoints() (+59 more)
-
-### Community 70 - "validate_memory_artifact"
-Cohesion: 0.08
-Nodes (72): _catalog_namespace(), _derive_candidates_from_sources(), _emit_review(), _initial_review_lineage(), _load_observations(), _memory_bind(), _memory_candidates(), _memory_doctor() (+64 more)
-
-### Community 72 - "validate_action_review"
-Cohesion: 0.17
-Nodes (20): build_action_selection_from_input(), build_developer_action_review(), build_intake_action_selection(), _classification(), _held_recommendation(), Any, Build a digest-bound board whose typed selections cannot drift., Build one selection from an exact typed choice artifact. (+12 more)
-
-### Community 74 - "seal_artifact"
-Cohesion: 0.13
-Nodes (16): seal_artifact(), diagnose_memory(), Produce sealed, actionable health for project and optional run memory., MemoryDoctorAuthorityV2Tests, MemoryPersistedRecallGateTests, Path, _read(), _approval() (+8 more)
+Nodes (37): _canonical_read(), diagnose_memory(), _doctor_check(), _encoded_json(), _feedback_state(), _packet_state(), _presence(), Any (+29 more)
 
 ### Community 76 - "manifest_build.py"
-Cohesion: 0.21
-Nodes (22): cms_legacy_finding_identity(), finding_key(), required_provider_fields(), tracking_key(), build_scan_plan(), Any, Deterministic tracker duplicate-scan planning., finding_screenshots() (+14 more)
+Cohesion: 0.25
+Nodes (18): cms_legacy_finding_identity(), finding_key(), required_provider_fields(), tracking_key(), build_scan_plan(), Any, Deterministic tracker duplicate-scan planning., build_manifest() (+10 more)
 
 ### Community 77 - "attachment_lease.py"
-Cohesion: 0.22
-Nodes (21): append_browser_attachment_lease(), _assignment_map(), attachment_lease_status(), _build_lease(), _current_context(), _expected_executor(), next_attachment_lease_sequence(), Any (+13 more)
+Cohesion: 0.15
+Nodes (30): append_browser_attachment_lease(), _assignment_map(), attachment_lease_input_path(), attachment_lease_status(), _build_lease(), _current_context(), _expected_executor(), next_attachment_lease_sequence() (+22 more)
 
-### Community 78 - "expect_list"
+### Community 78 - "expect_stable_id"
 Cohesion: 0.08
-Nodes (52): expect_id_list(), expect_list(), validate_expectation_source(), _claim_requested_event(), _completed_dependency_release_sequence(), Any, Deterministic knowledge-wave claim gating and state lineage validation., Bind a fully validated peer projection to the exact pre-claim state. (+44 more)
+Nodes (55): expect_id_list(), expect_stable_id(), validate_expectation_source(), _validate_observation_decision(), _validate_annotation_shape(), _validate_fallback_request(), _claim_requested_event(), _completed_dependency_release_sequence() (+47 more)
 
-### Community 79 - "feedback_comparison.py"
-Cohesion: 0.19
-Nodes (24): _binding_action_results(), _binding_attempts(), _comparison(), derive_feedback_evaluation(), _evidence_by_id(), _execution_result_authority(), _finding_evaluation(), _known_console_evaluation() (+16 more)
+### Community 79 - "feedback.py"
+Cohesion: 0.05
+Nodes (83): console_authority_digest(), Bind the complete validated console source/annotation pair set., memory_delivery_bindings(), memory_delivery_receipts_digest(), packet_rows(), Any, Normalize the persisted specialist packet set without inventing rows., Return the exact structured bindings physically carried by packet bytes. (+75 more)
 
-### Community 80 - "document_digest"
-Cohesion: 0.11
-Nodes (57): _load_action_authority(), Any, Validation-only CLI command handling., require_arguments(), validate_artifact(), validate_generated_envelope(), _validate_ledger_or_manifest(), _validate_remediation_artifact() (+49 more)
+### Community 80 - "core.py"
+Cohesion: 0.07
+Nodes (68): build_assignment_identity(), canonical_text(), canonical_ticket_target(), derive_checkpoint_disposition(), derive_disposition(), evidence_dimension(), expect_list(), expect_shell_safe_argument() (+60 more)
 
-### Community 81 - "canonical_json"
-Cohesion: 0.09
-Nodes (44): canonical_json(), digest(), merge_referral_candidates(), Any, project_memory_delivery(), Project one assignment's compact, binding-aware memory envelope., _assignment_for_case(), derive_memory_effects() (+36 more)
+### Community 81 - "expect_keys"
+Cohesion: 0.16
+Nodes (33): expect_keys(), validate_match(), _validate_selection(), Deterministic specialist memory delivery projection and validation., Validate one specialist's normalized, byte-bounded memory envelope., _validate_omissions(), _validate_packet_bindings(), validate_packet_memory() (+25 more)
 
 ### Community 82 - "orchestration_commands.py"
-Cohesion: 0.11
-Nodes (42): agent_packets(), _bootstrap_observation_path(), _bootstrap_path(), browser_bootstrap_preflight(), _canonical_state_path(), init_orchestration(), init_reference_set(), init_run() (+34 more)
+Cohesion: 0.22
+Nodes (24): agent_packets(), _bootstrap_observation_path(), _bootstrap_path(), browser_bootstrap_preflight(), _canonical_state_path(), init_orchestration(), init_reference_set(), init_run() (+16 more)
 
-### Community 83 - "record_binding.py"
-Cohesion: 0.38
-Nodes (11): _binding_case_selectors(), _binding_console_safe(), _binding_overlap(), _binding_payload(), _binding_project_match(), _binding_score(), _binding_variant_compatible(), project_memory_selection() (+3 more)
+### Community 83 - "timestamp_value"
+Cohesion: 0.16
+Nodes (26): _approval_map(), _merged_record(), plan_memory_promotion(), promote_memory(), prune_memory(), Any, Catalog promotion, inspection, revocation, and expiry operations., Purely derive one promotion receipt and its exact catalog-after snapshot. (+18 more)
 
 ### Community 84 - "run_next_authority.py"
-Cohesion: 0.16
-Nodes (29): attachment_lease_receipt_path(), bind_persisted_attachment_lease_authority(), bind_persisted_bootstrap_authority(), _console_authorities(), ensure_peer(), handoffs_by_assignment(), load_network_authority(), load_packets() (+21 more)
+Cohesion: 0.23
+Nodes (21): attachment_lease_receipt_path(), bind_persisted_attachment_lease_authority(), bind_persisted_bootstrap_authority(), _console_authorities(), ensure_peer(), handoffs_by_assignment(), load_network_authority(), load_packets() (+13 more)
 
-### Community 86 - "validate_orchestration_state"
-Cohesion: 0.21
-Nodes (20): _deferred_recovery_assignment_ids(), Any, Private cross-artifact checks used by the orchestration state contract., Return assignments whose lane proves recovery/fallback is in flight., _validate_binding_lane_authority(), _validate_call_executor_bindings(), _validate_call_run_authority(), _validate_claim_assignment_authority() (+12 more)
+### Community 86 - "plan_impact.py"
+Cohesion: 0.38
+Nodes (9): derive_memory_effects(), build_memory_plan_impact(), _memory_ids(), Any, Deterministic plan-memory impact projection and validation., Validate plan-memory lineage and optionally its exact source artifacts., Project one plan selection into a compact deterministic lineage artifact., validate_memory_plan_impact() (+1 more)
 
 ### Community 87 - "run_next.py"
-Cohesion: 0.17
-Nodes (24): AcceptedHandoffs, List-compatible authority carrying receipts and orchestration proof., _advance_referrals(), _all_handoff_authority(), _console_annotation_action(), command_argv(), _feedback_action(), _finalization_argv() (+16 more)
+Cohesion: 0.21
+Nodes (22): _advance_referrals(), _all_handoff_authority(), _console_annotation_action(), command_argv(), _feedback_action(), _finalization_argv(), blocked_learning_action(), Any (+14 more)
 
 ### Community 88 - "materialize_completed_run"
-Cohesion: 0.11
-Nodes (26): derive_candidates(), init_memory(), materialize_completed_run(), _passing_functional_handoff(), promotion_evaluated_at(), Any, Path, Write one small, canonical, completed v12 run for memory derivation. (+18 more)
+Cohesion: 0.13
+Nodes (21): derive_candidates(), init_memory(), materialize_completed_run(), promotion_evaluated_at(), Any, Path, Write one small, canonical, completed v12 run for memory derivation., Use the candidate artifact's sealed decision time explicitly. (+13 more)
 
-### Community 89 - "PlaywrightHostTests"
-Cohesion: 0.16
-Nodes (3): PlaywrightHost, One concrete JSON-lines process; credentials remain in process memory., PlaywrightHostTests
+### Community 89 - "document_digest"
+Cohesion: 0.10
+Nodes (39): digest(), document_digest(), merge_referral_candidates(), Any, Namespaced specialist findings retain source evidence and join ordinary Lead…, project_memory_delivery(), Project one assignment's compact, binding-aware memory envelope., build_mapper_memory_probe_result() (+31 more)
 
 ### Community 91 - "dates.cjs"
 Cohesion: 0.27
 Nodes (13): today(), dateFromPlanBasename(), dateFromSessionPath(), evidenceDates(), fileMtimeDate(), fs, { git, today }, gitCommitDate() (+5 more)
+
+### Community 92 - "fail"
+Cohesion: 0.20
+Nodes (26): fail(), build_browser_bootstrap_decision(), _derive_capability(), Any, Build a sealed pre-orchestration decision from bounded capability evidence., _target_url(), _validate_allocation(), validate_attachment_verification() (+18 more)
 
 ### Community 93 - ".initialize_run"
 Cohesion: 0.29
@@ -532,200 +520,131 @@ Nodes (6): allocation(), BrowserBootstrapCliTests, BrowserBootstrapContractTests
 
 ### Community 94 - "run_cli"
 Cohesion: 0.06
-Nodes (41): materialize_lead_run(), Path, Small fixtures for the Lead-only attachment-lease execution path., Return the sole independently sealed action from a validated batch., single_run_next_action(), Compiled assignments preserve expertise/independence without risk-based waits., mapper_required_intake(), materialize_canonical_learning_run() (+33 more)
+Nodes (36): Return the sole independently sealed action from a validated batch., single_run_next_action(), materialize_canonical_learning_run(), Complete one stable run after automatic plan recall and packet projection., cli_json_bytes(), enable_learning_workspace(), initialize_run_for_plan(), MemoryCliSurfaceTests (+28 more)
 
 ### Community 95 - "HarnessError"
-Cohesion: 0.13
-Nodes (31): blocked_post_finalization_report(), _clear_finalization_failure(), _console_observations(), finalize_command(), _load_persisted_failure(), _persist_finalization_failure(), _persisted_learning_evaluated_at(), _project_guarded_review() (+23 more)
+Cohesion: 0.08
+Nodes (43): blocked_post_finalization_report(), _clear_finalization_failure(), _console_observations(), finalize_command(), _load_persisted_failure(), _persist_finalization_failure(), _persisted_learning_evaluated_at(), _project_guarded_review() (+35 more)
 
 ### Community 96 - "OrchestrationStore"
-Cohesion: 0.16
-Nodes (15): Event, Queue, OrchestrationStore, Any, Create generation-zero state exactly once under the mutation lock., Apply a global transition if the complete inspected snapshot is current., Remove one lane's mutable rows so a lane CAS cannot edit peers/global authority., Merge one lane transition while accepting unrelated lane progress. (+7 more)
+Cohesion: 0.13
+Nodes (18): Event, Queue, OrchestrationStore, Any, Path, PathLike, Create generation-zero state exactly once under the mutation lock., Apply a global transition if the complete inspected snapshot is current. (+10 more)
 
-### Community 97 - "planning/templates.py"
-Cohesion: 0.18
-Nodes (16): build_intake_template(), Return a sealed, author-editable intake starting shape., build_plan_input_template(), build_plan_template(), Any, Declarative intake and plan starter documents., New-run coverage intent: physical workers and waits are compiler outputs., build_result_template() (+8 more)
+### Community 97 - "intake.py"
+Cohesion: 0.07
+Nodes (42): _actual_executors(), _invoked_actors(), Any, Assigned-specialist and actual-executor reporting for finalization., Keep planned assignment identity separate from observed executors., summarize_agents(), build_handoff_template(), _capture_index_template() (+34 more)
 
 ### Community 98 - "mapper_execution.py"
-Cohesion: 0.16
-Nodes (22): build_mapper_memory_probe_result(), build_mapper_memory_projection(), _compile_record_probes(), _delivery(), _memory_status(), _packet_probes(), project_mapper_memory_receipts(), Any (+14 more)
+Cohesion: 0.17
+Nodes (27): Any, Emit, Path, CLI persistence boundary for the structured Workflow Mapper result., Validate the Mapper result and persist its one canonical receipt., validate_mapper_result_command(), _validated_run_dir(), build_mapper_result() (+19 more)
 
-### Community 99 - "load_mapper_packet_authority"
-Cohesion: 0.20
-Nodes (19): Any, Emit, Path, CLI persistence boundary for the structured Workflow Mapper result., Validate the Mapper result and persist its one canonical receipt., validate_mapper_result_command(), _validated_run_dir(), build_mapper_validation_receipt() (+11 more)
+### Community 99 - "run_next_bootstrap.py"
+Cohesion: 0.42
+Nodes (8): orchestration_start_action(), _preflight_command(), _present(), Any, Path, Deterministic pre-orchestration bootstrap actions for ``run-next``., Return the one exact setup, preflight, or initialization action., _setup_input_action()
 
 ### Community 100 - "run_next_delivery.py"
 Cohesion: 0.35
 Nodes (17): command_action(), input_action(), ledger_flags(), _load_review_selection(), Any, Authority, Path, Deterministic ticket preparation and delivery stages for ``run-next``. (+9 more)
 
 ### Community 103 - "build_result_handoff"
-Cohesion: 0.19
-Nodes (13): build_result_handoff(), _coverage(), FindingDisposition, Any, Deterministic, complete human handoff projected from accepted run artifacts., Require a one-to-one disposition for every accepted finding. Readiness is…, render_result_handoff(), _screenshot_delivery() (+5 more)
+Cohesion: 0.11
+Nodes (23): append_referral_coverage(), merge_referral_outcomes(), Any, Project accepted referral completion without hiding child coverage or cleanup., Parent findings already include child candidates through canonical merge., A required child's unresolved or noncritical result cannot become a pass., referral_gaps(), build_result_handoff() (+15 more)
 
-### Community 104 - "test_learning_trace_roles.py"
+### Community 104 - "JiraUploadRecoveryTests"
+Cohesion: 0.18
+Nodes (11): artifact_paths(), binding(), main(), Any, Namespace, Path, upload(), upload_state() (+3 more)
+
+### Community 105 - "report_context.py"
+Cohesion: 0.29
+Nodes (13): _action_item(), append_runtime_observation_action_board(), _observation_blocker(), Any, Final-report projection for runtime network observations., Place unresolved network work beside, but outside, FILE/FIX authority., Keep the exact, sanitized state needed to reproduce a network symptom., Require occurrence evidence plus exact finding identity/reproduction proof. (+5 more)
+
+### Community 106 - "performance_commands.py"
 Cohesion: 0.36
-Nodes (7): CrossRoleLearningProjectionTests, _discovery(), _mapper_intake(), MapperMemoryReceiptTests, _packet_with_records(), Path, _result()
+Nodes (9): _benchmark(), Any, Emit, CLI handlers for explicitly non-authoritative performance telemetry., _record_span(), _reuse_summary(), _summary(), load_performance_spans() (+1 more)
 
-### Community 105 - "host_executor.py"
-Cohesion: 0.20
-Nodes (11): seal_browser_binding_attestation(), host_worker_digest(), lead_host_input(), Any, Path, Lead-only CDP authority is derived from real host observations and process…, execute_browser_queue(), _now() (+3 more)
+### Community 108 - "execute_browser_queue"
+Cohesion: 0.06
+Nodes (31): RuntimeError, author(), main(), Path, _load_skill_version(), Read the installable skill version from its single package authority., Path, reuse_summary() (+23 more)
 
-### Community 106 - "record_performance_span"
-Cohesion: 0.20
-Nodes (17): _benchmark(), Any, Emit, CLI handlers for explicitly non-authoritative performance telemetry., _record_span(), _reuse_summary(), _summary(), load_performance_spans() (+9 more)
-
-### Community 108 - "test_execution_simplification_e2e.py"
-Cohesion: 0.23
-Nodes (12): main(), Path, reuse_summary(), fixture_plan(), now(), Real Lead CDP fallback: compiled intent through executed browser proof and…, RealExecutionSimplificationTests, BrowserFixture (+4 more)
-
-### Community 109 - "_completed_authority"
-Cohesion: 0.19
-Nodes (10): build_memory_feedback(), Derive every feedback field from persisted delivery and run authority., _lead_only_authority(), _completed_authority(), _match(), MemoryPacketDeliveryV2Tests, _plan(), Any (+2 more)
+### Community 109 - "memory_run_finalization_fixtures.py"
+Cohesion: 0.15
+Nodes (16): AuthorityHandoffs, orchestration_state_fixture(), Reduce bound fixture handoffs through canonical risk-derived waves., canonical_delivery_authority(), insert_record(), prepared_finalization_run(), Any, Path (+8 more)
 
 ### Community 110 - "cms_plan_fixture"
-Cohesion: 0.14
-Nodes (7): cms_plan_fixture(), CmsCatalogAndPlanTests, profile_plan(), affected_targets(), install_open_intake(), intake_question(), IntakeContractTests
+Cohesion: 0.25
+Nodes (5): cms_plan_fixture(), cms_publish_trace_fixture(), CmsCatalogAndPlanTests, passing_cms_handoff(), profile_plan()
 
-### Community 111 - "RuntimeError"
-Cohesion: 0.20
-Nodes (7): RuntimeError, author(), Path, _load_skill_version(), Read the installable skill version from its single package authority., HostFailure, A host failure never authorizes replay of an already-started operation.
+### Community 111 - "peer_classification.py"
+Cohesion: 0.36
+Nodes (11): _checkpoint_action(), _classified_event(), _console_events(), _execution_evidence(), _network_events(), prepare_peer_classification_authority(), Any, Machine-classified console and network inputs for peer-wave learning. (+3 more)
 
 ### Community 112 - "rendering.py"
-Cohesion: 0.16
-Nodes (20): jira_ticket_content(), profile_content(), Any, Project QA facts into the standalone Jira template's content contract., Provider-independent draft readiness; delivery never controls QA results., display_json_value(), _fix_source(), md_bullets() (+12 more)
+Cohesion: 0.24
+Nodes (16): Provider-independent draft readiness; delivery never controls QA results., display_json_value(), _fix_source(), md_bullets(), md_escape(), md_numbered(), Any, Provider-safe Markdown ticket rendering. (+8 more)
+
+### Community 113 - "summary.py"
+Cohesion: 0.38
+Nodes (10): _draft_next_action(), _next_action(), Any, Ticket publication result recording and Lead handoff summary., Return deterministic ticket counts and only selected incomplete work., _summarize_finding(), summarize_ticket_completion(), summarize_ticket_handoff() (+2 more)
 
 ### Community 114 - "jira.py"
-Cohesion: 0.13
-Nodes (18): field_format(), jira_issue_identity(), jira_readback_fields(), jira_required_fields(), jira_site(), _numeric_id(), parse_jira_url(), Any (+10 more)
-
-### Community 115 - "test_referral_report.py"
-Cohesion: 0.22
-Nodes (10): append_referral_coverage(), merge_referral_outcomes(), Any, Project accepted referral completion without hiding child coverage or cleanup., Parent findings already include child candidates through canonical merge., A required child's unresolved or noncritical result cannot become a pass., referral_gaps(), completed_child() (+2 more)
+Cohesion: 0.11
+Nodes (28): jira_ticket_content(), profile_content(), Any, Project QA facts into the standalone Jira template's content contract., field_format(), jira_issue_identity(), jira_readback_fields(), jira_required_fields() (+20 more)
 
 ### Community 116 - "GitHubScreenshotsTests"
 Cohesion: 0.15
 Nodes (4): FakeGitHub, GitHubScreenshotsTests, Path, A saved remote model: writes replace local refs exactly as gh does.
 
-### Community 118 - "build_run_next_batch"
-Cohesion: 0.27
-Nodes (8): _action_order(), build_run_next_batch(), Any, Wrap independently sealed actions in one deterministic public envelope., _snapshot_digest(), action(), assignment(), RunNextBatchTests
+### Community 118 - "run_next_batch.py"
+Cohesion: 0.24
+Nodes (11): _action_order(), build_run_next_batch(), Any, Sealed batch envelope for one or more canonical ``run-next`` actions., Validate one exact run-next batch and every nested action., Wrap independently sealed actions in one deterministic public envelope., _snapshot_digest(), validate_run_next_batch() (+3 more)
 
-### Community 119 - "finalize_run"
-Cohesion: 0.17
-Nodes (16): _derive_outcome(), finalize_run(), Any, Path, _summarize_coverage(), _summarize_tickets_findings_cleanup(), derive_independent_verdicts(), Any (+8 more)
+### Community 119 - "finalization.py"
+Cohesion: 0.19
+Nodes (18): _derive_outcome(), finalize_run(), Any, Path, Run completion, orchestration, cleanup, and verdict reporting., _summarize_coverage(), _summarize_remediation(), _summarize_tickets_findings_cleanup() (+10 more)
 
 ### Community 120 - "ticket_action.py"
-Cohesion: 0.20
-Nodes (16): Validate an optional review/selection pair against current write authority., Resolve one canonical provider/remediation action from a validated selection., selected_action_for_tracking(), validate_action_authority(), build_ticket_action(), _effective_provider_operation(), _provider_payload(), Any (+8 more)
+Cohesion: 0.39
+Nodes (8): build_ticket_action(), _effective_provider_operation(), _provider_payload(), Any, Canonical per-finding authority emitted immediately before provider work., Build deterministic current-authority proof before a provider call., Rederive one preflight and reject skipped, stale, or substituted bytes., validate_ticket_action()
 
-### Community 121 - "Path"
-Cohesion: 0.49
-Nodes (3): learning_session(), OrchestrationKnowledgeGateCliTests, Path
-
-### Community 122 - "build_run_next_action"
-Cohesion: 0.23
-Nodes (31): build_agent_identity(), Project one logical harness actor from the fixed role-based roster., is_pending_binding_recovery(), Return whether an active lane is fenced for its one resume attempt., authority_row(), build_run_next_action(), input_schema(), Any (+23 more)
+### Community 122 - "run_next_execution.py"
+Cohesion: 0.28
+Nodes (25): is_pending_binding_recovery(), Return whether an active lane is fenced for its one resume attempt., input_schema(), active_assignment_action(), _assignment_lane(), assignment_projection(), _binding_actor(), browser_binding_open_action() (+17 more)
 
 ### Community 123 - "compile_reuse_input"
 Cohesion: 0.22
 Nodes (5): compile_reuse_input(), Bind exact path parameters; never rewrite selectors, assertions or effects., Resolve whole workflows or individual steps; leave all coverage untouched., _route_bind(), WorkflowReuseTests
 
 ### Community 124 - "test_observations_action_handoff.py"
-Cohesion: 0.07
-Nodes (46): append_network_observation(), build_observation_log(), network_symptom_fingerprint(), observation_decision_id(), Any, Return the correlation-safe fingerprint shared by repeated occurrences., reconcile_observations(), validate_observation_log() (+38 more)
+Cohesion: 0.22
+Nodes (15): append_network_observation(), build_observation_log(), network_symptom_fingerprint(), observation_decision_id(), Any, Return the correlation-safe fingerprint shared by repeated occurrences., reconcile_observations(), validate_observation_log() (+7 more)
 
-### Community 125 - "test_orchestration_contract.py"
-Cohesion: 0.28
-Nodes (13): Validate the pre-call sidecar and reject unfenced operational calls., validate_browser_call_before(), browser_call_sidecar_path(), _call_pair(), persist_browser_call_after(), persist_browser_call_before(), Any, Path (+5 more)
+### Community 125 - "resources.py"
+Cohesion: 0.14
+Nodes (27): Validate the pre-call sidecar and reject unfenced operational calls., validate_browser_call_before(), browser_call_sidecar_path(), _call_pair(), persist_browser_call_after(), persist_browser_call_before(), Any, Path (+19 more)
 
-### Community 126 - "execution_templates.py"
-Cohesion: 0.60
-Nodes (4): build_handoff_template(), _capture_index_template(), Any, Declarative specialist-handoff starter document.
-
-### Community 127 - "attachment_lease_input_path"
-Cohesion: 0.30
-Nodes (5): attachment_lease_input_path(), Path, Project the canonical append-only input path for the next live-tab probe., CrossAgentBrowserIdentityCliTests, Path
-
-### Community 128 - "Q: How should the GitHub issue creator and Jira ticket creator be generalized for global use without QA Team, CEC, handoff, or screenshot coupling?"
-Cohesion: 0.40
-Nodes (4): Answer, Outcome, Q: How should the GitHub issue creator and Jira ticket creator be generalized for global use without QA Team, CEC, handoff, or screenshot coupling?, Source Nodes
-
-### Community 129 - "learning_identity.py"
-Cohesion: 0.26
-Nodes (14): build_learning_trace(), build_persisted_learning_trace(), _fixed_target(), load_persisted_mapper_validation(), project_target_agents(), Any, Roster-bound target identity projections for observable learning., Build cross-role source-to-evidence rows from persisted receipts. (+6 more)
-
-### Community 130 - "run_next_preplan.py"
-Cohesion: 0.37
-Nodes (14): validate_mapper_plan_result(), _intake_required(), _load_mapper_packet(), _load_mapper_recall(), _mapper_generation_required(), _mapper_result_required(), _mapper_validation_argv(), _mapper_validation_required() (+6 more)
-
-### Community 131 - "doctor.py"
-Cohesion: 0.52
-Nodes (11): _canonical_read(), _doctor_check(), _encoded_json(), _feedback_state(), _packet_state(), _presence(), Any, Path (+3 more)
-
-### Community 133 - "summary.py"
-Cohesion: 0.38
-Nodes (10): _draft_next_action(), _next_action(), Any, Ticket publication result recording and Lead handoff summary., Return deterministic ticket counts and only selected incomplete work., _summarize_finding(), summarize_ticket_completion(), summarize_ticket_handoff() (+2 more)
-
-### Community 134 - "compile_plan_assignments"
-Cohesion: 0.43
-Nodes (4): compile_plan_assignments(), Any, Fill derived routing for intent-only plans; retain explicit historical inputs.…, AssignmentCompilerTests
-
-### Community 135 - "Q: CEC is just one project though - we shouldn't be targeting one project - those fields exist on bug tickets no matter what project"
-Cohesion: 0.40
-Nodes (4): Answer, Outcome, Q: CEC is just one project though - we shouldn't be targeting one project - those fields exist on bug tickets no matter what project, Source Nodes
-
-### Community 136 - "Q: Adversarially review the canonical GitHub issue creator implementation before commit, push, PR, and merge."
-Cohesion: 0.40
-Nodes (4): Answer, Outcome, Q: Adversarially review the canonical GitHub issue creator implementation before commit, push, PR, and merge., Source Nodes
-
-### Community 137 - "Any"
-Cohesion: 0.36
-Nodes (8): _candidate_match(), _case_variant_compatible(), _overlap(), Any, _qualification(), Apply deterministic relevance rules; scores only order qualified rows., _results_status(), _score()
-
-### Community 138 - "Q: Were ticket screenshot attachments removed, and why is tickets/screenshots.py still present?"
-Cohesion: 0.40
-Nodes (4): Answer, Outcome, Q: Were ticket screenshot attachments removed, and why is tickets/screenshots.py still present?, Source Nodes
-
-### Community 140 - "project_execution_queue"
-Cohesion: 0.36
-Nodes (7): is_repeat_safe_interruption(), project_execution_queue(), Any, QueueProgress, Pure canonical queue progress across one fenced Lead takeover., Only interrupted nonmutating, repeat-safe reads qualify for this retry., Validate ordered calls and retain one exact result per canonical action. Lead…
-
-### Community 141 - "agent_summary.py"
-Cohesion: 0.48
-Nodes (6): _actual_executors(), _invoked_actors(), Any, Assigned-specialist and actual-executor reporting for finalization., Keep planned assignment identity separate from observed executors., summarize_agents()
-
-### Community 142 - "Q: Where should the GitHub issue creator be canonicalized and which QA Team validation and delivery contracts must it align with?"
-Cohesion: 0.40
-Nodes (4): Answer, Outcome, Q: Where should the GitHub issue creator be canonicalized and which QA Team validation and delivery contracts must it align with?, Source Nodes
-
-### Community 143 - "can_start_unbound_lead_claim"
-Cohesion: 0.38
-Nodes (6): can_start_unbound_lead_claim(), is_unbound_lead_execution(), Any, Eligibility for serialized Lead execution using attachment leases only., Exclude durable bindings and any specialist execution or takeover history., Only a fresh reserved assignment may enter the lease-only path.
+### Community 130 - "build_run_next_action"
+Cohesion: 0.19
+Nodes (22): build_agent_identity(), Project one logical harness actor from the fixed role-based roster., authority_row(), build_run_next_action(), Any, Path, Sealed public contract for canonical ``run-next`` actions., validate_run_next_action() (+14 more)
 
 ## Knowledge Gaps
-- **149 isolated node(s):** `{ releaseRules }`, `name`, `version`, `private`, `description` (+144 more)
+- **134 isolated node(s):** `{ releaseRules }`, `name`, `version`, `private`, `description` (+129 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
-
-## Work-memory lessons
-
-**Preferred sources** — corroborated by past sessions; start here.
-- `ticket_action.py` (2× useful, score=1.803755537)
+- **16 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `fail()` connect `fail` to `commands.py`, `lifecycle.py`, `run_next_preplan.py`, `doctor.py`, `test_jira_api_upload.py`, `compile_plan_assignments`, `expect_keys`, `run_next_remediation.py`, `cli/__init__.py`, `catalog.py`, `peer.py`, `project_execution_queue`, `orchestration/__init__.py`, `expect_enum`, `expect_object`, `learning_commands.py`, `validate_claim_history`, `MemoryStore`, `browser_state_commands.py`, `validate_browser_call_sidecars`, `performance.py`, `learning_summary.py`, `github_attachments.py`, `test_worker_turn.py`, `referrals.py`, `benchmark.py`, `expect_stable_id`, `test_orchestration_knowledge_gate.py`, `timestamp_value`, `core.py`, `validate_memory_artifact`, `validate_action_review`, `manifest_build.py`, `attachment_lease.py`, `expect_list`, `feedback_comparison.py`, `document_digest`, `canonical_json`, `orchestration_commands.py`, `run_next_authority.py`, `validate_orchestration_state`, `run_next.py`, `HarnessError`, `mapper_execution.py`, `load_mapper_packet_authority`, `run_next_delivery.py`, `build_result_handoff`, `host_executor.py`, `record_performance_span`, `jira.py`, `build_run_next_batch`, `finalize_run`, `ticket_action.py`, `build_run_next_action`, `compile_reuse_input`, `test_observations_action_handoff.py`, `test_orchestration_contract.py`?**
-  _High betweenness centrality (0.145) - this node is a cross-community bridge._
-- **Why does `HarnessError` connect `HarnessError` to `commands.py`, `learning_identity.py`, `configuration.py`, `doctor.py`, `lifecycle.py`, `summary.py`, `compile_plan_assignments`, `expect_keys`, `test_jira_api_upload.py`, `run_next_remediation.py`, `cli/__init__.py`, `WorkerTurnController`, `fail`, `orchestration/__init__.py`, `BrowserBindingStore`, `expect_object`, `learning_commands.py`, `test_performance_telemetry.py`, `validate_claim_history`, `MemoryStore`, `validate_browser_call_sidecars`, `learning_summary.py`, `github_attachments.py`, `JiraApi`, `BrowserCapabilityCache`, `run_finalization.py`, `referrals.py`, `expect_stable_id`, `doctor_retention.py`, `test_orchestration_knowledge_gate.py`, `core.py`, `validate_memory_artifact`, `validate_action_review`, `seal_artifact`, `manifest_build.py`, `document_digest`, `orchestration_commands.py`, `run_next_authority.py`, `validate_orchestration_state`, `MemorySanitizationCacheTests`, `.initialize_run`, `run_cli`, `OrchestrationStore`, `planning/templates.py`, `mapper_execution.py`, `load_mapper_packet_authority`, `build_result_handoff`, `host_executor.py`, `build_run_next_batch`, `test_observations_action_handoff.py`, `test_orchestration_contract.py`, `attachment_lease_input_path`?**
-  _High betweenness centrality (0.116) - this node is a cross-community bridge._
-- **Why does `plan_fixture()` connect `plan_fixture` to `lifecycle.py`, `CaptureLocatorBindingTests`, `memory_record`, `compile_plan_assignments`, `scan_fixture`, `refresh_plan_intake`, `ModelRoutingContractTests`, `PlaywrightCaptureTests`, `referrals.py`, `test_orchestration_knowledge_gate.py`, `._authority`, `feedback_comparison.py`, `orchestration_commands.py`, `materialize_completed_run`, `.initialize_run`, `run_cli`, `test_learning_trace_roles.py`, `test_execution_simplification_e2e.py`, `_completed_authority`, `cms_plan_fixture`, `jira.py`, `GitHubScreenshotsTests`, `compile_reuse_input`, `test_observations_action_handoff.py`, `attachment_lease_input_path`?**
-  _High betweenness centrality (0.061) - this node is a cross-community bridge._
-- **Are the 36 inferred relationships involving `HarnessError` (e.g. with `AssignmentCompilerTests` and `BrowserBindingContractTests`) actually correct?**
-  _`HarnessError` has 36 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `fail()` connect `fail` to `commands.py`, `lifecycle.py`, `configuration.py`, `build_run_next_action`, `test_jira_api_upload.py`, `verify_artifact_seal`, `validate_plan`, `run_next_remediation.py`, `cli/__init__.py`, `catalog.py`, `peer.py`, `browser.py`, `orchestration/__init__.py`, `expect_object`, `seal_artifact`, `expect_bool`, `learning_commands.py`, `test_orchestration_contract.py`, `expect_enum`, `browser_state_commands.py`, `console.py`, `performance.py`, `storage.py`, `github_attachments.py`, `model_policy.py`, `record_performance_span`, `referrals.py`, `benchmark.py`, `validate_orchestration_state`, `canonical_json`, `candidates.py`, `expect_digest`, `memory_commands.py`, `action_review.py`, `diagnose_memory`, `manifest_build.py`, `attachment_lease.py`, `expect_stable_id`, `feedback.py`, `core.py`, `expect_keys`, `orchestration_commands.py`, `run_next_authority.py`, `plan_impact.py`, `run_next.py`, `document_digest`, `HarnessError`, `intake.py`, `mapper_execution.py`, `run_next_delivery.py`, `build_result_handoff`, `report_context.py`, `performance_commands.py`, `execute_browser_queue`, `peer_classification.py`, `jira.py`, `run_next_batch.py`, `finalization.py`, `ticket_action.py`, `run_next_execution.py`, `compile_reuse_input`, `test_observations_action_handoff.py`, `resources.py`?**
+  _High betweenness centrality (0.144) - this node is a cross-community bridge._
+- **Why does `HarnessError` connect `HarnessError` to `commands.py`, `lifecycle.py`, `configuration.py`, `test_jira_api_upload.py`, `write_json`, `verify_artifact_seal`, `validate_plan`, `run_next_remediation.py`, `cli/__init__.py`, `WorkerTurnController`, `orchestration/__init__.py`, `expect_object`, `seal_artifact`, `learning_commands.py`, `test_performance_benchmark.py`, `test_orchestration_contract.py`, `expect_enum`, `storage.py`, `github_attachments.py`, `model_policy.py`, `JiraApi`, `BrowserCapabilityCache`, `run_finalization_artifacts.py`, `record_performance_span`, `referrals.py`, `canonical_json`, `test_orchestration_knowledge_gate.py`, `expect_digest`, `memory_commands.py`, `action_review.py`, `diagnose_memory`, `manifest_build.py`, `feedback.py`, `core.py`, `orchestration_commands.py`, `timestamp_value`, `run_next_authority.py`, `plan_impact.py`, `MemorySanitizationCacheTests`, `fail`, `.initialize_run`, `run_cli`, `OrchestrationStore`, `intake.py`, `mapper_execution.py`, `build_result_handoff`, `JiraUploadRecoveryTests`, `execute_browser_queue`, `summary.py`, `run_next_batch.py`, `test_observations_action_handoff.py`, `.initialize`?**
+  _High betweenness centrality (0.103) - this node is a cross-community bridge._
+- **Why does `plan_fixture()` connect `plan_fixture` to `lifecycle.py`, `write_json`, `handoff_fixture`, `CaptureLocatorBindingTests`, `scan_fixture`, `PlaywrightCaptureTests`, `referrals.py`, `validate_orchestration_state`, `test_orchestration_knowledge_gate.py`, `refresh_plan_intake`, `diagnose_memory`, `._authority`, `feedback.py`, `materialize_completed_run`, `.initialize_run`, `run_cli`, `execute_browser_queue`, `memory_run_finalization_fixtures.py`, `cms_plan_fixture`, `jira.py`, `GitHubScreenshotsTests`, `compile_reuse_input`, `.initialize`?**
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
+- **Are the 37 inferred relationships involving `HarnessError` (e.g. with `AssignmentCompilerTests` and `BrowserBindingContractTests`) actually correct?**
+  _`HarnessError` has 37 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `{ releaseRules }`, `name`, `version` to the rest of the system?**
-  _149 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `commands.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.08152900294039027 - nodes in this community are weakly interconnected._
+  _134 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `lifecycle.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.12489795918367347 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.13783533765032377 - nodes in this community are weakly interconnected._
+- **Should `test_jira_api_upload.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.09288824383164006 - nodes in this community are weakly interconnected._

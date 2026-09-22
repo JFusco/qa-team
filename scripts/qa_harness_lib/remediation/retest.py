@@ -4,6 +4,8 @@ from __future__ import annotations
 import ipaddress
 from pathlib import Path, PurePosixPath
 from typing import Any
+
+from ..planning.model_policy import validate_source_runtime
 from urllib.parse import urlsplit
 
 from ..execution.capture import (
@@ -159,16 +161,18 @@ def validate_retest_handoff(
         source,
         f"{path}.source",
         required={"agent_id", "model", "reasoning_effort", "roles"},
+        optional={"runtime"},
     )
+    validate_source_runtime(source, f"{path}.source")
     expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if source["roles"] != ["independent-retest"]:
         fail(
             "retest handoff source roles must contain only independent-retest",
             f"{path}.source.roles",
         )
-    if source["model"] != "gpt-5.6-luna" or source["reasoning_effort"] != "low":
+    if source["model"] != "gpt-6-luna" or source["reasoning_effort"] != "high":
         fail(
-            "independent retest requires gpt-5.6-luna with low reasoning",
+            "independent retest requires gpt-6-luna with high reasoning",
             f"{path}.source",
         )
     if source["agent_id"] == pr_entry["fixer_agent_id"]:

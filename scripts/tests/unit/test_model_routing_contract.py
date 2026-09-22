@@ -28,8 +28,8 @@ def capability_block(
     return {
         "block_id": block_id,
         "agent_id": agent_id,
-        "model": "gpt-5.6-luna",
-        "reasoning_effort": "low",
+        "model": "gpt-6-luna",
+        "reasoning_effort": "high",
         "roles": ["functional"] if roles is None else roles,
         "case_ids": (
             ["checkout.rapid-submit.desktop"] if case_ids is None else case_ids
@@ -43,10 +43,10 @@ def capability_block(
         "failure_phase": "before-execution",
         "runtime_evidence": "The delegated runtime rejected Luna before execution.",
         "ui_model_picker_visible": True,
-        "terra_authorization": {
+        "escalation_authorization": {
             "source": "user-instruction",
             "observed_at": "2026-09-04T12:01:00Z",
-            "evidence": "The user explicitly authorized Terra for this assignment.",
+            "evidence": "The user explicitly authorized Sol for this assignment.",
         },
     }
 
@@ -56,8 +56,8 @@ def escalate_first_assignment(plan: dict, block: dict | None = None) -> dict:
     plan["model_capability_blocks"] = [block]
     plan["agent_assignments"][0].update(
         {
-            "agent_id": "functional-terra",
-            "model": "gpt-5.6-terra",
+            "agent_id": "functional-sol",
+            "model": "gpt-6-sol",
             "reasoning_effort": "medium",
             "escalation_of": block["block_id"],
         }
@@ -71,18 +71,18 @@ class ModelRoutingContractTests(unittest.TestCase):
         return {
             "block_id": "functional-luna-runtime-block",
             "blocked_agent_id": "functional-a",
-            "terra_agent_id": "functional-terra",
+            "escalation_agent_id": "functional-sol",
             "execution_surface": "delegated-agent",
             "error_category": "model-not-supported",
             "runtime_error_code": "invalid_request_error",
             "delegation_attempt_id": "delegate-functional-luna",
             "failure_phase": "before-execution",
             "observed_at": "2026-09-09T12:48:00Z",
-            "runtime_evidence": "The delegated runtime rejected gpt-5.6-luna before the agent started.",
+            "runtime_evidence": "The delegated runtime rejected gpt-6-luna before the agent started.",
             "ui_model_picker_visible": True,
             "authorization_source": "user-instruction",
             "authorization_observed_at": "2026-09-09T12:49:00Z",
-            "authorization_evidence": "The user explicitly said to use Terra for this QA run.",
+            "authorization_evidence": "The user explicitly said to use Sol for this QA run.",
         }
 
     def test_supported_transition_preserves_ui_visibility_as_diagnostic_only(self) -> None:
@@ -90,7 +90,7 @@ class ModelRoutingContractTests(unittest.TestCase):
             plan_fixture(mode="off"), self.rejection_event()
         )
         assignment = updated["agent_assignments"][0]
-        self.assertEqual("gpt-5.6-terra", assignment["model"])
+        self.assertEqual("gpt-6-sol", assignment["model"])
         self.assertEqual("medium", assignment["reasoning_effort"])
         self.assertEqual(block["block_id"], assignment["escalation_of"])
         self.assertTrue(block["ui_model_picker_visible"])
@@ -104,11 +104,11 @@ class ModelRoutingContractTests(unittest.TestCase):
             item["agent_id"]: item["knowledge_depends_on_assignment_ids"]
             for item in updated["agent_assignments"]
         }
-        self.assertEqual([], dependencies["functional-terra"])
-        self.assertEqual(["functional-terra"], dependencies["regression-a"])
-        self.assertEqual(["functional-terra"], dependencies["ux-accessibility-a"])
+        self.assertEqual([], dependencies["functional-sol"])
+        self.assertEqual(["functional-sol"], dependencies["regression-a"])
+        self.assertEqual(["functional-sol"], dependencies["ux-accessibility-a"])
 
-    def test_picker_visibility_or_browser_failures_cannot_authorize_terra(self) -> None:
+    def test_picker_visibility_or_browser_failures_cannot_authorize_sol(self) -> None:
         picker_only = self.rejection_event()
         picker_only["execution_surface"] = "model-picker"
         with self.assertRaises(qh.HarnessError):
@@ -138,7 +138,7 @@ class ModelRoutingContractTests(unittest.TestCase):
                 )[0],
             )
             run_dir = workspace / ".qa" / "runs" / plan["run_id"]
-            output_path = run_dir / "plan.terra.json"
+            output_path = run_dir / "plan.sol.json"
             code, output, errors = run_cli(
                 "model-capability-escalate",
                 "--plan",
@@ -193,7 +193,7 @@ class ModelRoutingContractTests(unittest.TestCase):
         plan = plan_fixture()
         plan["agent_assignments"][0].update(
             {
-                "model": "gpt-5.6-terra",
+                "model": "gpt-6-sol",
                 "reasoning_effort": "medium",
                 "escalation_of": "fabricated-block",
             }
@@ -207,14 +207,14 @@ class ModelRoutingContractTests(unittest.TestCase):
         packet = next(
             packet
             for packet in qh.build_agent_packets(plan)["packets"]
-            if packet["agent_id"] == "functional-terra"
+            if packet["agent_id"] == "functional-sol"
         )
         self.assertEqual("functional-mini-capability-block", packet["escalation_of"])
         self.assertEqual(plan["model_capability_blocks"][0], packet["model_capability_block"])
 
-    def test_capability_block_must_be_exact_luna_low(self) -> None:
+    def test_capability_block_must_be_exact_luna_high(self) -> None:
         for field, value in (
-            ("model", "gpt-5.6-terra"),
+            ("model", "gpt-6-sol"),
             ("reasoning_effort", "medium"),
         ):
             with self.subTest(field=field):
@@ -222,12 +222,12 @@ class ModelRoutingContractTests(unittest.TestCase):
                 block[field] = value
                 self.assert_plan_error(
                     escalate_first_assignment(plan_fixture(), block),
-                    "must come from gpt-5.6-luna with low reasoning",
+                    "must come from gpt-6-luna with high reasoning",
                 )
 
     def test_capability_block_must_match_agent_roles_and_cases(self) -> None:
         same_agent = escalate_first_assignment(plan_fixture())
-        same_agent["model_capability_blocks"][0]["agent_id"] = "functional-terra"
+        same_agent["model_capability_blocks"][0]["agent_id"] = "functional-sol"
         self.assert_plan_error(same_agent, "must differ from the blocked Luna agent")
 
         wrong_role = capability_block(roles=["regression"])
@@ -253,19 +253,19 @@ class ModelRoutingContractTests(unittest.TestCase):
         orphaned["model_capability_blocks"] = [capability_block()]
         self.assert_plan_error(orphaned, "must authorize exactly one escalation")
 
-    def test_mapper_uses_luna_low_unless_a_real_block_authorizes_terra(self) -> None:
+    def test_mapper_uses_luna_high_unless_a_real_block_authorizes_sol(self) -> None:
         routine = plan_fixture()
         routine["contract"]["discovery"] = self._discovery_context(
             agent_id="mapper-mini",
-            model="gpt-5.6-luna",
-            effort="low",
+            model="gpt-6-luna",
+            effort="high",
         )
         refresh_plan_intake(routine)
         qh.validate_plan(routine)
 
         missing_block = copy.deepcopy(routine)
         missing_block["contract"]["discovery"].update(
-            {"agent_id": "mapper-terra", "model": "gpt-5.6-terra", "reasoning_effort": "medium"}
+            {"agent_id": "mapper-sol", "model": "gpt-6-sol", "reasoning_effort": "medium"}
         )
         self.assert_plan_error(missing_block, "requires escalation_of")
 
@@ -313,8 +313,8 @@ class ModelRoutingContractTests(unittest.TestCase):
         plan["model_capability_blocks"] = [block]
         plan["agent_assignments"][0].update(
             {
-                "agent_id": "combined-terra",
-                "model": "gpt-5.6-terra",
+                "agent_id": "combined-sol",
+                "model": "gpt-6-sol",
                 "reasoning_effort": "medium",
                 "escalation_of": block["block_id"],
             }
@@ -355,8 +355,8 @@ class ModelRoutingContractTests(unittest.TestCase):
             {
                 "agent_id": "functional-regression-a",
                 "title": "Functional QA Specialist",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["functional"],
                 "case_ids": [
                     "checkout.rapid-submit.desktop",

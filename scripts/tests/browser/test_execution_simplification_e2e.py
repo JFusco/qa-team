@@ -129,7 +129,7 @@ class RealExecutionSimplificationTests(unittest.TestCase):
                 self.assertEqual(connection['target_id'], actual['target_id'])
             handoff = {
                 'schema_version':qh.SCHEMA_VERSION,'kind':'handoff','run_id':plan['run_id'],'packet_digest':packet['content_digest'],'attempt_lineage_id':packet['attempt_lineage_id'],
-                'source':{'agent_id':'lead','model':'gpt-5.6-terra','reasoning_effort':'medium','roles':['functional']},
+                'source':{'agent_id':'lead','model':'gpt-6-sol','reasoning_effort':'medium','roles':['functional']},
                 'execution_authority':terminal,
                 'executions':[{'attempt_id':'live-name-check','case_id':plan['coverage'][0]['case_id'],'status':'pass','observed_at':now(),'browser_profile':'chrome-desktop','persona':'buyer','segment_id':terminal['segment_id'], 'evidence':[{'evidence_id':eid,'kind':'ui','summary':'Actual pinned Playwright Name locator was visible on the exact CDP target.','redaction_status':'reviewed-safe'} for eid in evidence_ids], 'checkpoint_results':[{'checkpoint_id':'open','status':'pass','action_results':action_results,'evidence_ids':evidence_ids}]}],
                 'findings':[], 'cleanup':{'status':'not-required','evidence':[],'artifacts':[],'notes':'Only read-only accessibility and visibility checks executed.'},

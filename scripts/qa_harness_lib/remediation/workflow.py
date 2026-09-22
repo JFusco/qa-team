@@ -5,6 +5,8 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
+from ..planning.model_policy import validate_source_runtime
+
 from ..core import (
     EXIT_VALIDATION,
     FIX_STATUS_VALUES,
@@ -306,13 +308,15 @@ def validate_fix_handoff(value: Any, plan: dict[str, Any], remediation_plan: dic
         source,
         f"{path}.source",
         required={"agent_id", "model", "reasoning_effort", "roles"},
+        optional={"runtime"},
     )
+    validate_source_runtime(source, f"{path}.source")
     expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if source["roles"] != ["fixer"]:
         fail("fix handoff source roles must contain only fixer", f"{path}.source.roles")
-    if source["model"] != "gpt-5.6-terra" or source["reasoning_effort"] != "medium":
+    if source["model"] != "gpt-6-sol" or source["reasoning_effort"] != "medium":
         fail(
-            "fixer assignments require gpt-5.6-terra with medium reasoning",
+            "fixer assignments require gpt-6-sol with medium reasoning",
             f"{path}.source",
         )
     attempt = expect_int(handoff["attempt"], f"{path}.attempt", minimum=1)

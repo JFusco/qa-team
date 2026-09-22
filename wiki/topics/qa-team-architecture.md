@@ -9,6 +9,14 @@ slug: qa-team-architecture
 
 The browser is the test surface. Static source review, unit-test authoring, native-app testing, and post-hoc ticket transcription are deliberately outside this skill's trigger boundary.
 
+## Current model policy
+
+New runs use `browser-qa/v14`; older contracts are unsupported. The user explicitly excluded backward compatibility and migration work in [JFusco/qa-team#83](https://github.com/JFusco/qa-team/issues/83).
+
+`model-policy` exposes `qa-model-policy/v1`: Sol Medium for Lead, Fixer, and regression authoring; Luna High for Mapper, routine QA, and independent retest. `model-retry` seals a stopped original attempt, new executor, scoped authorization, budget admission, evidence, and consumed usage. The managed runtime owns the attempt ledger and permits at most one Sol Medium retry for model unavailability or insufficient results. Native capability escalation remains pre-orchestration; it does not reset live browser ownership. Runtime observations, desktop declarations, and requested model settings are separate facts. Missing observed values remain unknown.
+
+QA Operations consumes the released contract before enabling managed specialist execution. See [JFusco/qa-operations#96](https://github.com/JFusco/qa-operations/issues/96).
+
 ## Team topology
 
 The invoking agent is the Lead QA and owns the adaptive interview, run contract, safety boundary, coverage matrix, physical-agent assignments, triage, duplicate decisions, ticket queue, and final report. Interviewing is never delegated. The Lead resolves supplied requirements, repository observations, and safe browser-observable facts before asking the user; each adaptive batch contains at most three related questions. Stage 1 covers access, safety, expectation, and routing blockers. Stage 2 permits one post-mapper product-decision batch tied to browser evidence. Every open material question identifies its affected scope, workflow, expectation, safety, variant, CMS, ticket, role, and case targets and gates only those operations.

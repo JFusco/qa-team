@@ -57,7 +57,7 @@ def validate_model_capability_blocks(
                 "failure_phase",
                 "runtime_evidence",
                 "ui_model_picker_visible",
-                "terra_authorization",
+                "escalation_authorization",
             },
         )
         block_id = expect_stable_id(block["block_id"], f"{block_path}.block_id")
@@ -75,7 +75,7 @@ def validate_model_capability_blocks(
             or block["reasoning_effort"] != ROUTINE_REASONING_EFFORT
         ):
             fail(
-                "model-capability blocks must come from gpt-5.6-luna with low reasoning",
+                "model-capability blocks must come from gpt-6-luna with high reasoning",
                 block_path,
             )
         roles = expect_string_list(block["roles"], f"{block_path}.roles", nonempty=True)
@@ -127,30 +127,30 @@ def validate_model_capability_blocks(
             f"{block_path}.ui_model_picker_visible",
         )
         authorization = expect_object(
-            block["terra_authorization"], f"{block_path}.terra_authorization"
+            block["escalation_authorization"], f"{block_path}.escalation_authorization"
         )
         expect_keys(
             authorization,
-            f"{block_path}.terra_authorization",
+            f"{block_path}.escalation_authorization",
             required={"source", "observed_at", "evidence"},
         )
         expect_enum(
             authorization["source"],
-            f"{block_path}.terra_authorization.source",
-            {"user-instruction"},
+            f"{block_path}.escalation_authorization.source",
+            {"user-instruction", "lead-policy"},
         )
         authorized_at = expect_string(
             authorization["observed_at"],
-            f"{block_path}.terra_authorization.observed_at",
+            f"{block_path}.escalation_authorization.observed_at",
         )
         if not RFC3339_RE.fullmatch(authorized_at):
             fail(
                 "expected an RFC 3339 timestamp",
-                f"{block_path}.terra_authorization.observed_at",
+                f"{block_path}.escalation_authorization.observed_at",
             )
         expect_string(
             authorization["evidence"],
-            f"{block_path}.terra_authorization.evidence",
+            f"{block_path}.escalation_authorization.evidence",
         )
         blocks[block_id] = block
     return blocks
@@ -203,7 +203,7 @@ def validate_escalation_provenance(
         return block_id
 
     if model != ROUTINE_MODEL or reasoning_effort != ROUTINE_REASONING_EFFORT:
-        fail("routine browser assignments require gpt-5.6-luna with low reasoning", path)
+        fail("routine browser assignments require gpt-6-luna with high reasoning", path)
     if escalation_of is not None:
         fail(
             "escalation_of is allowed only with the escalation model",

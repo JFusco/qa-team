@@ -445,9 +445,13 @@ def _add_orchestration_parsers(sub: Any) -> None:
     add_common_input(fallback_parser)
     fallback_parser.add_argument("--expected-lane-revision", type=int)
     fallback_parser.add_argument("--expected-lane-digest")
+    sub.add_parser("model-policy", help="show current role models and bounded escalation policy")
+    retry_parser = sub.add_parser("model-retry", help="validate a stopped model attempt and seal its one authorized retry")
+    retry_parser.add_argument("--input", type=Path, required=True)
+    retry_parser.add_argument("--out", type=Path, required=True)
     escalation_parser = sub.add_parser(
         "model-capability-escalate",
-        help="record a delegated Luna rejection and authorized Terra retry before browser ownership",
+        help="record a delegated Luna rejection and authorized Sol retry before browser ownership",
     )
     escalation_parser.add_argument("--plan", type=Path, required=True)
     escalation_parser.add_argument("--run-dir", type=Path, required=True)

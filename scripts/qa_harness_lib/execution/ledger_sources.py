@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..planning.model_policy import validate_source_runtime
+
 from ..core import (
     expect_digest,
     expect_enum,
@@ -42,11 +44,13 @@ def validate_ledger_sources(
                 "model", "reasoning_effort", "roles", "validation",
             },
             optional={
+                "runtime",
                 "execution_authority",
                 "lineage_authority",
                 "execution_proof",
             },
         )
+        validate_source_runtime(source, source_path)
         expect_string(source["file"], f"{source_path}.file")
         agent_id = expect_stable_id(source["agent_id"], f"{source_path}.agent_id")
         assignment_id = expect_stable_id(

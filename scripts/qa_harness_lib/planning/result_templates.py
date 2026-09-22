@@ -103,7 +103,7 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
             "cluster_id": "replace-cluster-id",
             "source": {
                 "agent_id": "fixer-a",
-                "model": "gpt-5.6-terra",
+                "model": "gpt-6-sol",
                 "reasoning_effort": "medium",
                 "roles": ["fixer"],
             },
@@ -175,8 +175,8 @@ def build_result_template(kind: str, run_id: str) -> dict[str, Any] | None:
             "cluster_id": "replace-cluster-id",
             "source": {
                 "agent_id": "regression-retest-a",
-                "model": "gpt-5.6-luna",
-                "reasoning_effort": "low",
+                "model": "gpt-6-luna",
+                "reasoning_effort": "high",
                 "roles": ["independent-retest"],
             },
             "attempt": 1,

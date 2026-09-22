@@ -102,7 +102,7 @@ def _fixed_handoff(plan: dict, remediation: dict) -> dict:
         "cluster_id": cluster["cluster_id"],
         "source": {
             "agent_id": "fixer-checkout",
-            "model": "gpt-5.6-terra",
+            "model": "gpt-6-sol",
             "reasoning_effort": "medium",
             "roles": ["fixer"],
         },

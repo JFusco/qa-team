@@ -105,7 +105,7 @@ class CaptureLocatorBindingTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError) as caught:
             qh.validate_capture_index(self.index, "$", plan=self.plan)
         self.assertIn("recapture", caught.exception.message)
-        self.assertEqual("browser-qa/v13", qh.SCHEMA_VERSION)
+        self.assertEqual("browser-qa/v14", qh.SCHEMA_VERSION)
 
     def test_v1_sidecar_is_rejected_even_with_matching_locator(self) -> None:
         self.rewrite_sidecar(lambda sidecar: sidecar.update(schema_version="browser-qa-capture/v1"))

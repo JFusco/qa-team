@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..planning.model_policy import validate_source_runtime
+
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
     CONFIDENCE_VALUES,
@@ -126,7 +128,9 @@ def _prepare_handoff(
         source,
         f"{path}.source",
         required={"agent_id", "model", "reasoning_effort", "roles"},
+        optional={"runtime"},
     )
+    validate_source_runtime(source, f"{path}.source")
     source_agent_id = expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if orchestration_state is not None and orchestration_state["run_id"] != handoff["run_id"]:
         fail(

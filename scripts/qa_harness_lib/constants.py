@@ -74,7 +74,7 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v13"
+SCHEMA_VERSION = "browser-qa/v14"
 
 
 def _load_skill_version() -> str:
@@ -231,18 +231,18 @@ REQUIRED_EVIDENCE_VALUES = {"ui", "console", "network", "accessibility"}
 
 
 MODEL_REASONING_EFFORTS = {
-    "gpt-5.6-luna": {"low"},
-    "gpt-5.6-terra": {"medium"},
+    "gpt-6-luna": {"high"},
+    "gpt-6-sol": {"medium"},
 }
 
 
-ROUTINE_MODEL = "gpt-5.6-luna"
+ROUTINE_MODEL = "gpt-6-luna"
 
 
-ROUTINE_REASONING_EFFORT = "low"
+ROUTINE_REASONING_EFFORT = "high"
 
 
-ESCALATION_MODEL = "gpt-5.6-terra"
+ESCALATION_MODEL = "gpt-6-sol"
 
 
 ESCALATION_REASONING_EFFORT = "medium"
