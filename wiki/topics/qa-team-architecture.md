@@ -175,6 +175,7 @@ The release preflight accepts a recognized breaking footer only when its convent
 
 ## Decisions
 
+- 2026-09-23 — The exact-tab Playwright host fences popup document requests before frame creation, represents missing text/value targets as explicit absence, and drains bounded browser anomalies across action boundaries. See [Browser scope and evidence boundaries](../journal/2026-09-23-browser-scope-and-evidence-boundaries.md).
 - 2026-09-13 — A bounded process-local cache may skip repeated deep validation of identical sealed public memory artifacts after every call re-verifies the seal and matches the exact context digest. See [Sealed memory validation cache](../journal/2026-09-13-sealed-memory-validation-cache.md).
 - 2026-09-13 — Quality runs static, unit, integration, and browser verification in parallel behind its stable aggregate check. Release consumes the successful main Quality workflow's exact tested commit and does not repeat its repository gate. Publication retains release preflight and live CMS certification.
 - 2026-09-13 — Large active memory records use a sealed retrieval-time delivery projection before byte-cap omission. Full catalog authority stays unchanged, and delivery retains aggregate guidance, fresh evidence, original digests, and complete source-run lineage. Release preflight permits a breaking footer when the subject has the required conventional `!` marker. See [Bounded learning delivery and release preflight repair](../journal/2026-09-13-bounded-learning-delivery-and-release-preflight.md).

@@ -15,9 +15,29 @@ let cdpEndpointId;
 let allowedOrigins = [];
 const consoleEvents = [];
 const networkEvents = [];
+const controlledPages = new WeakSet();
+const EVENT_LIMIT = 512;
+let eventSequence = 0;
+let consoleCursor = 0;
+let networkCursor = 0;
+
+function remember(buffer, event) {
+  buffer.push({ sequence: ++eventSequence, event });
+  if (buffer.length > EVENT_LIMIT) buffer.splice(0, buffer.length - EVENT_LIMIT);
+}
+function drain(buffer, cursor) {
+  const rows = buffer.filter(row => row.sequence > cursor);
+  return {
+    cursor: rows.at(-1)?.sequence ?? cursor,
+    events: rows.map(row => row.event),
+  };
+}
 
 function inScope(url) {
   try { return allowedOrigins.includes(new URL(url).origin); } catch { return false; }
+}
+function requestPage(request) {
+  try { return request.frame().page(); } catch { return null; }
 }
 function locator(target) {
   switch (target.kind) {
@@ -71,12 +91,59 @@ async function attach(request) {
   }
   if (!page) throw new Error('Exact browser target was not found');
   await identity();
-  page.on('console', message => consoleEvents.push({ level: message.type(), text: message.text() }));
-  page.on('response', response => networkEvents.push({ url: response.url(), status: response.status() }));
-  // Stop accidental navigation beyond the sealed perimeter before its request.
-  await page.route('**/*', route => route.request().isNavigationRequest()
-    && route.request().frame() === page.mainFrame() && !inScope(route.request().url())
-    ? route.abort('blockedbyclient') : route.continue());
+  const context = page.context();
+  const observePage = candidate => {
+    controlledPages.add(candidate);
+    candidate.on('console', message => remember(consoleEvents, {
+      level: message.type(), text: message.text(),
+    }));
+    candidate.on('pageerror', error => remember(consoleEvents, {
+      level: 'pageerror', text: error.message,
+    }));
+  };
+  observePage(page);
+  context.on('page', candidate => {
+    void (async () => {
+      const opener = await candidate.opener();
+      if (!opener || !controlledPages.has(opener)) return;
+      observePage(candidate);
+      await candidate.close();
+    })().catch(() => {});
+  });
+  context.on('response', response => {
+    const candidate = requestPage(response.request());
+    if (!candidate || !controlledPages.has(candidate)) return;
+    remember(networkEvents, { url: response.url(), status: response.status() });
+  });
+  context.on('requestfailed', request => {
+    const candidate = requestPage(request);
+    if (candidate ? !controlledPages.has(candidate) : inScope(request.url())) return;
+    remember(networkEvents, { url: request.url(), status: 0, failure: 'request-failed' });
+  });
+  // Fence the sealed page and every popup it creates before an out-of-scope
+  // document request can leave the browser context.
+  await context.route('**/*', async route => {
+    const request = route.request();
+    if (!request.isNavigationRequest() || inScope(request.url())) {
+      await route.continue();
+      return;
+    }
+    const candidate = requestPage(request);
+    // Chromium exposes a popup's first document request before its frame. It
+    // cannot belong to the already sealed target, so deny it at the context
+    // boundary instead of allowing an unidentifiable navigation.
+    if (!candidate) {
+      await route.abort('blockedbyclient');
+      return;
+    }
+    const opener = candidate === page ? null : await candidate.opener().catch(() => null);
+    const controlled = controlledPages.has(candidate) || Boolean(opener && controlledPages.has(opener));
+    if (controlled) {
+      await route.abort('blockedbyclient');
+      return;
+    }
+    await route.continue();
+  });
   return { attached: true, ...(await identity()) };
 }
 async function execute(request) {
@@ -90,8 +157,6 @@ async function execute(request) {
   const node = locator(action.target);
   const deadline = performance.now() + action.timeout_ms;
   const options = { timeout: action.timeout_ms };
-  const consoleStart = consoleEvents.length;
-  const networkStart = networkEvents.length;
   switch (action.action) {
     case 'navigate': await page.goto(targetUrl, { ...options, waitUntil: 'domcontentloaded' }); break;
     case 'click': await node.click(options); break;
@@ -102,42 +167,59 @@ async function execute(request) {
   }
   const predicate = action.expected.predicate;
   const observe = async () => {
-  const options = { timeout: Math.max(1, Math.ceil(deadline - performance.now())) };
-  switch (predicate) {
-    case 'accessible': return await node.isVisible() && Boolean(await node.ariaSnapshot(options));
-    case 'visible': return node.isVisible();
-    case 'hidden': return node.isHidden();
-    case 'enabled': return node.isEnabled(options);
-    case 'text-equals': return node.innerText(options);
-    case 'value-equals': return node.inputValue(options);
-    case 'url-equals': {
-      const current = new URL(page.url());
-      return typeof action.expected.value === 'string' && action.expected.value.startsWith('/')
-        ? current.pathname + current.search + current.hash : current.href;
+    const options = { timeout: Math.max(1, Math.ceil(deadline - performance.now())) };
+    try {
+      let value;
+      switch (predicate) {
+        case 'accessible': value = await node.isVisible() && Boolean(await node.ariaSnapshot(options)); break;
+        case 'visible': value = await node.isVisible(); break;
+        case 'hidden': value = await node.isHidden(); break;
+        case 'enabled': value = await node.isEnabled(options); break;
+        case 'text-equals': value = await node.innerText(options); break;
+        case 'value-equals': value = await node.inputValue(options); break;
+        case 'url-equals': {
+          const current = new URL(page.url());
+          value = typeof action.expected.value === 'string' && action.expected.value.startsWith('/')
+            ? current.pathname + current.search + current.hash : current.href;
+          break;
+        }
+        case 'count-equals': value = await node.count(); break;
+        default: throw new Error('Unsupported predicate');
+      }
+      return { value, present: true };
+    } catch (error) {
+      if (error.name === 'TimeoutError' && ['text-equals', 'value-equals'].includes(predicate))
+        return { value: '', present: false };
+      throw error;
     }
-    case 'count-equals': return node.count();
-    default: throw new Error('Unsupported predicate');
-  }
   };
   // Execute once, then observe until the same operation's deadline. Client-side
   // routing and streamed UI can settle after click() returns. Waiting never
   // replays the action and an unmet expectation still returns the actual value.
-  let value = await observe();
-  while (JSON.stringify(value) !== JSON.stringify(action.expected.value) && performance.now() < deadline) {
+  let observation = await observe();
+  while (JSON.stringify(observation.value) !== JSON.stringify(action.expected.value) && performance.now() < deadline) {
     await delay(Math.min(50, Math.max(1, deadline - performance.now())));
     if (performance.now() >= deadline) break;
     await identity();
     if (performance.now() >= deadline) break;
-    try { value = await observe(); }
+    try { observation = await observe(); }
     catch (error) {
       if (error.name === 'TimeoutError' && performance.now() >= deadline) break;
       throw error;
     }
   }
+  const consoleResult = drain(consoleEvents, consoleCursor);
+  const networkResult = drain(networkEvents, networkCursor);
+  consoleCursor = consoleResult.cursor;
+  networkCursor = networkResult.cursor;
   return {
-    observed: { predicate, value }, ...(await identity()),
+    observed: {
+      predicate,
+      value: observation.value,
+      ...(observation.present ? {} : { present: false }),
+    }, ...(await identity()),
     mutation_outcome: action.mutation === 'none' ? 'not-applicable' : 'unknown',
-    console: consoleEvents.slice(consoleStart), network: networkEvents.slice(networkStart),
+    console: consoleResult.events, network: networkResult.events,
   };
 }
 const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });

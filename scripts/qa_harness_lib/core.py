@@ -398,7 +398,7 @@ def expect_enum(value: Any, path: str, choices: set[str]) -> str:
 def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
     """Validate one canonical expected or observed browser predicate/value."""
     observation = expect_object(value, path)
-    expect_keys(observation, path, required={"predicate", "value"})
+    expect_keys(observation, path, required={"predicate", "value"}, optional={"present"})
     predicate = expect_enum(
         observation["predicate"], f"{path}.predicate",
         {
@@ -407,6 +407,13 @@ def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
         },
     )
     observed = observation["value"]
+    if "present" in observation:
+        present = expect_bool(observation["present"], f"{path}.present")
+        if present or predicate not in {"text-equals", "value-equals"} or observed != "":
+            fail(
+                "absent observations require an empty text or value result",
+                f"{path}.present",
+            )
     if predicate in {
         "accessible", "visible", "hidden", "enabled", "mutation-applied", "mutation-absent",
     }:

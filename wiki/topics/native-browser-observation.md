@@ -5,7 +5,9 @@ title: Native browser observation timing
 
 A typed browser action executes once. Its read-only expected predicate may settle later, particularly after client-side navigation or streamed UI. The Playwright host polls the predicate within the original operation deadline and rechecks exact target/origin identity throughout the wait. Polling never repeats the action or replaces actual observations with expected values.
 
-An unmet expectation returns the last actual observed value. A missing initial observation, lost target, or forbidden origin remains a host failure. The native executor and binding/receipt authority are unchanged.
+An unmet expectation returns the last actual observed value. A text or value target that remains absent through the operation deadline returns an explicit `present: false` observation and completes as a mismatch, including when the expected value is an empty string. A lost sealed tab or forbidden origin remains a host failure. The native executor and binding/receipt authority are unchanged.
+
+The exact-tab perimeter also covers child-page navigation. Chromium may expose a popup's first document request before creating its frame; an out-of-scope request in that state is denied at the browser-context boundary, and child pages opened by the sealed tab are closed. Bounded console, uncaught page-error, response, and request-failure buffers use cursors across action boundaries, so an anomaly emitted between calls is attached once to the next completed observation.
 
 The integration reproduction occurred in QA Operations' `connected-native-loop-a`: the click returned the old `/projects` URL before the project detail route loaded. That attempt remains stopped and cannot be reclassified as a completed live run. See the [implementation record](../journal/2026-09-13-native-browser-observation-wait.md).
 
