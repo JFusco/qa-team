@@ -25,9 +25,10 @@ dependency on that workflow or its artifacts.
   to the current checkout, resolve `origin` to its exact `OWNER/REPOSITORY` name.
   Ask when neither source identifies one repository; never guess.
 - Confirm the authenticated account can read the repository and its issues before
-  preparing a write. On access failure, follow
-  [authentication troubleshooting](references/authentication.md). Do not create a
-  branch or any other downstream artifact.
+  preparing a write. On access failure, distinguish network or credential-store
+  restrictions from rejected credentials and repository permissions using
+  [authentication troubleshooting](references/authentication.md) before requesting
+  reauthentication. Do not create a branch or any other downstream artifact.
 
 ## Complete the deterministic draft
 
