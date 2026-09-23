@@ -52,6 +52,26 @@ class MemorySanitizationCacheTests(unittest.TestCase):
             self.assertEqual(caught.exception.path, path + ".email")
         self.assertFalse(security._SAFE_MEMORY_DIGESTS)
 
+    def test_generated_protocol_ids_do_not_trigger_payment_card_detection(self):
+        luhn_payload = "abc27292866166151229def0"
+        prefixes = (
+            "qaca", "qaconsole", "qacontext", "qaedge", "qaf", "qam",
+            "qamap", "qamc", "qame", "qao", "qapi", "qapi-event",
+            "qavariant",
+        )
+        for prefix in prefixes:
+            with self.subTest(prefix=prefix):
+                security.reject_forbidden_memory_data(
+                    {"protocol_id": f"{prefix}-v1-{luhn_payload}"}
+                )
+
+        with self.assertRaises(HarnessError) as caught:
+            security.reject_forbidden_memory_data(
+                {"description": "Generated value 27292866166151229"},
+                "current",
+            )
+        self.assertEqual("current.description", caught.exception.path)
+
     def test_mutation_during_scan_cannot_cache_unchecked_original_bytes(self):
         value = {"description": "private.person@example.com"}
 
