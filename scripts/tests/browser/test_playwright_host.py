@@ -7,7 +7,9 @@ from pathlib import Path
 import selectors
 import subprocess
 import sys
+import time
 import unittest
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -17,10 +19,29 @@ FIXTURE = r'''
 const http = require('node:http');
 const {chromium} = require('@playwright/test');
 (async () => {
+  let outsideHits = 0;
+  const outside = http.createServer((_req, res) => {
+    outsideHits++;
+    res.writeHead(200, {'Content-Type': 'text/plain'});
+    res.end('outside');
+  });
+  await new Promise(resolve => outside.listen(0, '127.0.0.1', resolve));
+  const outsideOrigin = `http://127.0.0.1:${outside.address().port}`;
   const server = http.createServer((req, res) => {
+    if (req.url === '/outside-count') {
+      res.writeHead(200, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({count: outsideHits}));
+      return;
+    }
+    if (req.url === '/reset') {
+      req.socket.destroy();
+      return;
+    }
     res.writeHead(200, {'Content-Type': 'text/html'});
     res.end(`<html><body><label>Name<input aria-label="Name"></label><button onclick="this.textContent='Saved'">Save</button><p>Real fixture</p>
       <button onclick="document.querySelector('#count').textContent=String(Number(document.querySelector('#count').textContent)+1);setTimeout(()=>{history.pushState({},'', '/settled');document.querySelector('#status').textContent='Ready';},250)">Navigate later</button>
+      <button onclick="window.open('${outsideOrigin}/escape')">Open outside</button>
+      <button onclick="setTimeout(()=>{console.error('between-actions-console');fetch('/reset');setTimeout(()=>{throw new Error('between-actions-page-error')},10)},25)">Trigger anomalies</button>
       <p id="count">0</p><p id="status">Pending</p></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -35,8 +56,8 @@ const {chromium} = require('@playwright/test');
   const {targetInfo} = await session.send('Target.getTargetInfo');
   const browserVersion = await session.send('Browser.getVersion');
   const active = fs.readFileSync(profilePath + '/DevToolsActivePort','utf8').split('\n');
-  console.log(JSON.stringify({origin, target_id: targetInfo.targetId, endpoint:`http://127.0.0.1:${active[0]}`, browser_version: browserVersion.product, browser_identity: {browser_family:'chromium', profile_name:require('node:path').basename(profilePath), cdp_endpoint_id:active[1]}}));
-  process.stdin.once('data', async () => {await browser.close(); server.close(); fs.rmSync(profilePath, {recursive:true, force:true});});
+  console.log(JSON.stringify({origin, count_url: origin + '/outside-count', target_id: targetInfo.targetId, endpoint:`http://127.0.0.1:${active[0]}`, browser_version: browserVersion.product, browser_identity: {browser_family:'chromium', profile_name:require('node:path').basename(profilePath), cdp_endpoint_id:active[1]}}));
+  process.stdin.once('data', async () => {await browser.close(); server.close(); outside.close(); fs.rmSync(profilePath, {recursive:true, force:true});});
 })().catch(error => {console.error(error); process.exit(1)});
 '''
 
@@ -115,6 +136,15 @@ class PlaywrightHostTests(unittest.TestCase):
         actual = self.operation('assert-url', {'kind': 'url', 'value': self.connection['origin']}, {'predicate': 'url-equals', 'value': self.connection['origin']})
         self.assertTrue(actual['url'].startswith(self.connection['origin']))
 
+    def test_popup_navigation_is_blocked_before_the_outside_request(self):
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        self.operation('click', {'kind': 'role', 'role': 'button', 'name': 'Open outside', 'exact': True}, {'predicate': 'url-equals', 'value': '/'})
+        time.sleep(0.1)
+        with urlopen(self.connection['count_url'], timeout=2) as response:
+            self.assertEqual(0, json.load(response)['count'])
+        actual = self.operation('assert-url', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        self.assertEqual('/', actual['observed']['value'])
+
     def test_mismatched_browser_endpoint_identity_is_rejected(self):
         other = PlaywrightHost()
         try:
@@ -139,7 +169,6 @@ class PlaywrightHostTests(unittest.TestCase):
         self.assertEqual('1', count['observed']['value'])
 
     def test_unmet_expectation_returns_actual_value_after_bounded_wait(self):
-        import time
         self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
         started = time.monotonic()
         result = self.host.call('execute', action={
@@ -150,6 +179,28 @@ class PlaywrightHostTests(unittest.TestCase):
         self.assertNotEqual('Never present', result['observed']['value'])
         self.assertGreaterEqual(time.monotonic() - started, 0.1)
         self.assertLess(time.monotonic() - started, 2)
+
+    def test_missing_text_target_completes_with_explicit_absence(self):
+        result = self.host.call('execute', action={
+            'action': 'assert-text', 'target': {'kind': 'css', 'value': '#missing'},
+            'expected': {'predicate': 'text-equals', 'value': ''},
+            'parameters': {}, 'timeout_ms': 100, 'mutation': 'none',
+        })
+        self.assertEqual(
+            {'predicate': 'text-equals', 'value': '', 'present': False},
+            result['observed'],
+        )
+
+    def test_console_page_and_request_failures_between_actions_are_delivered_once(self):
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        self.operation('click', {'kind': 'role', 'role': 'button', 'name': 'Trigger anomalies', 'exact': True}, {'predicate': 'url-equals', 'value': '/'})
+        time.sleep(0.15)
+        observed = self.operation('assert-text', {'kind': 'text', 'value': 'Real fixture'}, {'predicate': 'text-equals', 'value': 'Real fixture'})
+        self.assertTrue(any(row['text'] == 'between-actions-console' for row in observed['console']))
+        self.assertTrue(any(row['level'] == 'pageerror' and 'between-actions-page-error' in row['text'] for row in observed['console']))
+        self.assertTrue(any(row.get('failure') == 'request-failed' and row['url'].endswith('/reset') for row in observed['network']))
+        drained = self.operation('assert-text', {'kind': 'text', 'value': 'Real fixture'}, {'predicate': 'text-equals', 'value': 'Real fixture'})
+        self.assertFalse(any(row.get('text') == 'between-actions-console' for row in drained['console']))
 
     def test_native_queue_returns_after_confirmed_release_with_exact_receipts(self):
         import tempfile
