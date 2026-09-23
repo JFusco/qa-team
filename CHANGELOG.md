@@ -1,3 +1,19 @@
+## [4.0.0](https://github.com/JFusco/qa-team/compare/v3.0.0...v4.0.0) (2026-09-23)
+
+### ⚠ BREAKING CHANGES
+
+* **companions:** browser-qa/v15 replaces browser-qa/v14.
+Drain active runs before upgrading.
+
+### Features
+
+* **companions:** add scoped browser diagnostics ([509ce7b](https://github.com/JFusco/qa-team/commit/509ce7bf736d9c30d444d53ffe5dba2129af13f0)), closes [#88](https://github.com/JFusco/qa-team/issues/88)
+
+### Bug Fixes
+
+* **browser:** preserve typed scope and evidence ([8ea7995](https://github.com/JFusco/qa-team/commit/8ea799582fd52b0e40c3c3a59521d173e66d7fef)), closes [#86](https://github.com/JFusco/qa-team/issues/86)
+* **memory:** recognize generated protocol ids ([97274c7](https://github.com/JFusco/qa-team/commit/97274c74567df4da569c8f87fdf332a25c3c804a)), closes [#90](https://github.com/JFusco/qa-team/issues/90)
+
 ## [3.0.0](https://github.com/JFusco/qa-team/compare/v2.1.2...v3.0.0) (2026-09-22)
 
 ### ⚠ BREAKING CHANGES
