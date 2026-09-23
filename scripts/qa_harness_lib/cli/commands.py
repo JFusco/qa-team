@@ -896,7 +896,21 @@ def _github_publish(args: Any, emit: Emit) -> int:
     return EXIT_OK if result["status"] in {"ready", "created", "reused"} else EXIT_GATE
 
 
+def _toolchain_doctor(args: Any, emit: Emit) -> int:
+    import subprocess
+
+    script = Path(__file__).resolve().parents[2] / "toolchain_doctor.mjs"
+    argv = ["node", str(script), "--json"] + (["--static"] if args.static else [])
+    result = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=120)
+    try:
+        emit(json.loads(result.stdout))
+    except ValueError:
+        emit({"ok": False, "status": "blocked", "reason": "toolchain-doctor-unavailable"})
+    return result.returncode
+
+
 COMMANDS = {
+    "toolchain-doctor": _toolchain_doctor,
     "github-stage-screenshots": _github_stage_screenshots,
     "github-verify": _github_verify,
     "github-publish": _github_publish,

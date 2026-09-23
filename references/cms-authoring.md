@@ -1,6 +1,6 @@
 # CMS Authoring QA
 
-This is a short Lead-facing safety summary, not a worker playbook. CMS workers receive one generated `browser-qa/v14` physical-assignment packet and must not load vendor documentation or this file during execution.
+This is a short Lead-facing safety summary, not a worker playbook. CMS workers receive one generated `browser-qa/v15` physical-assignment packet and must not load vendor documentation or this file during execution.
 
 Route only human authoring-form, constraint, placement, preview, workflow, localization/versioning, and publish-propagation criteria to `cms-authoring`. Keep deterministic component, schema, and data-contract assertions in repository tests; keep human accessibility and presentation checks with `ux-accessibility`.
 

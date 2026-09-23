@@ -24,6 +24,7 @@ from ..cms.contract import project_cms_contract
 from ..memory.artifacts import validate_memory_artifact
 from ..memory.delivery import project_memory_delivery, validate_packet_memory
 from .intake import blocking_intake_questions
+from .companions import project_companions
 from .execution import (
     build_assignment_execution_queue,
     validate_execution_queue,
@@ -199,6 +200,7 @@ def build_agent_packets(
 
         projected_contract = {
             "objective": contract["objective"],
+            "browser_backend": contract.get("browser_backend", "playwright"),
             "completion_tier": contract["completion_tier"],
             "scope": [scope_by_id[scope_id] for scope_id in scope_ids],
             "target": contract["target"],
@@ -248,6 +250,7 @@ def build_agent_packets(
             ),
             "handoff_kind": "handoff",
         }
+        packet["companions"] = project_companions(contract, projection["case_ids"], packet["execution_queue"]["actions"])
         if "referral_context" in plan:
             packet["referral_context"] = plan["referral_context"]
         if "escalation_of" in assignment:
@@ -375,6 +378,7 @@ def validate_agent_packet(
             "assignments",
             "execution_queue",
             "handoff_kind",
+            "companions",
             "context_bytes",
             "context_digest",
             "content_digest",
@@ -451,6 +455,11 @@ def validate_agent_packet(
         assignment_id=assignment_id,
         path=f"{path}.execution_queue",
     )
+    expected_companions = project_companions(plan["contract"], projection["case_ids"], packet["execution_queue"]["actions"])
+    if packet["companions"] != expected_companions:
+        fail("companions must match the selected case scope and operations", f"{path}.companions")
+    if packet["contract"].get("browser_backend") != plan["contract"].get("browser_backend", "playwright"):
+        fail("browser backend differs from the plan", f"{path}.contract.browser_backend")
     context_bytes = expect_int(packet["context_bytes"], f"{path}.context_bytes", minimum=1)
     context_payload = dict(packet)
     context_payload.pop("content_digest")

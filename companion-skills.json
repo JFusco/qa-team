@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "runtimes": {
+    "@playwright/test": "1.62.1",
+    "agent-browser": "0.38.1",
+    "chrome-devtools-mcp": "1.9.0"
+  },
+  "skills": [
+    {
+      "name": "agent-browser",
+      "path": "skills/agent-browser",
+      "upstream": {
+        "repository": "https://github.com/vercel-labs/agent-browser",
+        "revision": "aff6125c023b810ea3f2e5deec5379e9a4270bdc",
+        "path": "skill-data/core",
+        "license": "Apache-2.0"
+      },
+      "files": {
+        "LICENSE": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
+        "NOTICE": "21c7fe7186356e7cc91f435041fd65abc27510fda819bc82e0c254d4cfb572e7",
+        "SKILL.md": "2ed259e3ded2e85b72937f401cec9fa9c8033fde044177fa5492e6340efa4f81",
+        "agents/openai.yaml": "9d55a5cba34b7ac69498f9ebacec3fac846d88bc0251fe36a82ddd491fdae478",
+        "upstream/SKILL.md": "9c02e42ab9bb80b78a28c7f2eba422b6f4f7aa34b37c5fba9473208ab1ec718b",
+        "upstream/references/authentication.md": "c131408e7c17c92d5e9bf3d8692596232281946e306789796cd767e55f0903d5",
+        "upstream/references/commands.md": "5b63cc518abe01bbb3c0d274f54689c4620f426e1c8c9b296352d286f3e26877",
+        "upstream/references/profiling.md": "bfdbe03f0f1da1a20f79d6fcb1ce889bdb43836756934cbf59af4b94e7a80dee",
+        "upstream/references/proxy-support.md": "53565b92ca2421c3dcf0e71a31fb911f717da56f97ca5f6ef1623ecfd8b72b5a",
+        "upstream/references/session-management.md": "d57c6ad8f72adf4fe4c83f414d8a360927d740e344905fe666d2af739be497ed",
+        "upstream/references/snapshot-refs.md": "fa003be0433f812ba57bdd457fb67abcb9feb407ece23cb80643d7cac17ebccb",
+        "upstream/references/streaming.md": "92d10ccffb1d15f2d00179b3f8ae28797e483d7efb9e980633d50cca54793efc",
+        "upstream/references/trust-boundaries.md": "011b72f87af0002beb8475b9c50baf70067737e89ca9f09ff6ce2b03a456b33c",
+        "upstream/references/video-recording.md": "8a669ed6dc77e0c53d8f8b2e9386751c677e1bbdc0d1d8d54b7df4c0313a7743",
+        "upstream/references/webgpu.md": "f7307651439a45fb8b6dcdfc29c29bf8c70736245282bfee367bdc0b5d2fc94d",
+        "upstream/templates/authenticated-session.sh": "3a44ce1ca1d6b8ff7b049e8456fb9cd383afa3e76f48532cc6dc836dc0f449e7",
+        "upstream/templates/capture-workflow.sh": "caa5fa01b654cab0849d77c7fcb2e07a64b2ba3b7bff4718e9a19d3c8d793177",
+        "upstream/templates/form-automation.sh": "f1b2ef8220d214287d68336512938adfe9bf6e9c2b85e2d66f3239bafc666a6a"
+      }
+    },
+    {
+      "name": "verification",
+      "path": "skills/verification",
+      "upstream": {
+        "repository": "https://github.com/vercel/vercel-plugin",
+        "revision": "882e66c2698689324c341b7bb8fd8beb92c27bf6",
+        "path": "skills/verification",
+        "license": "Apache-2.0"
+      },
+      "files": {
+        "LICENSE": "5c67ad692a469fa14d325db4c1e392f9343a77b9ac82ae87f70cfb47b2387c22",
+        "NOTICE": "587dd4ae4a1620ccd7abf17e82c914250321ed9e86a4f9f7e1f29c981d33339a",
+        "SKILL.md": "e6d1afd99dfa72347e30326bd81f135a32e7b3d0fd3ac6ed20580e54fd5eff4e",
+        "agents/openai.yaml": "f06779c71990b2f80aeeac8eaa23082b75d6785ff7320beac994d91a226c5bae",
+        "upstream/SKILL.md": "1dd50aa65a4f8a287f8d8e2fbbaf4e52a3998451a9011659ab0ab38d19539932"
+      }
+    },
+    {
+      "name": "chrome-devtools",
+      "path": "skills/chrome-devtools",
+      "upstream": {
+        "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        "revision": "1cec9cd1a3bbf1895c98fa4b4e0e2da5a36e4075",
+        "path": "skills/chrome-devtools",
+        "license": "Apache-2.0"
+      },
+      "files": {
+        "LICENSE": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+        "NOTICE": "f2db11c63a7688219713a1eeb0a39eea77a6f653f43c9bd300fd06d123f11c49",
+        "SKILL.md": "1d8b01148c499d6f4b91c59da8b541b04d85b783d09d0699dfab0c9fadbd240d",
+        "agents/openai.yaml": "94907bd83cf6b9433170463c97ecef0dd7b8ceb863ffc8b030fedaa1107fcf17",
+        "upstream/SKILL.md": "b27f4b6d68f775b744e9718698444e9df7b68444ed375ea7509fd7086e76ca4b"
+      }
+    },
+    {
+      "name": "memory-leak-debugging",
+      "path": "skills/memory-leak-debugging",
+      "upstream": {
+        "repository": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+        "revision": "1cec9cd1a3bbf1895c98fa4b4e0e2da5a36e4075",
+        "path": "skills/memory-leak-debugging",
+        "license": "Apache-2.0"
+      },
+      "files": {
+        "LICENSE": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+        "NOTICE": "37f076282e24b34985d6d0edaf0cb3767b2bf221831f6c8bb6e949238ee71da1",
+        "SKILL.md": "5a3c9625e52e68ec98f81f83aae2f5f993991f8d6efd0119e619a170630b3c6f",
+        "agents/openai.yaml": "72f3bb372c1ef5d58b178249514857ce790377994b47533c5eff56893138b1a6",
+        "upstream/SKILL.md": "895127ac55a3f2c4e0ca9be496e84165eee6408637c2bcc5516d69170a8de80e",
+        "upstream/references/common-leaks.md": "2d41e075d8d22e69bc420a9eb4bc180eb2466669ffd0939c201723d80b2673a1"
+      }
+    },
+    {
+      "name": "investigation-mode",
+      "path": "skills/investigation-mode",
+      "upstream": null,
+      "files": {
+        "SKILL.md": "eb100d7a2fe2b00967938d80d08eb83aa758eba86089d87dd1e39da5d17cc4fa",
+        "agents/openai.yaml": "4a06aac39680bbd3ce5e38d08687e0ff7f885ac5a8f6e7dbf56ad95c74c1b3ac"
+      }
+    },
+    {
+      "name": "qa-session-recovery",
+      "path": "skills/qa-session-recovery",
+      "upstream": null,
+      "files": {
+        "SKILL.md": "0d01e8253492eb980fdd1223aa46c9844f5d85c20222afcce8271d4ebaa3e0b5",
+        "agents/openai.yaml": "8b9cfd4196d6d06fe66bb953c3016e583cdff89df02f661a104c597122a3ca91",
+        "evals/evals.json": "4de99204e6a3c2708d5199b8ec9e6a5534eba1a69bb5aca15fc9b54d7ff5804e"
+      }
+    }
+  ]
+}

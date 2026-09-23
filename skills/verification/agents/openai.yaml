@@ -1,0 +1,4 @@
+interface:
+  display_name: "Workflow Verification"
+  short_description: "Verify UI, requests, and persisted outcomes"
+  default_prompt: "Use $verification for this QA Team assignment."

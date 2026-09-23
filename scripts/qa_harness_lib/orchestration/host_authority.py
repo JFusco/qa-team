@@ -9,7 +9,7 @@ from .browser_bindings import BINDING_LEASE_SECONDS, seal_browser_binding_attest
 
 
 def host_worker_digest(adapter: Any, state: dict) -> str:
-    return document_digest({'pid': adapter.process.pid, 'host': 'playwright-1.62.1', 'executor': state['lead']})
+    return document_digest({'pid': adapter.process.pid, 'host': getattr(adapter, 'runtime_identity', 'playwright-1.62.1'), 'executor': state['lead']})
 
 
 def lead_host_input(run_dir: Path, state: dict, lock: dict, resource: dict, action: dict, adapter: Any) -> dict:
@@ -27,6 +27,8 @@ def lead_host_input(run_dir: Path, state: dict, lock: dict, resource: dict, acti
         record = next(row for row in state['browser_bindings'] if 'revocation' not in row and row['attestations'][0]['assignment_id'] == assignment_id)
         current = record['attestations'][-1]
         adapter.close()
+        if getattr(adapter, "teardown_confirmed", True) is not True:
+            fail("browser host teardown was not confirmed; reconcile before release", "host")
         observation = {'pid': adapter.process.pid, 'exit_code': adapter.process.returncode, 'connection': 'closed'}
         value = seal_browser_binding_revocation({
             'run_id': state['run_id'], 'assignment_id': assignment_id, 'binding_id': current['binding_id'],
@@ -69,7 +71,7 @@ def lead_host_input(run_dir: Path, state: dict, lock: dict, resource: dict, acti
                     'session_browser_id': next(row['session_browser_id'] for row in resource['session_aliases'] if row['agent_id'] == state['lead']['agent_id']),
                     'provider_tab_id': observation['target_id'], 'tab_id_source': resource['tab_id_source'],
                     'observed_at': now, 'readable_probe': probe,
-                    'evidence': [{'evidence_id': evidence_id, 'kind': 'ui', 'summary': 'Pinned Playwright read the exact CDP target accessibility snapshot.', 'redaction_status': 'reviewed-safe'}],
+                    'evidence': [{'evidence_id': evidence_id, 'kind': 'ui', 'summary': f"{getattr(adapter, 'runtime_identity', 'playwright-1.62.1')} read the exact CDP target accessibility snapshot.", 'redaction_status': 'reviewed-safe'}],
                 },
             }
     evidence_path = run_dir / 'observations' / 'host' / f"authority-{document_digest(observation).split(':')[1]}.json"

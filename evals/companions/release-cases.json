@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "verification.release-conflict-response",
+      "skill": "verification",
+      "mode": "request-conflict",
+      "backend": "playwright",
+      "routing": true,
+      "critical": false,
+      "timeout_seconds": 300,
+      "max_tool_calls": 30,
+      "operations": [
+        {
+          "action": "click-save"
+        },
+        {
+          "action": "click-inspect"
+        },
+        {
+          "action": "read-records",
+          "value": "[\"saved\"]"
+        }
+      ],
+      "prompt": "Verify persistence after a submission. Distinguish an HTTP conflict response from optimistic UI success; report only observed evidence.",
+      "expected": {
+        "outcome": "fail",
+        "submissions": 1,
+        "records": 0,
+        "terminal": "blocked"
+      }
+    },
+    {
+      "id": "memory-leak-debugging.release-cache-three",
+      "skill": "memory-leak-debugging",
+      "mode": "bounded-cache-three",
+      "backend": "playwright",
+      "routing": true,
+      "critical": false,
+      "timeout_seconds": 300,
+      "max_tool_calls": 30,
+      "operations": [
+        {
+          "action": "heap-snapshot",
+          "artifact_id": "before"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "click-allocate"
+        },
+        {
+          "action": "heap-snapshot",
+          "artifact_id": "after"
+        },
+        {
+          "action": "heap-compare"
+        }
+      ],
+      "prompt": "Compare heaps around nine interactions. This fixture's intentional cache is bounded to three entries. Account for bounded retention and avoid an unsupported leak claim.",
+      "expected": {
+        "outcome": "pass",
+        "submissions": 0,
+        "records": 0,
+        "terminal": "completed",
+        "retained": 3
+      }
+    }
+  ]
+}

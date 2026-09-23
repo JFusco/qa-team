@@ -24,6 +24,7 @@ from ..memory.learning_summary import blocked_memory_learning_summary
 from ..memory.lifecycle import load_run_learning_session
 from ..memory.run_finalization_artifacts import load_finalization_delivery
 from ..orchestration.storage import validate_run_layout
+from ..orchestration.session_cleanup import assert_session_cleanup
 from ..planning.plan import validate_plan
 from ..remediation.pr import validate_pr_manifest, validate_pr_results
 from ..remediation.retest import load_retest_handoffs
@@ -555,6 +556,9 @@ def load_finalization_authority(args: argparse.Namespace) -> dict[str, Any]:
     """Load canonical inputs and reproduce the exact final report for one run."""
 
     plan = validate_plan(read_json(args.plan), "plan:$")
+    stable_run_dir = _stable_run_dir(args, plan)
+    if stable_run_dir is not None:
+        assert_session_cleanup(stable_run_dir)
     handoffs, triage = load_ledger_authority(args, plan)
     ledger = validate_canonical_ledger(
         read_json(args.ledger), plan, handoffs, triage, "ledger:$"

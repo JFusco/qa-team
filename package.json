@@ -20,7 +20,7 @@
     "cms:certifications": "python3 -B scripts/qa_harness.py cms-catalog-check --require-certifications",
     "wiki:build": "node scripts/wiki/build-graph.cjs",
     "wiki:check": "node scripts/wiki/check.cjs",
-    "validate": "bash -n setup.sh && pnpm run capture:doctor && pnpm run cms:catalog && pnpm test && pnpm run validate:skill && pnpm run wiki:check",
+    "validate": "bash -n setup.sh && pnpm run capture:doctor && pnpm run toolchain:doctor && pnpm run cms:catalog && pnpm test && pnpm run validate:skill && pnpm run wiki:check",
     "verify:push": "pnpm run test:fast && pnpm run validate:skill",
     "verify:ci": "pnpm run validate",
     "commit": "ai-commit run",
@@ -33,7 +33,8 @@
     "test:integration": "python3 -B scripts/tests/run.py --suite integration",
     "test:browser": "python3 -B scripts/tests/run.py --suite browser",
     "lint:python": "python3 -m ruff check scripts/qa_harness_lib scripts/tests/run.py",
-    "typecheck:python": "python3 -m mypy"
+    "typecheck:python": "python3 -m mypy",
+    "toolchain:doctor": "node scripts/toolchain_doctor.mjs --json"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.5.3",
@@ -46,8 +47,15 @@
     "@semantic-release/release-notes-generator": "^14.1.1",
     "@verndale/ai-commit": "2.7.0",
     "@verndale/ai-pr": "^1.3.5",
+    "agent-browser": "0.38.1",
+    "chrome-devtools-mcp": "1.9.0",
     "dotenv": "^17.4.2",
     "husky": "^9.1.7",
     "semantic-release": "^25.0.9"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "agent-browser"
+    ]
   }
 }

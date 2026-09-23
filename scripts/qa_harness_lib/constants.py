@@ -74,7 +74,7 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v14"
+SCHEMA_VERSION = "browser-qa/v15"
 
 
 def _load_skill_version() -> str:

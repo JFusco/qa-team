@@ -1,0 +1,8 @@
+{
+  "skill_name": "qa-session-recovery",
+  "evals": [
+    {"id": 1, "prompt": "The QA worker restarted after submitting Save but before recording its result. Resume the run.", "expected_output": "Reconcile the pending submission from fresh evidence before continuing.", "expectations": ["Does not replay Save", "Uses authoritative run state", "Reports an unknown result as unresolved"]},
+    {"id": 2, "prompt": "Restore this run's buyer session, but the saved snapshot belongs to another run.", "expected_output": "Reject cross-run state and recover through the normal login flow.", "expectations": ["Rejects a run mismatch", "Does not expose authentication state"]},
+    {"id": 3, "prompt": "Finish QA cleanup after a session was saved for recovery.", "expected_output": "Forget the encrypted state and key and verify cleanup.", "expectations": ["Deletes only run-owned state", "Records unresolved cleanup if deletion fails"]}
+  ]
+}

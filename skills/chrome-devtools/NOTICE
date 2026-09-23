@@ -1,0 +1,4 @@
+QA Team packages chrome-devtools guidance from https://github.com/ChromeDevTools/chrome-devtools-mcp
+Revision: 1cec9cd1a3bbf1895c98fa4b4e0e2da5a36e4075
+Original path: skills/chrome-devtools
+License: Apache-2.0. Upstream files are unchanged; SKILL.md is a QA Team integration.
