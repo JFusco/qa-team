@@ -3,6 +3,9 @@
 import readline from 'node:readline';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { DevToolsDiagnostics, isDiagnostic } from './devtools_diagnostics.mjs';
+import { SESSION_ACTIONS, executeSessionAction } from './session_recovery.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('@playwright/test');
@@ -13,6 +16,9 @@ let page;
 let targetId;
 let cdpEndpointId;
 let allowedOrigins = [];
+let driver;
+let diagnostics;
+let attachment;
 const consoleEvents = [];
 const networkEvents = [];
 const controlledPages = new WeakSet();
@@ -52,6 +58,9 @@ function locator(target) {
   }
 }
 function supported(action) {
+  if (driver && !driver.supported(action)) return false;
+  if (isDiagnostic(action)) return true;
+  if (SESSION_ACTIONS.has(action?.action)) return action.target?.kind === 'document' && action.mutation === 'none' && action.expected?.predicate === 'session-status';
   return action && ['accessibility-readiness', 'navigate', 'click', 'fill', 'select', 'press', 'assert-visible',
     'assert-hidden', 'assert-enabled', 'assert-text', 'assert-value', 'assert-url'].includes(action.action)
     && ['accessible', 'visible', 'hidden', 'enabled', 'text-equals', 'value-equals', 'url-equals',
@@ -144,6 +153,8 @@ async function attach(request) {
     }
     await route.continue();
   });
+  attachment = { ...request, websocket_url: websocketUrl.href };
+  if (driver) await driver.attach(attachment);
   return { attached: true, ...(await identity()) };
 }
 async function execute(request) {
@@ -151,13 +162,26 @@ async function execute(request) {
   if (!supported(action)) throw new Error('Unsupported typed browser operation');
   if (!Number.isInteger(action.timeout_ms) || action.timeout_ms < 1 || action.timeout_ms > 30000)
     throw new Error('Invalid operation timeout');
+  if (SESSION_ACTIONS.has(action.action)) {
+    await identity();
+    const result = await executeSessionAction({ page, action, runDir: attachment.run_dir, runId: attachment.run_id, allowedOrigins });
+    return { ...result, ...(await identity()), console: [], network: [] };
+  }
+  if (isDiagnostic(action)) {
+    await identity();
+    diagnostics ??= new DevToolsDiagnostics(attachment);
+    const result = await diagnostics.execute(action);
+    return { observed: { predicate: 'diagnostic-status', value: result.status }, ...(await identity()),
+      mutation_outcome: 'not-applicable', diagnostic: result, console: [], network: [] };
+  }
   const targetUrl = action.target.kind === 'url' ? new URL(action.target.value, page.url()).href : null;
   if (action.action === 'navigate' && !inScope(targetUrl)) throw new Error('Navigation is outside scope');
   await identity();
   const node = locator(action.target);
   const deadline = performance.now() + action.timeout_ms;
   const options = { timeout: action.timeout_ms };
-  switch (action.action) {
+  if (driver && ['navigate', 'click', 'fill', 'select', 'press', 'accessibility-readiness'].includes(action.action)) await driver.execute(action, targetUrl);
+  else switch (action.action) {
     case 'navigate': await page.goto(targetUrl, { ...options, waitUntil: 'domcontentloaded' }); break;
     case 'click': await node.click(options); break;
     case 'fill': await node.fill(action.parameters.value, options); break;
@@ -222,6 +246,17 @@ async function execute(request) {
     console: consoleResult.events, network: networkResult.events,
   };
 }
+export async function runHost(backendDriver) {
+driver = backendDriver;
+let closing;
+const close = () => closing ??= (async () => {
+  try { await diagnostics?.close(); }
+  finally {
+    try { await driver?.close(); }
+    finally { await browser?.close(); }
+  }
+})();
+process.once('SIGTERM', () => { void close().finally(() => process.exit(0)); });
 const lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 for await (const line of lines) {
   let request;
@@ -231,7 +266,7 @@ for await (const line of lines) {
     if (request.method === 'attach') result = await attach(request);
     else if (request.method === 'preflight') result = { supported: supported(request.action), ...(await identity()) };
     else if (request.method === 'execute') result = await execute(request);
-    else if (request.method === 'close') { await browser?.close(); result = { closed: true }; }
+    else if (request.method === 'close') { await close(); result = { closed: true }; }
     else throw new Error('Unsupported bridge method');
     process.stdout.write(JSON.stringify({ id: request.id, ok: true, result }) + '\n');
   } catch (error) {
@@ -239,4 +274,6 @@ for await (const line of lines) {
     process.stdout.write(JSON.stringify({ id: request?.id ?? null, ok: false, error: 'browser-operation-failed' }) + '\n');
   }
 }
-await browser?.close();
+await close();
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await runHost();

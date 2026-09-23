@@ -1,0 +1,4 @@
+interface:
+  display_name: "QA Investigation"
+  short_description: "Diagnose failures with bounded evidence gathering"
+  default_prompt: "Use $investigation-mode for this QA Team assignment."

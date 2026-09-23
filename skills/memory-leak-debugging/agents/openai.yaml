@@ -1,0 +1,4 @@
+interface:
+  display_name: "Memory Leak Debugging"
+  short_description: "Investigate retained objects with heap evidence"
+  default_prompt: "Use $memory-leak-debugging for this QA Team assignment."

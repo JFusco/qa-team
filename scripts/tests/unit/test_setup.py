@@ -29,6 +29,9 @@ RUNTIME_FILES = (
     "references/remediation.md",
     "references/role-briefs.md",
     "references/ux-accessibility.md",
+    "companion-skills.json",
+    "scripts/toolchain_doctor.mjs",
+    "references/companion-skills.md",
     "package.json",
     "pnpm-lock.yaml",
     "scripts/playwright_capture.mjs",
@@ -44,6 +47,9 @@ class SetupScriptTests(unittest.TestCase):
         for command in ("node", "pnpm"):
             executable = cls.fake_bin / command
             failure_checks = (
+                'if [ "${QA_SETUP_DOCTOR_FAIL:-}" = "1" ]; then\n'
+                '  case "$1" in */toolchain_doctor.mjs) exit 1 ;; esac\n'
+                'fi\n'
                 'if [ "${QA_SETUP_NODE_TOO_OLD:-}" = "1" ]; then\n'
                 '  if [ "$1" = "--version" ]; then echo "v23.9.0"; exit 0; fi\n'
                 '  exit 1\n'
@@ -113,6 +119,7 @@ class SetupScriptTests(unittest.TestCase):
             ROOT / "scripts" / "qa_harness_lib",
             checkout / "scripts" / "qa_harness_lib",
         )
+        shutil.copytree(ROOT / "skills", checkout / "skills")
         for relative in RUNTIME_FILES:
             source = ROOT / relative
             destination = checkout / relative
@@ -160,6 +167,28 @@ class SetupScriptTests(unittest.TestCase):
             self.assert_link(home / ".claude" / "skills" / "qa-team")
             self.assertIn("selected hosts", result.stdout)
 
+    def test_all_companions_install_for_both_hosts(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa companion setup ") as raw:
+            home = Path(raw)
+            result = self.run_setup("codex", "claude", home=home)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for host in (".codex", ".claude"):
+                for name in ("agent-browser", "verification", "investigation-mode", "chrome-devtools", "memory-leak-debugging", "qa-session-recovery"):
+                    self.assert_link(home / host / "skills" / name, ROOT / "skills" / name)
+
+    def test_companion_conflict_prevents_partial_install(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa companion conflict ") as raw:
+            home = Path(raw)
+            conflict = home / ".claude" / "skills" / "chrome-devtools"
+            conflict.mkdir(parents=True)
+            marker = conflict / "keep.txt"
+            marker.write_text("existing installation", encoding="utf-8")
+            result = self.run_setup("codex", "claude", home=home)
+            self.assertEqual(result.returncode, 1)
+            self.assert_default_links_absent(home)
+            self.assertFalse((home / ".codex" / "skills" / "agent-browser").exists())
+            self.assertEqual(marker.read_text(encoding="utf-8"), "existing installation")
+
     def test_install_prepares_pinned_playwright_and_runs_doctor(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa setup runtime ") as raw:
             workspace = Path(raw)
@@ -176,6 +205,17 @@ class SetupScriptTests(unittest.TestCase):
             self.assertIn("install --frozen-lockfile", commands)
             self.assertIn("exec playwright install chromium", commands)
             self.assertIn("playwright_capture.mjs doctor --json", commands)
+            self.assertIn("toolchain_doctor.mjs --json", commands)
+
+    def test_failed_companion_capability_check_installs_no_links(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qa companion failed doctor ") as raw:
+            home = Path(raw)
+            result = self.run_setup("codex", "claude", home=home,
+                                    env_overrides={"QA_SETUP_DOCTOR_FAIL": "1"})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Companion toolchain preflight failed", result.stderr)
+            self.assert_default_links_absent(home)
+            self.assertFalse((home / ".codex" / "skills" / "agent-browser").exists())
 
     def test_install_fails_clearly_for_old_node(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa setup runtime ") as raw:
@@ -499,7 +539,7 @@ class SetupScriptTests(unittest.TestCase):
                         '#!/bin/sh\n'
                         f'if [ "$1" = "--version" ]; then echo "Python 3.{minor}.0"; exit 0; fi\n'
                         'if [ "$1" = "-c" ]; then\n'
-                        f'  exec "{real_python}" -c \'import sys; sys.version_info = (3, {minor}, 0); exec(sys.argv[1])\' "$2"\n'
+                        f'  exec "{real_python}" -c \'import sys; sys.version_info = (3, {minor}, 0); sys.argv = sys.argv[1:]; exec(sys.argv[0])\' "$2" "${{3:-}}"\n'
                         'fi\n'
                         f'exec "{real_python}" "$@"\n',
                         encoding="utf-8",

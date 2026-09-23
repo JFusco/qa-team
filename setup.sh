@@ -8,7 +8,7 @@ usage() {
   cat <<'EOF'
 Usage: bash setup.sh [codex] [claude] [options]
 
-Install qa-team as a global skill for one or more supported hosts.
+Install qa-team and its required companion skills for supported hosts.
 
 Hosts:
   codex                         Install for Codex.
@@ -214,6 +214,9 @@ required_files=(
   "references/remediation.md"
   "references/role-briefs.md"
   "references/ux-accessibility.md"
+  "companion-skills.json"
+  "scripts/toolchain_doctor.mjs"
+  "references/companion-skills.md"
   "package.json"
   "pnpm-lock.yaml"
   "scripts/playwright_capture.mjs"
@@ -258,17 +261,32 @@ command -v pnpm >/dev/null 2>&1 || fail "pnpm 10.33.0 is required to install the
 
 destinations=()
 labels=()
+sources=()
+companion_names=()
+while IFS= read -r companion; do
+  [[ -f "$script_dir/skills/$companion/SKILL.md" ]] || fail "missing companion skill: $companion"
+  companion_names+=("$companion")
+done < <(python3 -c 'import json,sys; print("\n".join(item["name"] for item in json.load(open(sys.argv[1]))["skills"]))' "$script_dir/companion-skills.json")
+[[ "${#companion_names[@]}" -eq 6 ]] || fail "companion manifest must contain all six skills"
 for host in "${requested_hosts[@]}"; do
   case "$host" in
     codex)
       destinations+=("$codex_root/skills/$SKILL_NAME")
       labels+=("Codex")
+      selected_root="$codex_root"
       ;;
     claude)
       destinations+=("$claude_root/skills/$SKILL_NAME")
       labels+=("Claude")
+      selected_root="$claude_root"
       ;;
   esac
+  sources+=("$script_dir")
+  for companion in "${companion_names[@]}"; do
+    destinations+=("$selected_root/skills/$companion")
+    labels+=("$host $companion")
+    sources+=("$script_dir/skills/$companion")
+  done
 done
 
 resolve_directory() {
@@ -278,6 +296,7 @@ resolve_directory() {
 preflight_destination() {
   local destination="$1"
   local label="$2"
+  local source="$3"
   local parent=""
   local probe=""
   local next_probe=""
@@ -285,7 +304,7 @@ preflight_destination() {
 
   if [[ -L "$destination" ]]; then
     resolved="$(resolve_directory "$destination" || true)"
-    if [[ -n "$resolved" && "$resolved" == "$script_dir" ]]; then
+    if [[ -n "$resolved" && "$resolved" == "$source" ]]; then
       return 0
     fi
     printf 'Error: %s destination is a broken symlink or points elsewhere: %s\n' "$label" "$destination" >&2
@@ -322,17 +341,21 @@ preflight_destination() {
 
 # Check every selected target before creating any directory or link.
 for index in "${!destinations[@]}"; do
-  preflight_destination "${destinations[$index]}" "${labels[$index]}" || exit 1
+  preflight_destination "${destinations[$index]}" "${labels[$index]}" "${sources[$index]}" || exit 1
 done
 
-printf 'Installing pinned Playwright dependencies and hermetic Chromium...\n'
+printf 'Installing pinned companion runtimes and hermetic Chromium...\n'
 pnpm --dir "$script_dir" install --frozen-lockfile || fail "pnpm install failed; fix dependency access and retry"
 PLAYWRIGHT_BROWSERS_PATH=0 pnpm --dir "$script_dir" exec playwright install chromium \
   || fail "Playwright Chromium installation failed; fix browser download access and retry"
 node "$script_dir/scripts/playwright_capture.mjs" doctor --json >/dev/null \
   || fail "Playwright capture preflight failed; reinstall the pinned Chromium build and retry"
 
+node "$script_dir/scripts/toolchain_doctor.mjs" --json > /dev/null \
+  || fail "Companion toolchain preflight failed; run node scripts/toolchain_doctor.mjs --json for details"
+
 created_links=()
+created_sources=()
 rollback_created_links() {
   local status="$?"
   local index=""
@@ -345,7 +368,7 @@ rollback_created_links() {
     for ((index=${#created_links[@]} - 1; index >= 0; index--)); do
       created="${created_links[$index]}"
       resolved="$(resolve_directory "$created" || true)"
-      if [[ -L "$created" && -n "$resolved" && "$resolved" == "$script_dir" ]]; then
+      if [[ -L "$created" && -n "$resolved" && "$resolved" == "${created_sources[$index]}" ]]; then
         if rm -- "$created"; then
           printf 'Rolled back: %s\n' "$created" >&2
         else
@@ -361,22 +384,24 @@ trap rollback_created_links EXIT
 for index in "${!destinations[@]}"; do
   destination="${destinations[$index]}"
   label="${labels[$index]}"
+  source="${sources[$index]}"
 
   # Two configured roots may resolve to the same directory. Recheck after each
   # link so that selecting both remains idempotent in that layout.
   if [[ -L "$destination" ]]; then
     resolved="$(resolve_directory "$destination" || true)"
-    if [[ -n "$resolved" && "$resolved" == "$script_dir" ]]; then
-      printf '%s already installed: %s -> %s\n' "$label" "$destination" "$script_dir"
+    if [[ -n "$resolved" && "$resolved" == "$source" ]]; then
+      printf '%s already installed: %s -> %s\n' "$label" "$destination" "$source"
       continue
     fi
     fail "$label destination changed after preflight and was not modified: $destination"
   fi
 
   mkdir -p -- "$(dirname -- "$destination")"
-  ln -s -- "$script_dir" "$destination"
+  ln -s -- "$source" "$destination"
   created_links+=("$destination")
-  printf '%s installed: %s -> %s\n' "$label" "$destination" "$script_dir"
+  created_sources+=("$source")
+  printf '%s installed: %s -> %s\n' "$label" "$destination" "$source"
 done
 
 if [[ "${#requested_hosts[@]}" -gt 1 ]]; then

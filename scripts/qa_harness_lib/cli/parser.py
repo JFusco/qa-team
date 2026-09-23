@@ -97,11 +97,15 @@ def build_parser() -> argparse.ArgumentParser:
         dest="command", required=True, parser_class=JsonArgumentParser
     )
 
-    host_parser = sub.add_parser("execute-browser-queue", help="execute ready browser work through the exact-tab Playwright host")
+    host_parser = sub.add_parser("execute-browser-queue", help="execute ready browser work through an exact-tab browser host")
     host_parser.add_argument("--run-dir", type=Path, required=True)
     host_parser.add_argument("--assignment-id", required=True)
     host_parser.add_argument("--cdp-endpoint", required=True)
     host_parser.add_argument("--max-actions", type=int, default=64)
+    host_parser.add_argument("--browser-backend", choices=("playwright", "agent-browser"), default="playwright")
+
+    doctor = sub.add_parser("toolchain-doctor", help="verify pinned companion skills and browser tools")
+    doctor.add_argument("--static", action="store_true", help="inspect installation only; no live capability claim")
 
     template_parser = sub.add_parser(
         "template", help="emit a starting contract template that must be resolved and validated"

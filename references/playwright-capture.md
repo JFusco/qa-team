@@ -109,7 +109,7 @@ Each successful locator screenshot disables animations, transitions, smooth scro
 
 The harness rereads the actual PNG and sidecar, validates the PNG signature, recomputes both digests, and binds the capture index to the plan's case, profile, repro spec, persona, Git SHA, and context. The successful record's locator must exactly match its planned checkpoint, and the sidecar must repeat that locator; changing or omitting `exact` also fails this comparison. A screenshot evidence item must repeat its `capture_index_digest`, `checkpoint_id`, `sidecar_path`, and PNG `sha256`.
 
-Capture artifacts now use `browser-qa-capture/v2`; the run schema remains `browser-qa/v14`. Older v1 artifacts remain historical diagnostics and cannot be admitted as current evidence. Recapture with the current adapter into a new immutable directory. Never backfill an old locator from the plan: the original artifact did not record which locator produced the image.
+Capture artifacts now use `browser-qa-capture/v2`; the run schema remains `browser-qa/v15`. Older v1 artifacts remain historical diagnostics and cannot be admitted as current evidence. Recapture with the current adapter into a new immutable directory. Never backfill an old locator from the plan: the original artifact did not record which locator produced the image.
 
 ## Capture failures and result delivery
 

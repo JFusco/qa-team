@@ -1,0 +1,121 @@
+name: Companion live evaluations
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'SKILL.md'
+      - 'references/**'
+      - 'skills/**'
+      - 'scripts/**'
+      - 'evals/companions/**'
+      - 'companion-skills.json'
+      - 'setup.sh'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/skill-evals.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Run the complete five-trial release gate
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: companion-evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readiness:
+    name: companion evaluation readiness
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate runner and select cases (not live acceptance)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -B -m unittest scripts.tests.unit.test_skill_evals
+          python3 -B - <<'PY'
+          import os, pathlib, subprocess, sys
+          changed = subprocess.check_output(['git', 'diff', '--name-only', os.environ['BASE_SHA'], os.environ['HEAD_SHA']], text=True).splitlines()
+          command = [sys.executable, '-B', 'scripts/run_skill_evals.py', '--list']
+          for path in changed:
+              command.extend(['--changed-file', path])
+          pathlib.Path('selected-cases.json').write_text(subprocess.check_output(command, text=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: selected-companion-evaluations
+          path: selected-cases.json
+  live:
+    name: live companions (${{ matrix.host }})
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-14
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [codex, claude]
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: '0'
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    steps:
+      # No model/provider secrets are exposed to pull-request code. These clean
+      # runners report unavailable authentication as blocked, never as a pass.
+      # Authenticated CI requires a separately reviewed trusted execution design.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install pinned browser and host runtimes
+        run: |
+          corepack enable
+          corepack install
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+          npm install --global @openai/codex@0.153.4 @anthropic-ai/claude-code@2.1.218
+      - name: Execute selected real-agent trials
+        env:
+          EVAL_HOST: ${{ matrix.host }}
+          RELEASE_EVALUATION: ${{ inputs.release }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -B - <<'PY'
+          import os, subprocess, sys
+          command = [sys.executable, '-B', 'scripts/run_skill_evals.py', '--host', os.environ['EVAL_HOST'], '--output-dir', 'eval-results']
+          if os.environ['RELEASE_EVALUATION'] == 'true':
+              command.extend(['--release', '--trials', '5'])
+          elif os.environ['EVENT_NAME'] == 'pull_request':
+              changed = subprocess.check_output(['git', 'diff', '--name-only', os.environ['BASE_SHA'], os.environ['HEAD_SHA']], text=True).splitlines()
+              for path in changed:
+                  command.extend(['--changed-file', path])
+          raise SystemExit(subprocess.call(command))
+          PY
+      - name: Retain aggregate result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: companion-evaluation-summary-${{ matrix.host }}
+          path: eval-results/summary.json
+          if-no-files-found: warn
+          retention-days: 14

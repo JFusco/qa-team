@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..constants import REQUIRED_EVIDENCE_VALUES, SCHEMA_VERSION
+from .companions import DIAGNOSTIC_ACTIONS
 from ..core import (
     canonical_json,
     digest,
@@ -43,6 +44,8 @@ BROWSER_ACTIONS = {
     "assert-value",
     "assert-url",
 }
+SESSION_ACTIONS = {"session-save", "session-restore", "session-forget"}
+BROWSER_ACTIONS |= DIAGNOSTIC_ACTIONS | SESSION_ACTIONS
 TARGET_KINDS = {"document", "url", "role", "label", "test-id", "text", "css"}
 MUTATION_KINDS = {"none", "create", "update", "delete"}
 EXPECTED_PREDICATES = {
@@ -56,6 +59,8 @@ EXPECTED_PREDICATES = {
     "count-equals",
     "mutation-applied",
     "mutation-absent",
+    "diagnostic-status",
+    "session-status",
 }
 
 _ACTION_TARGETS = {
@@ -72,6 +77,7 @@ _ACTION_TARGETS = {
     "assert-value": {"role", "label", "test-id", "css"},
     "assert-url": {"url"},
 }
+_ACTION_TARGETS.update({action: {"document"} for action in DIAGNOSTIC_ACTIONS | SESSION_ACTIONS})
 
 __all__ = [
     "BROWSER_ACTIONS",
@@ -108,6 +114,26 @@ def _validate_target(value: Any, path: str) -> dict[str, Any]:
 
 def _validate_parameters(action: str, value: Any, path: str) -> dict[str, Any]:
     parameters = expect_object(value, path)
+    if action in DIAGNOSTIC_ACTIONS:
+        fields = {"baseline_id", "target_id", "artifact_id"} if action == "heap-compare" else {"artifact_id"}
+        expect_keys(parameters, path, required=fields)
+        for field in fields:
+            expect_stable_id(parameters[field], f"{path}.{field}")
+        return parameters
+    if action in SESSION_ACTIONS:
+        fields = {"persona_id"} if action == "session-forget" else {"persona_id", "persona_check"}
+        expect_keys(parameters, path, required=fields, optional={"tenant_check"} if action != "session-forget" else set())
+        expect_stable_id(parameters["persona_id"], f"{path}.persona_id")
+        for field in ("persona_check", "tenant_check"):
+            if field not in parameters:
+                continue
+            check = expect_object(parameters[field], f"{path}.{field}")
+            expect_keys(check, f"{path}.{field}", required={"target", "value"})
+            target = _validate_target(check["target"], f"{path}.{field}.target")
+            if target["kind"] not in {"role", "label", "test-id", "text", "css"}:
+                fail("persona verification requires a visible identity locator", path)
+            expect_string(check["value"], f"{path}.{field}.value")
+        return parameters
     fields = {
         "fill": "value",
         "select": "value",
@@ -124,6 +150,10 @@ def _validate_parameters(action: str, value: Any, path: str) -> dict[str, Any]:
 
 def _validate_expected(action: str, value: Any, path: str) -> dict[str, Any]:
     expected = validate_action_observation(value, path)
+    if action in DIAGNOSTIC_ACTIONS and expected["predicate"] != "diagnostic-status":
+        fail("diagnostic actions require diagnostic-status", path)
+    if action in SESSION_ACTIONS and expected["predicate"] != "session-status":
+        fail("session actions require session-status", path)
     if action == "assert-enabled" and expected["predicate"] != "enabled":
         fail(
             "assert-enabled requires the enabled predicate",
@@ -159,6 +189,8 @@ def validate_step_execution(value: Any, path: str) -> dict[str, Any]:
         _validate_parameters(action, item["parameters"], f"{item_path}.parameters")
         _validate_expected(action, item["expected"], f"{item_path}.expected")
         expect_enum(item["mutation"], f"{item_path}.mutation", MUTATION_KINDS)
+        if action in DIAGNOSTIC_ACTIONS | SESSION_ACTIONS and item["mutation"] != "none":
+            fail("diagnostics and session recovery cannot authorize application mutations", item_path)
         expect_int(item["timeout_ms"], f"{item_path}.timeout_ms", minimum=1)
         if item["timeout_ms"] > 30000:
             fail("workflow execution timeout must be at most 30000", f"{item_path}.timeout_ms")
@@ -178,6 +210,8 @@ def _build_action(
     terminal: bool,
 ) -> dict[str, Any]:
     mutation = operation["mutation"]
+    if operation["action"] in SESSION_ACTIONS and operation["parameters"]["persona_id"] != case["variants"]["persona"]:
+        fail("session recovery persona must match the selected case", "execution.persona_id")
     action_kind = "accessibility-readiness" if operation["action"] == "accessibility-readiness" else (
         "mutating" if mutation != "none" else "read-only"
     )

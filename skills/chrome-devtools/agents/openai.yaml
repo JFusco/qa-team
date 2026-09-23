@@ -1,0 +1,4 @@
+interface:
+  display_name: "Chrome DevTools"
+  short_description: "Inspect the owned browser with focused diagnostics"
+  default_prompt: "Use $chrome-devtools for this QA Team assignment."

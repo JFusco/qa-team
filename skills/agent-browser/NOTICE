@@ -1,0 +1,4 @@
+QA Team packages agent-browser guidance from https://github.com/vercel-labs/agent-browser
+Revision: aff6125c023b810ea3f2e5deec5379e9a4270bdc
+Original path: skill-data/core
+License: Apache-2.0. Upstream files are unchanged; SKILL.md is a QA Team integration.

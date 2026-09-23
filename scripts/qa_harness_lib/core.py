@@ -403,7 +403,7 @@ def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
         observation["predicate"], f"{path}.predicate",
         {
             "accessible", "visible", "hidden", "enabled", "text-equals", "value-equals",
-            "url-equals", "count-equals", "mutation-applied", "mutation-absent",
+            "url-equals", "count-equals", "mutation-applied", "mutation-absent", "diagnostic-status", "session-status",
         },
     )
     observed = observation["value"]
@@ -418,6 +418,10 @@ def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
         "accessible", "visible", "hidden", "enabled", "mutation-applied", "mutation-absent",
     }:
         expect_bool(observed, f"{path}.value")
+    elif predicate == "diagnostic-status":
+        expect_enum(observed, f"{path}.value", {"captured", "running", "complete"})
+    elif predicate == "session-status":
+        expect_enum(observed, f"{path}.value", {"saved", "restored", "forgotten"})
     elif predicate == "count-equals":
         expect_int(observed, f"{path}.value", minimum=0)
     elif predicate == "value-equals":

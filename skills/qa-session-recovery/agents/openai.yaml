@@ -1,0 +1,4 @@
+interface:
+  display_name: "QA Session Recovery"
+  short_description: "Recover an interrupted QA browser session"
+  default_prompt: "Use $qa-session-recovery to recover this QA run through its current ownership and evidence checks."

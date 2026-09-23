@@ -19,6 +19,8 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
         "run_id": run_id,
         "model_capability_blocks": [],
         "contract": {
+            "browser_backend": "playwright",
+            "companion_requests": [],
             "objective": "Replace with the observable QA objective.",
             "intake": build_intake_template(
                 run_id,

@@ -31,6 +31,7 @@ from ..core import (
     validate_evidence,
 )
 from .agents import validate_escalation_provenance
+from .companions import validate_companion_requests
 from ..tickets.targets import validate_remediation_contract, validate_ticket_target
 
 
@@ -442,8 +443,9 @@ def validate_contract(
             "ticketing",
             "remediation",
         },
-        optional={"variants", "cms_authoring"},
+        optional={"variants", "cms_authoring", "browser_backend", "companion_requests"},
     )
+    validate_companion_requests(contract, {row["case_id"] for row in plan["coverage"]})
     expect_string(contract["objective"], f"{contract_path}.objective")
     expect_enum(
         contract["completion_tier"],
