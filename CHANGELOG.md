@@ -1,3 +1,10 @@
+## [4.0.1](https://github.com/JFusco/qa-team/compare/v4.0.0...v4.0.1) (2026-09-24)
+
+### Bug Fixes
+
+* **browser:** reject empty checkpoint evidence ([#95](https://github.com/JFusco/qa-team/issues/95)) ([4fcbc45](https://github.com/JFusco/qa-team/commit/4fcbc45b8a80c1eed04f20c5f5c67c972a5b83b5)), closes [#94](https://github.com/JFusco/qa-team/issues/94)
+* **skills:** avoid unnecessary GitHub reauthentication ([4c3e541](https://github.com/JFusco/qa-team/commit/4c3e541a1310ed82e94238d9168dd7990dd577d9))
+
 ## [4.0.0](https://github.com/JFusco/qa-team/compare/v3.0.0...v4.0.0) (2026-09-23)
 
 ### ⚠ BREAKING CHANGES
