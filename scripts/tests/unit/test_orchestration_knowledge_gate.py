@@ -180,8 +180,9 @@ def finish_source(state: dict, plan: dict, handoff: dict | None = None) -> dict:
             "observed": observed,
             "evidence_ids": (
                 []
-                if checkpoint is None
-                else checkpoint["evidence_ids"]
+                if action["checkpoint_id"] == "accessibility-readiness"
+                else checkpoint["evidence_ids"] if checkpoint is not None
+                else [f"ev-{action['action_id']}"]
             ),
         }
         if action["action"] == "accessibility-readiness":

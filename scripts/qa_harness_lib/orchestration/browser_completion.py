@@ -7,6 +7,7 @@ from ..constants import SCHEMA_VERSION
 from ..core import (
     canonical_json,
     expect_enum,
+    expect_id_list,
     expect_keys,
     expect_object,
     expect_stable_id,
@@ -70,6 +71,11 @@ def complete_browser_call(state: dict[str, Any], result: Any) -> dict[str, Any]:
             "canonical browser completion requires a packet-compiled action",
             "browser-call-result:$",
         )
+    expect_id_list(
+        source["evidence_ids"],
+        "browser-call-result:$.evidence_ids",
+        nonempty=compiled["checkpoint_id"] != "accessibility-readiness",
+    )
     executor_agent_id = expect_stable_id(
         source["executor_agent_id"], "browser-call-result:$.executor_agent_id"
     )

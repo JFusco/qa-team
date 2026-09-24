@@ -159,7 +159,10 @@ def finish_ux_assignment(state: dict, plan: dict) -> dict:
             "status": "completed",
             "mutation_outcome": "applied" if action["mutation_intent"] else "not-applicable",
             "observed": action["expected"],
-            "evidence_ids": [],
+            "evidence_ids": (
+                [] if action["checkpoint_id"] == "accessibility-readiness"
+                else [f"ev-{action['action_id']}"]
+            ),
         }
         if action["action"] == "accessibility-readiness":
             result["accessibility"] = {

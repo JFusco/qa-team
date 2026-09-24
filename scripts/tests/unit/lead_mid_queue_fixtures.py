@@ -113,7 +113,8 @@ class MidQueueFixture:
             )},
             "status": "interrupted", "mutation_outcome": mutation_outcome,
             "observed": {"predicate": "value-equals", "value": ""},
-            "evidence_ids": [], "interruption_reason": "accessibility-tree-loss",
+            "evidence_ids": [f"ev-{before['call_id']}-interruption"],
+            "interruption_reason": "accessibility-tree-loss",
             "worker_responsive": False,
         })
 
