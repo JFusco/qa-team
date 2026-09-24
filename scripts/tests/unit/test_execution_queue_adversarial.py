@@ -120,7 +120,7 @@ def _finish_queue(state: dict, plan: dict, packet: dict) -> dict:
                     "applied" if action["mutation_intent"] else "not-applicable"
                 ),
                 "observed": action["expected"],
-                "evidence_ids": [],
+                "evidence_ids": [f"ev-{action['action_id']}"],
             },
         )
     return state
@@ -185,6 +185,71 @@ def _reseal_action(action: dict, **changes: object) -> dict:
 
 
 class ExecutionQueueAdversarialTests(unittest.TestCase):
+    def test_checkpoint_evidence_rejection_leaves_call_open_for_correction(self) -> None:
+        plan, packet, state = _plan_packet_state()
+        state = _finish_readiness(state, plan, packet)
+        action = packet["execution_queue"]["actions"][1]
+        state = start_browser_call(
+            state, plan, packet, action["action_id"],
+            evaluated_at=LEASE_EVALUATED_AT,
+        )
+        original = copy.deepcopy(state)
+        before = state["browser_calls"][-1]["before"]
+        result = {
+            **{key: before[key] for key in (
+                "call_id", "executor_agent_id", "executor_role", "executor"
+            )},
+            "status": "completed", "mutation_outcome": "not-applicable",
+            "observed": action["expected"], "evidence_ids": [],
+        }
+        variants = [
+            {},
+            {"observed": {"predicate": "url-equals", "value": "https://staging.example.test/wrong"}},
+            *({"status": status, "interruption_reason": "ownership-conflict",
+               "worker_responsive": True}
+              for status in ("interrupted", "failed", "timed-out")),
+            *({"evidence_ids": ids} for ids in (None, "ev-ui", ["bad id"], ["ev-ui", "ev-ui"])),
+        ]
+        for changes in variants:
+            with self.subTest(changes=changes):
+                with self.assertRaises(qh.HarnessError) as caught:
+                    complete_browser_call(state, {**result, **changes})
+                self.assertTrue(caught.exception.path.startswith("browser-call-result:$.evidence_ids"))
+                # Includes generation, state/lane digests, revision, and open_call_id.
+                self.assertEqual(original, state)
+                self.assertNotIn("after", state["browser_calls"][-1])
+
+        completed = complete_browser_call(state, {**result, "evidence_ids": ["ev-page-observation"]})
+        self.assertEqual(["ev-page-observation"], completed["browser_calls"][-1]["after"]["evidence_ids"])
+        lane = next(item for item in completed["assignment_lanes"] if item["assignment_id"] == ASSIGNMENT_ID)
+        self.assertIsNone(lane["open_call_id"])
+        self.assertEqual(original, state)
+
+    def test_paired_checkpoint_validation_rejects_resealed_empty_evidence(self) -> None:
+        plan, packet, state = _plan_packet_state()
+        state = _finish_queue(state, plan, packet)
+        pair = state["browser_calls"][1]
+        after = dict(pair["after"])
+        after.pop("content_digest")
+        after["evidence_ids"] = []
+        with self.assertRaises(qh.HarnessError) as caught:
+            qh.validate_browser_call_after(
+                qh.seal_artifact(after), pair["before"], state["browser_resources"]
+            )
+        self.assertEqual("after.evidence_ids", caught.exception.path)
+
+    def test_readiness_keeps_empty_evidence_for_success_and_interruption(self) -> None:
+        plan, packet, state = _plan_packet_state()
+        completed = _finish_readiness(state, plan, packet)
+        self.assertEqual([], completed["browser_calls"][-1]["after"]["evidence_ids"])
+        readiness = packet["execution_queue"]["actions"][0]
+        opened = start_browser_call(
+            state, plan, packet, readiness["action_id"], evaluated_at=LEASE_EVALUATED_AT
+        )
+        recovered, _ = _transition_to_bound_lead_fallback(opened)
+        self.assertEqual("interrupted", recovered["browser_calls"][0]["after"]["status"])
+        self.assertEqual([], recovered["browser_calls"][0]["after"]["evidence_ids"])
+
     @staticmethod
     def _append_enabled_assertion(plan: dict, *, predicate: str = "enabled", value: object = True) -> None:
         plan["workflows"][0]["steps"][1]["execution"].append(

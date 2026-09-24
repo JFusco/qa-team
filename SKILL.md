@@ -39,6 +39,8 @@ Before claiming parallel execution, verify that the host can provide independent
 
 For fresh Lead-only CUA runs without durable binding support, set `parallel_browser_execution: off` and follow the claim and attachment-lease inputs in [browser execution](references/browser-execution.md). This supports harness-validated Lead execution; it does not authorize specialist takeover or bypass evidence requirements.
 
+For `browser-call-result-required`, save an actual sanitized observation before `browser-call-complete`. Every planned checkpoint action, including an interrupted result, requires at least one stable `evidence_id`; only accessibility readiness may use an empty list. Include the same evidence in the execution handoff with its kind, redaction state, and run-relative path or sanitized summary. An empty-evidence rejection leaves the call open: save the evidence and resubmit that call without repeating the browser action.
+
 Every browser operation uses the current packet, owner, origin, permission, revision, and lease checks. Execute only the selected typed action and persist the actual observed result. A failed expectation is a product observation; it is not permission to change the expected behavior. Resume through recorded state after interruption instead of replaying uncertain mutations.
 
 ## Evidence, safety, and learning

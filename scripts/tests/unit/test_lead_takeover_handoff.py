@@ -286,7 +286,9 @@ class LeadTakeoverHandoffTests(
         )
         return state
 
-    def _lead_owned_degraded_state(self, plan: dict, packet: dict) -> dict:
+    def _lead_owned_degraded_state(
+        self, plan: dict, packet: dict, *, reject_empty_evidence: bool = False
+    ) -> dict:
         """Execute the exact queue in one Lead-first degraded lineage."""
 
         projection = passing_handoff(
@@ -312,6 +314,16 @@ class LeadTakeoverHandoffTests(
                 action["action_id"],
                 evaluated_at=LEASE_EVALUATED_AT,
             )
+            if reject_empty_evidence and action["checkpoint_id"] != "accessibility-readiness":
+                original = copy.deepcopy(state)
+                missing_evidence = copy.deepcopy(projection)
+                for execution in missing_evidence["executions"]:
+                    for checkpoint in execution["checkpoint_results"]:
+                        checkpoint["evidence_ids"] = []
+                with self.assertRaises(qh.HarnessError) as caught:
+                    self._complete_action(state, action, missing_evidence)
+                self.assertEqual("browser-call-result:$.evidence_ids", caught.exception.path)
+                self.assertEqual(original, state)
             state = self._complete_action(state, action, projection)
         state = qh.advance_browser_claim(
             state,
@@ -498,7 +510,7 @@ class LeadTakeoverHandoffTests(
             "DUPLICATE_HANDOFF_LINEAGE", caught.exception.error_code
         )
 
-    def test_lead_owned_degraded_handoff_preserves_assignment_and_executor(self) -> None:
+    def test_lead_owned_degraded_run_finalizes_after_evidence_correction(self) -> None:
         plan = plan_fixture(mode="off")
         plan["contract"]["completion_tier"] = "focused"
         plan["coverage"] = [plan["coverage"][0]]
@@ -506,7 +518,7 @@ class LeadTakeoverHandoffTests(
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
         packet = qh.build_agent_packets(plan)["packets"][0]
-        state = self._lead_owned_degraded_state(plan, packet)
+        state = self._lead_owned_degraded_state(plan, packet, reject_empty_evidence=True)
         lineage = state["attempt_lineages"][0]
         self.assertEqual(1, len(lineage["segments"]))
         self.assertEqual(
@@ -538,6 +550,15 @@ class LeadTakeoverHandoffTests(
         self.assertEqual(LEAD_ID, receipt["source_agent_id"])
         self.assertEqual(packet["assignment_id"], ledger["sources"][0]["assignment_id"])
         self.assertEqual(LEAD_ID, ledger["sources"][0]["agent_id"])
+
+        report, exit_code = qh.finalize_run(
+            plan, ledger, qh.build_manifest(plan, ledger, None), None,
+            orchestration_summary=qh.build_orchestration_summary(plan["run_id"], [], []),
+            observation_log=qh.build_observation_log(plan["run_id"]),
+        )
+        self.assertEqual(qh.FINAL_PASS, exit_code)
+        self.assertEqual("pass", report["product_verdict"])
+        self.assertEqual("complete", report["completion_status"])
 
         ordinary = copy.deepcopy(handoff)
         ordinary.pop("execution_authority")

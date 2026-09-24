@@ -106,7 +106,7 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
         )
         self.assertEqual(0, code, errors)
 
-    def test_cli_records_an_empty_value_equals_observation(self) -> None:
+    def test_cli_rejects_empty_evidence_then_records_empty_value_observation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             run_dir, _ = materialize_unstarted_run(Path(temporary))
             assignment_id = "functional-a"
@@ -224,16 +224,48 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                     "evidence_ids": [],
                 },
             )
+            original_bytes = state_path.read_bytes()
+            before_path = Path(output[0]["before_sidecar"])
+            original_sidecars = {path: path.read_bytes() for path in before_path.parent.iterdir() if path.is_file()}
+            lane = next(item for item in state["assignment_lanes"] if item["assignment_id"] == assignment_id)
+            guards = (
+                "--expected-lane-revision", str(lane["revision"]),
+                "--expected-lane-digest", qh.assignment_lane_authority_digest(state, assignment_id),
+            )
             code, _, errors = run_cli(
                 "browser-call-complete",
                 "--run-dir",
                 str(run_dir),
                 "--input",
                 str(cleared_result),
+                *guards,
+            )
+            self.assertEqual(qh.EXIT_VALIDATION, code, errors)
+            self.assertEqual("browser-call-result:$.evidence_ids", errors[0]["error"]["path"])
+            self.assertEqual(original_bytes, state_path.read_bytes())
+            self.assertEqual(original_sidecars, {path: path.read_bytes() for path in before_path.parent.iterdir() if path.is_file()})
+            self.assertEqual(before["call_id"], lane["open_call_id"])
+            self.assertNotIn("after", qh.read_json(state_path)["browser_calls"][-1])
+
+            # Persist a sanitized observation and resubmit the same call/guards.
+            write_json(run_dir / "observations" / "cleared-field.json", {
+                "evidence_id": "ev-cleared-field", "kind": "ui",
+                "redaction_status": "reviewed-safe",
+                "summary": "The observed field value is empty.",
+            })
+            corrected = qh.read_json(cleared_result)
+            corrected["evidence_ids"] = ["ev-cleared-field"]
+            write_json(cleared_result, corrected)
+            code, completed, errors = run_cli(
+                "browser-call-complete", "--run-dir", str(run_dir),
+                "--input", str(cleared_result), *guards,
             )
             self.assertEqual(0, code, errors)
+            self.assertTrue(Path(completed[0]["after_sidecar"]).is_file())
             state = json.loads(state_path.read_text(encoding="utf-8"))
             after = state["browser_calls"][-1]["after"]
+            self.assertEqual(before["call_id"], after["call_id"])
+            self.assertEqual(["ev-cleared-field"], after["evidence_ids"])
             self.assertEqual(
                 {"predicate": "value-equals", "value": ""},
                 after["observed"],

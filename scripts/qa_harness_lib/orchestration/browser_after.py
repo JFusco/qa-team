@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from ..core import canonical_json, expect_bool, expect_enum, expect_object, expect_stable_id, fail
+from ..core import canonical_json, expect_bool, expect_enum, expect_id_list, expect_object, expect_stable_id, fail
 from .resources import validate_browser_resources
 
 __all__ = ["validate_browser_call_after"]
@@ -73,6 +73,11 @@ def validate_browser_call_after(
         )
     compiled = before.get("execution_action")
     if compiled is not None:
+        expect_id_list(
+            after["evidence_ids"],
+            f"{path}.evidence_ids",
+            nonempty=compiled["checkpoint_id"] != "accessibility-readiness",
+        )
         if "observed" not in after:
             fail(
                 "compiled browser calls require structured observed state",

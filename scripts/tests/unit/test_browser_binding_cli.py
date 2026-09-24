@@ -154,7 +154,10 @@ def _complete_assignment(run_dir: Path, plan: dict, assignment_id: str) -> dict:
                 else "not-applicable"
             ),
             "observed": execution_action["expected"],
-            "evidence_ids": [],
+            "evidence_ids": (
+                [] if execution_action["checkpoint_id"] == "accessibility-readiness"
+                else [f"ev-{execution_action['action_id']}"]
+            ),
         }
         if execution_action["action"] == "accessibility-readiness":
             result["accessibility"] = {
