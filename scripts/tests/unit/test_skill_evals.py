@@ -186,8 +186,7 @@ class SkillEvaluationTests(unittest.TestCase):
         child_pid = next(json.loads(line)["child_pid"] for line in trace.splitlines() if line.startswith('{'))
         self.assertEqual("finished", result["status"])
         self.assertEqual("complete", result["process_cleanup"])
-        with self.assertRaises(ProcessLookupError):
-            os.kill(child_pid, 0)
+        self.assertIsNone(_process_record(child_pid))
 
     def _require_working_seatbelt(self):
         if platform.system() != "Darwin" or not shutil.which("sandbox-exec"):

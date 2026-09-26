@@ -192,6 +192,8 @@ def _process_record(process_id: int) -> ProcessRecord | None:
             raise OSError(error or errno.EIO, "proc_pidinfo failed for live process")
         if size != ctypes.sizeof(info) or info.pbi_pid != process_id:
             raise RuntimeError("process-identity-inspection-invalid")
+        if info.pbi_status == 5:  # SZOMB: exited and awaiting parent collection.
+            return None
         return ProcessRecord(
             ProcessIdentity(
                 process_id, f"darwin:{info.pbi_start_tvsec}:{info.pbi_start_tvusec}",
@@ -204,6 +206,8 @@ def _process_record(process_id: int) -> ProcessRecord | None:
         try:
             raw = stat_path.read_text()
             fields = raw[raw.rfind(")") + 2:].split()
+            if fields[0] == "Z":
+                return None
             return ProcessRecord(
                 ProcessIdentity(process_id, f"procfs:{fields[19]}"),
                 int(fields[1]), int(fields[2]), stat_path.stat().st_uid,
@@ -217,17 +221,19 @@ def _process_record(process_id: int) -> ProcessRecord | None:
     if ps is None:
         raise RuntimeError("process-identity-inspection-unavailable")
     result = subprocess.run(
-        [ps, "-p", str(process_id), "-o", "ppid=", "-o", "pgid=", "-o", "uid=", "-o", "lstart="],
+        [ps, "-p", str(process_id), "-o", "stat=", "-o", "ppid=", "-o", "pgid=", "-o", "uid=", "-o", "lstart="],
         capture_output=True, text=True, timeout=10,
     )
     if result.returncode != 0 or not result.stdout.strip():
         return None
     fields = result.stdout.split()
-    if len(fields) < 8:
+    if len(fields) < 9:
         raise RuntimeError("process-identity-inspection-invalid")
+    if fields[0].startswith("Z"):
+        return None
     return ProcessRecord(
-        ProcessIdentity(process_id, "ps:" + " ".join(fields[3:])),
-        int(fields[0]), int(fields[1]), int(fields[2]),
+        ProcessIdentity(process_id, "ps:" + " ".join(fields[4:])),
+        int(fields[1]), int(fields[2]), int(fields[3]),
     )
 
 
