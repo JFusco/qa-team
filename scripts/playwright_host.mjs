@@ -180,7 +180,13 @@ async function execute(request) {
   const node = locator(action.target);
   const deadline = performance.now() + action.timeout_ms;
   const options = { timeout: action.timeout_ms };
-  if (driver && ['navigate', 'click', 'fill', 'select', 'press', 'accessibility-readiness'].includes(action.action)) await driver.execute(action, targetUrl);
+  if (driver && ['navigate', 'click', 'fill', 'select', 'press', 'accessibility-readiness'].includes(action.action)) {
+    await driver.execute(action, targetUrl);
+    // The native CLI can report the new URL before Chromium has committed the
+    // document. Match the Playwright navigation contract before observing the
+    // requested state so the next operation never sees a half-loaded page.
+    if (action.action === 'navigate') await page.waitForLoadState('domcontentloaded', options);
+  }
   else switch (action.action) {
     case 'navigate': await page.goto(targetUrl, { ...options, waitUntil: 'domcontentloaded' }); break;
     case 'click': await node.click(options); break;
