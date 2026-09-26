@@ -8,6 +8,7 @@ on:
       - 'references/**'
       - 'skills/**'
       - 'scripts/**'
+      - '!scripts/wiki/graph/data/**'
       - 'evals/companions/**'
       - 'companion-skills.json'
       - 'setup.sh'
