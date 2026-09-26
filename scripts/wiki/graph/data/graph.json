@@ -957,9 +957,15 @@
           "kind": "issue",
           "number": 96,
           "url": "https://github.com/jfusco/qa-team/issues/96"
+        },
+        {
+          "repository": "jfusco/qa-team",
+          "kind": "pull-request",
+          "number": 97,
+          "url": "https://github.com/jfusco/qa-team/pull/97"
         }
       ],
-      "bytes": 627,
+      "bytes": 661,
       "degree": 2,
       "x": -0.955189,
       "y": 0.295998,
