@@ -78,7 +78,13 @@ export class AgentBrowserDriver {
       ? [...prefix, verb, ...(value === undefined ? [] : [value]), ...suffix]
       : [verb, selector, ...(value === undefined ? [] : [value])], action.timeout_ms);
     switch (action.action) {
-      case 'navigate': await this.command(['open', targetUrl], action.timeout_ms); break;
+      case 'navigate':
+        await this.command(['open', targetUrl], action.timeout_ms);
+        // The native CLI can acknowledge `open` before the new document is
+        // observable. Snapshot provides the same readiness barrier used by
+        // accessibility checks without replaying the navigation.
+        await this.command(['snapshot'], action.timeout_ms);
+        break;
       case 'click': await run('click'); break;
       case 'fill': await run('fill', action.parameters.value); break;
       case 'select': await run('select', action.parameters.value); break;
