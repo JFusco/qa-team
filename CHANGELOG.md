@@ -1,3 +1,9 @@
+## [4.0.4](https://github.com/JFusco/qa-team/compare/v4.0.3...v4.0.4) (2026-09-26)
+
+### Bug Fixes
+
+* **actions:** skip companion readiness for wiki graphs ([bb2882a](https://github.com/JFusco/qa-team/commit/bb2882ab0f9391a0e9f3061447bc8b130351ae96))
+
 ## [4.0.3](https://github.com/JFusco/qa-team/compare/v4.0.2...v4.0.3) (2026-09-26)
 
 ### Bug Fixes
