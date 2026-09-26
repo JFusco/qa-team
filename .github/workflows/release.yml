@@ -85,8 +85,39 @@ jobs:
         if: steps.scope.outputs.substantive == 'true'
         run: pnpm run cms:certifications
 
+      - name: Adopt wiki-only main descendants
+        if: steps.scope.outputs.substantive == 'true'
+        env:
+          QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git fetch --no-tags origin main
+          latest="$(git rev-parse origin/main)"
+          if [ "$latest" = "$QUALITY_HEAD_SHA" ]; then
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$QUALITY_HEAD_SHA" "$latest"; then
+            echo "origin/main no longer descends from the tested revision." >&2
+            exit 1
+          fi
+          unexpected=false
+          while IFS= read -r path; do
+            case "$path" in
+              wiki/*|scripts/wiki/graph/data/graph.json) ;;
+              *)
+                echo "Untested main change blocks release: $path" >&2
+                unexpected=true
+                ;;
+            esac
+          done < <(git diff --name-only "$QUALITY_HEAD_SHA" "$latest")
+          if [ "$unexpected" = true ]; then
+            exit 1
+          fi
+          git checkout --detach "$latest"
+          echo "Release remains eligible from tested revision $QUALITY_HEAD_SHA; publishing from wiki-only descendant $latest." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create tag, changelog, version commit, and GitHub release
         if: steps.scope.outputs.substantive == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          HUSKY: '0'
         run: pnpm exec semantic-release
