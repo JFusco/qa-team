@@ -27,6 +27,14 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn("commitlint", commitlint)
         self.assertNotIn("contents: write", commitlint)
 
+        companion_evals = (ROOT / ".github/workflows/skill-evals.yml").read_text()
+        self.assertIn("      - 'scripts/**'", companion_evals)
+        self.assertIn("      - '!scripts/wiki/graph/data/**'", companion_evals)
+        self.assertLess(
+            companion_evals.index("      - 'scripts/**'"),
+            companion_evals.index("      - '!scripts/wiki/graph/data/**'"),
+        )
+
     def test_package_exposes_private_delivery_tooling(self) -> None:
         package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
         self.assertIs(package["private"], True)
