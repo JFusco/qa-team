@@ -36,32 +36,57 @@ jobs:
           QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: test "$(git rev-parse HEAD)" = "$QUALITY_HEAD_SHA"
 
+      - name: Classify tested revision
+        id: scope
+        env:
+          QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          substantive=false
+          while IFS= read -r path; do
+            case "$path" in
+              wiki/*|scripts/wiki/graph/data/graph.json) ;;
+              *) substantive=true ;;
+            esac
+          done < <(git diff-tree --no-commit-id --name-only -r --first-parent "$QUALITY_HEAD_SHA")
+          echo "substantive=$substantive" >> "$GITHUB_OUTPUT"
+          if [ "$substantive" != true ]; then
+            echo 'Wiki-only revisions are intentionally ineligible for release.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Setup Python
+        if: steps.scope.outputs.substantive == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
       - name: Setup Node
+        if: steps.scope.outputs.substantive == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "24.14.0"
 
       - name: Enable pnpm via Corepack
+        if: steps.scope.outputs.substantive == 'true'
         run: corepack enable && corepack prepare pnpm@10.33.0 --activate
 
       - name: Install dependencies
+        if: steps.scope.outputs.substantive == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Reject aggregated breaking-change bodies
+        if: steps.scope.outputs.substantive == 'true'
         run: pnpm run release:preflight
 
       - name: Verify release policy self-tests
+        if: steps.scope.outputs.substantive == 'true'
         run: pnpm run release:preflight:selftest
 
       - name: Verify live CMS certifications
+        if: steps.scope.outputs.substantive == 'true'
         run: pnpm run cms:certifications
 
       - name: Create tag, changelog, version commit, and GitHub release
+        if: steps.scope.outputs.substantive == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm exec semantic-release

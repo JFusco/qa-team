@@ -20,6 +20,8 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn("pull-requests: write", pr)
         self.assertIn("pnpm run pr:create", pr)
         self.assertIn("PR_BOT_TOKEN", pr)
+        self.assertIn("workflow_dispatch:", pr)
+        self.assertNotIn("\n  push:", pr)
         commitlint = (ROOT / ".github/workflows/commitlint.yml").read_text()
         self.assertIn("contents: read", commitlint)
         self.assertIn("commitlint", commitlint)
@@ -92,6 +94,10 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn("github.event.workflow_run.head_branch == 'main'", workflow)
         self.assertIn("ref: ${{ github.event.workflow_run.head_sha }}", workflow)
         self.assertIn("QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}", workflow)
+        self.assertIn("git diff-tree --no-commit-id --name-only -r --first-parent", workflow)
+        self.assertIn("wiki/*|scripts/wiki/graph/data/graph.json", workflow)
+        self.assertIn("id: scope", workflow)
+        self.assertEqual(8, workflow.count("if: steps.scope.outputs.substantive == 'true'"))
         self.assertNotIn("pnpm run verify:ci", workflow)
         self.assertNotIn("playwright install", workflow)
         self.assertIn("contents: write", workflow)
@@ -101,9 +107,9 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn('npmPublish: false', release_config)
         self.assertIn('@semantic-release/github', release_config)
 
-    def test_quality_runs_complete_verification_in_parallel_lanes(self) -> None:
+    def test_quality_runs_complete_verification_with_budgeted_lanes(self) -> None:
         workflow = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
-        for job in ("static:", "unit:", "integration:", "browser:", "quality:"):
+        for job in ("scope:", "core:", "browser:", "quality:"):
             self.assertIn(f"  {job}", workflow)
         for command in (
             "pnpm run lint:python",
@@ -118,13 +124,12 @@ class DeliveryGateTests(unittest.TestCase):
         ):
             self.assertEqual(1, workflow.count(command), command)
         self.assertEqual(1, workflow.count("playwright install"))
-        self.assertIn("shard: [1, 2, 3]", workflow)
-        self.assertIn(
-            "run: pnpm run test:integration --shard-index ${{ matrix.shard }} --shard-count 3",
-            workflow,
-        )
-        self.assertIn("needs: [static, unit, integration, browser]", workflow)
+        self.assertNotIn("shard: [1, 2, 3]", workflow)
+        self.assertIn("run: pnpm run test:integration", workflow)
+        self.assertIn("needs: [scope, core, browser]", workflow)
         self.assertIn("name: quality (3.13)", workflow)
+        self.assertIn("wiki/*|scripts/wiki/graph/data/graph.json", workflow)
+        self.assertIn("github.event.pull_request.draft", workflow)
         self.assertNotIn("pnpm run verify:ci", workflow)
 
     def test_shards_cover_a_suite_once_without_overlap(self) -> None:

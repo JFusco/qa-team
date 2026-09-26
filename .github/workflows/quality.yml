@@ -3,6 +3,7 @@ name: Quality
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   workflow_dispatch: {}
@@ -19,12 +20,65 @@ env:
   PLAYWRIGHT_BROWSERS_PATH: "0"
 
 jobs:
-  static:
-    name: static (3.13)
+  scope:
+    name: verification scope
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+      - name: Classify verification scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_DRAFT: ${{ github.event.pull_request.draft || false }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE_SHA: ${{ github.event.before || '' }}
+        run: |
+          full=true; reason='manual dispatch'
+          if [ "$EVENT_NAME" = 'pull_request' ] && [ "$PR_DRAFT" = 'true' ]; then
+            full=false; reason='draft pull request'
+          elif [ "$EVENT_NAME" = 'pull_request' ] || [ "$EVENT_NAME" = 'push' ]; then
+            if [ "$EVENT_NAME" = 'push' ]; then BASE_SHA="$BEFORE_SHA"; fi
+            if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = '0000000000000000000000000000000000000000' ] || ! git cat-file -e "${BASE_SHA}^{commit}"; then
+              echo 'full=true' >> "$GITHUB_OUTPUT"; echo 'reason=change range unavailable' >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            full=false; reason='wiki-only change'
+            changed_files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+            while IFS= read -r file; do
+              case "$file" in wiki/*|scripts/wiki/graph/data/graph.json) ;; *) full=true; reason='substantive change'; break ;; esac
+            done <<< "$changed_files"
+            if [ -z "$changed_files" ]; then full=true; reason='empty change set'; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+      - name: Lightweight verification
+        if: steps.scope.outputs.full != 'true'
+        run: |
+          echo "Full suite skipped: ${{ steps.scope.outputs.reason }}"
+          node scripts/wiki/check.cjs
+
+  core:
+    name: static, unit, and integration (3.13)
+    if: needs.scope.outputs.full == 'true'
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -47,61 +101,21 @@ jobs:
           pnpm run cms:catalog &&
           pnpm run validate:skill &&
           pnpm run wiki:check
-
-  unit:
-    name: unit (3.13)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.14.0"
-      - name: Enable declared pnpm via Corepack
-        run: corepack enable && corepack install
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
       - name: Run unit tests
         run: pnpm run test:unit
-
-  integration:
-    name: integration ${{ matrix.shard }}/3 (3.13)
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24.14.0"
-      - name: Enable declared pnpm via Corepack
-        run: corepack enable && corepack install
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
       - name: Run integration tests
-        run: pnpm run test:integration --shard-index ${{ matrix.shard }} --shard-count 3
+        run: pnpm run test:integration
 
   browser:
     name: browser (3.13)
+    if: needs.scope.outputs.full == 'true'
+    needs: scope
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
@@ -124,15 +138,23 @@ jobs:
   quality:
     name: quality (3.13)
     if: ${{ always() }}
-    needs: [static, unit, integration, browser]
+    needs: [scope, core, browser]
     runs-on: ubuntu-latest
     steps:
-      - name: Require every Quality lane
-        if: >-
-          needs.static.result != 'success' ||
-          needs.unit.result != 'success' ||
-          needs.integration.result != 'success' ||
-          needs.browser.result != 'success'
-        run: exit 1
-      - name: Accept successful Quality lanes
-        run: echo "All Quality lanes passed."
+      - name: Require the selected Quality lanes
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          FULL: ${{ needs.scope.outputs.full }}
+          CORE_RESULT: ${{ needs.core.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          if [ "$SCOPE_RESULT" != 'success' ]; then echo "Scope ended as $SCOPE_RESULT"; exit 1; fi
+          if [ "$FULL" = 'true' ] && { [ "$CORE_RESULT" != 'success' ] || [ "$BROWSER_RESULT" != 'success' ]; }; then
+            echo "Full verification incomplete: core=$CORE_RESULT browser=$BROWSER_RESULT"
+            exit 1
+          fi
+          if [ "$FULL" != 'true' ] && { [ "$CORE_RESULT" != 'skipped' ] || [ "$BROWSER_RESULT" != 'skipped' ]; }; then
+            echo "Unexpected lightweight results: core=$CORE_RESULT browser=$BROWSER_RESULT"
+            exit 1
+          fi
+          echo "Quality passed with full=$FULL (${{ needs.scope.outputs.reason }})."
