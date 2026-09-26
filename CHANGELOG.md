@@ -1,3 +1,12 @@
+## [4.0.2](https://github.com/JFusco/qa-team/compare/v4.0.1...v4.0.2) (2026-09-26)
+
+### Bug Fixes
+
+* **automation:** preserve wiki attribution and cleanup checks [skip release] ([#101](https://github.com/JFusco/qa-team/issues/101)) ([f74f8e1](https://github.com/JFusco/qa-team/commit/f74f8e1cbfc4b0b2a1431ba8bf55e3b35f06545b))
+* **ci:** preserve required main verification [skip release] ([c2378a2](https://github.com/JFusco/qa-team/commit/c2378a23cb2e812447bd8230ebc5770d9f354ff9))
+* **release:** tolerate wiki-only main advances ([1f470f9](https://github.com/JFusco/qa-team/commit/1f470f94520211fa3dbc784da19ec0d279736c3f))
+* **wiki:** handle large reconciliation responses ([#99](https://github.com/JFusco/qa-team/issues/99)) ([c514e59](https://github.com/JFusco/qa-team/commit/c514e594697c82c7a1633844c4794d8ffb84fb61))
+
 ## [4.0.1](https://github.com/JFusco/qa-team/compare/v4.0.0...v4.0.1) (2026-09-24)
 
 ### Bug Fixes
