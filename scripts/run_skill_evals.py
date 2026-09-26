@@ -710,6 +710,16 @@ def cleanup_trial_processes(
     return cleanup_confirmed and tracker.confirmed and not remaining
 
 
+def confirm_trial_cleanup(
+    process: subprocess.Popen, process_group: int, tracker: TrialProcessTracker,
+    fingerprint: SandboxFingerprint | None = None,
+) -> bool:
+    """Recheck the same bounded teardown proof after a transient false result."""
+    if cleanup_trial_processes(process, process_group, tracker, fingerprint):
+        return True
+    return cleanup_trial_processes(process, process_group, tracker, fingerprint)
+
+
 def tool_id(event: dict[str, Any]) -> list[str]:
     """Count started calls once; completed events do not count a second time."""
     if event.get("type") == "item.started":
@@ -1092,7 +1102,7 @@ def run_process(
             while len(ended) < 2:
                 if process.poll() is not None and not parent_exit_cleanup_attempted:
                     parent_exit_cleanup_attempted = True
-                    cleanup_confirmed = cleanup_trial_processes(
+                    cleanup_confirmed = confirm_trial_cleanup(
                         process, process_group, process_tracker, fingerprint,
                     )
                     if not cleanup_confirmed:
@@ -1137,7 +1147,7 @@ def run_process(
                     status, reason = "timed-out", "wall-clock-budget-exhausted"
     finally:
         try:
-            cleanup_confirmed = cleanup_trial_processes(
+            cleanup_confirmed = confirm_trial_cleanup(
                 process, process_group, process_tracker, fingerprint,
             ) and cleanup_confirmed
         finally:

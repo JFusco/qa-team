@@ -20,7 +20,7 @@ from scripts.run_skill_evals import (
     _bounded_pid_list, _create_git_object_probe, _fingerprint_decisions,
     _process_record, _recover_stopped_fingerprint_processes,
     _sandbox_denials, _signal_identity, affected_skills, aggregate, case_operations,
-    cleanup_fingerprinted_processes, create_sandbox_fingerprint, grade,
+    cleanup_fingerprinted_processes, confirm_trial_cleanup, create_sandbox_fingerprint, grade,
     git_isolation_layout, host_command, isolation_prefix, load_cases, main,
     redact_text, run_host_version_preflight, run_process, runtime_blocker, sandbox_fingerprint_policy,
     session_cleanup_errors, tool_id, child_environment,
@@ -375,6 +375,23 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual("failed", result["status"])
         self.assertEqual("process-cleanup-not-confirmed", result["reason"])
         self.assertEqual("failed", result["process_cleanup"])
+
+    def test_cleanup_confirmation_rechecks_only_a_transient_failure(self):
+        process = object()
+        tracker = object()
+        with patch(
+            "scripts.run_skill_evals.cleanup_trial_processes",
+            side_effect=[False, True],
+        ) as cleanup:
+            self.assertTrue(confirm_trial_cleanup(process, 123, tracker))
+        self.assertEqual(2, cleanup.call_count)
+
+        with patch(
+            "scripts.run_skill_evals.cleanup_trial_processes",
+            side_effect=[False, False],
+        ) as cleanup:
+            self.assertFalse(confirm_trial_cleanup(process, 123, tracker))
+        self.assertEqual(2, cleanup.call_count)
 
     def test_live_process_introspection_zero_result_fails_closed(self):
         class UnavailableLibproc:
