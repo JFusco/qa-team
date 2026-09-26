@@ -474,9 +474,11 @@ class TrialProcessTracker:
 
 
 _PROCESS_GATE_LAUNCHER = """
+import ctypes
 import json
 import os
 import sys
+import time
 
 gate = int(sys.argv[1])
 command = json.loads(sys.argv[2])
@@ -484,6 +486,23 @@ released = os.read(gate, 1)
 os.close(gate)
 if released != b"1":
     raise SystemExit(125)
+
+# Linux reparents an exited trial's detached descendants immediately. Make the
+# trusted launcher their subreaper and keep it alive across several tracker
+# scans so a child that calls setsid() cannot disappear from the ancestry tree
+# between its parent's exit and cleanup. Production macOS runs use the stronger
+# inherited Seatbelt fingerprint; this closes the portable Linux fallback race.
+if sys.platform.startswith("linux"):
+    library = ctypes.CDLL(None, use_errno=True)
+    if library.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise OSError(ctypes.get_errno(), "process-subreaper-unavailable")
+    child = os.fork()
+    if child == 0:
+        os.execvpe(command[0], command, os.environ)
+    _, status = os.waitpid(child, 0)
+    time.sleep(0.05)
+    raise SystemExit(os.waitstatus_to_exitcode(status))
+
 os.execvpe(command[0], command, os.environ)
 """
 
