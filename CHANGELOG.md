@@ -1,3 +1,9 @@
+## [4.0.3](https://github.com/JFusco/qa-team/compare/v4.0.2...v4.0.3) (2026-09-26)
+
+### Bug Fixes
+
+* **automation:** stabilize wiki journals and Linux cleanup ([a999b3e](https://github.com/JFusco/qa-team/commit/a999b3e2a8d8b08d8b99b7c9c853d373d4dacdd0))
+
 ## [4.0.2](https://github.com/JFusco/qa-team/compare/v4.0.1...v4.0.2) (2026-09-26)
 
 ### Bug Fixes
