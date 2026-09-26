@@ -148,7 +148,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     def test_wall_clock_and_tool_budgets_stop_process(self):
         result, _ = self.run_fake("import time; time.sleep(10)", timeout=0.1)
-        self.assertEqual("timed-out", result["status"])
+        self.assertEqual("timed-out", result["status"], result)
         event = {"type": "item.started", "item": {"type": "command_execution", "id": "one"}}
         result, _ = self.run_fake(f"import time; print({json.dumps(json.dumps(event))}, flush=True); time.sleep(10)", max_tools=0)
         self.assertEqual("tool-call-budget-exhausted", result["reason"])
@@ -162,7 +162,7 @@ class SkillEvaluationTests(unittest.TestCase):
         )
         result, trace = self.run_fake(code, timeout=8)
         child_pid = next(json.loads(line)["child_pid"] for line in trace.splitlines() if line.startswith('{'))
-        self.assertEqual("finished", result["status"])
+        self.assertEqual("finished", result["status"], result)
         self.assertEqual("complete", result["process_cleanup"])
         for _ in range(50):
             try:
@@ -379,19 +379,21 @@ class SkillEvaluationTests(unittest.TestCase):
     def test_cleanup_confirmation_rechecks_only_a_transient_failure(self):
         process = object()
         tracker = object()
-        with patch(
+        with patch("scripts.run_skill_evals.time.sleep") as pause, patch(
             "scripts.run_skill_evals.cleanup_trial_processes",
-            side_effect=[False, True],
+            side_effect=[False, False, True],
         ) as cleanup:
             self.assertTrue(confirm_trial_cleanup(process, 123, tracker))
-        self.assertEqual(2, cleanup.call_count)
+        self.assertEqual(3, cleanup.call_count)
+        self.assertEqual([(0.05,), (0.1,)], [row.args for row in pause.call_args_list])
 
-        with patch(
+        with patch("scripts.run_skill_evals.time.sleep") as pause, patch(
             "scripts.run_skill_evals.cleanup_trial_processes",
-            side_effect=[False, False],
+            return_value=False,
         ) as cleanup:
             self.assertFalse(confirm_trial_cleanup(process, 123, tracker))
-        self.assertEqual(2, cleanup.call_count)
+        self.assertEqual(4, cleanup.call_count)
+        self.assertEqual(3, pause.call_count)
 
     def test_live_process_introspection_zero_result_fails_closed(self):
         class UnavailableLibproc:

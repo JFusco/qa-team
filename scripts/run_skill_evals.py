@@ -714,10 +714,13 @@ def confirm_trial_cleanup(
     process: subprocess.Popen, process_group: int, tracker: TrialProcessTracker,
     fingerprint: SandboxFingerprint | None = None,
 ) -> bool:
-    """Recheck the same bounded teardown proof after a transient false result."""
-    if cleanup_trial_processes(process, process_group, tracker, fingerprint):
-        return True
-    return cleanup_trial_processes(process, process_group, tracker, fingerprint)
+    """Allow bounded kernel convergence while repeating the exact teardown proof."""
+    for delay_seconds in (0, 0.05, 0.1, 0.2):
+        if delay_seconds:
+            time.sleep(delay_seconds)
+        if cleanup_trial_processes(process, process_group, tracker, fingerprint):
+            return True
+    return False
 
 
 def tool_id(event: dict[str, Any]) -> list[str]:
