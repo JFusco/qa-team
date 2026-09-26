@@ -7,4 +7,6 @@ pr: https://github.com/JFusco/qa-team/pull/97
 ---
 # Reduce Actions work and add wiki recovery
 
+Hosted merge testing showed that API authentication did not configure Git after checkout. Both wiki bot workflows now give `actions/checkout` the validated `PR_BOT_TOKEN`, so review branches can be pushed without expanding workflow permissions.
+
 Weekly maintenance replaces the daily wiki schedule and adds dependency-free batch replay with REST review-PR updates. The Quality workflow combines static, unit, and integration checks into one core job, retains the browser lane and final gate, and uses lightweight validation for drafts and true wiki-only changes. Strict frontmatter validation now covers every wiki page.
