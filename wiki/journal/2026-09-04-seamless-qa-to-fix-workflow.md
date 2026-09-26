@@ -4,8 +4,8 @@ topics:
   - qa-team-architecture
 plans:
   - 2026-09-04-seamless-qa-to-fix-workflow-ac5064725d.md
-issue: "https://github.com/JFusco/qa-team/issues/7"
-issues: ["https://github.com/JFusco/qa-team/issues/7", "https://github.com/jfusco/qa-team/issues/7"]
+issue: "https://github.com/jfusco/qa-team/issues/7"
+issues: ["https://github.com/jfusco/qa-team/issues/7"]
 ---
 # Seamless QA-to-fix workflow
 

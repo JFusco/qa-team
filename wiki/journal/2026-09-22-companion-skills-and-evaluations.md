@@ -3,6 +3,8 @@ title: Companion skills, browser adapters, and focused evaluations
 date: 2026-09-22
 topics: [companion-skills-and-evaluations]
 plans: [2026-09-22-integrate-browser-session-and-diagnostic-skills-into-qa-team-13525a4e2d.md]
+issue: "https://github.com/jfusco/qa-team/issues/88"
+issues: ["https://github.com/jfusco/qa-team/issues/88"]
 ---
 
 # Companion skills, browser adapters, and focused evaluations

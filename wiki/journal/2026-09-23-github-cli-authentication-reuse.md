@@ -2,6 +2,8 @@
 slug: github-cli-authentication-reuse
 topics: [qa-team-architecture]
 plans: [2026-09-23-reuse-saved-github-cli-authentication-41b328996c.md]
+issue: "https://github.com/jfusco/qa-team/issues/92"
+issues: ["https://github.com/jfusco/qa-team/issues/92"]
 ---
 # Reuse saved GitHub CLI authentication
 

@@ -4,8 +4,8 @@ topics:
   - qa-team-architecture
 plans:
   - 2026-09-04-required-playwright-screenshot-evidence-contract-1c8194d859.md
-issue: "https://github.com/JFusco/qa-team/issues/10"
-issues: ["https://github.com/JFusco/qa-team/issues/10"]
+issue: "https://github.com/jfusco/qa-team/issues/10"
+issues: ["https://github.com/jfusco/qa-team/issues/10"]
 ---
 # Required Playwright screenshot evidence
 

@@ -2,8 +2,8 @@
 slug: project-neutral-jira-bug-fields
 topics: [jira-ticket-delivery, qa-team-architecture]
 plans: [2026-09-16-make-jira-bug-fields-project-neutral-8bdeae6a20.md]
-issue: "https://github.com/JFusco/qa-team/issues/79"
-issues: ["https://github.com/JFusco/qa-team/issues/79"]
+issue: "https://github.com/jfusco/qa-team/issues/79"
+issues: ["https://github.com/jfusco/qa-team/issues/79"]
 ---
 # Project-neutral Jira Bug fields
 
