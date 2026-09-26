@@ -2,8 +2,8 @@
 slug: canonical-github-issue-creator
 topics: [qa-team-architecture]
 plans: [2026-09-16-canonicalize-and-harden-github-issue-creator-f56df740b6.md]
-issue: "https://github.com/JFusco/qa-team/issues/79"
-issues: ["https://github.com/JFusco/qa-team/issues/79"]
+issue: "https://github.com/jfusco/qa-team/issues/79"
+issues: ["https://github.com/jfusco/qa-team/issues/79"]
 ---
 # Canonical GitHub issue creator
 
