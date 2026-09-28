@@ -1840,13 +1840,13 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_pr_body.py": {
-    "mtime": 1790618931.0731468,
-    "ast_hash": "612765e485b6a7fe4d06124c36fbcf36",
+    "mtime": 1790620597.039016,
+    "ast_hash": "2364f9ad62c17298b6e515681d100c13",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_release_notes.py": {
-    "mtime": 1790618931.0741355,
-    "ast_hash": "f0de9b0b3a959667f6a6f52db046529e",
+    "mtime": 1790620597.1037736,
+    "ast_hash": "ea0ace862f7a2866ad2411fc05c66a2c",
     "semantic_hash": ""
   },
   "scripts/validate_pr_body.cjs": {
