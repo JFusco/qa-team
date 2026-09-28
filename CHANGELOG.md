@@ -1,3 +1,31 @@
+# Release 4.0.5
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 7 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **release:** classify substantive merge commits (`c2ee0c7`)
+
+## Other changes
+
+- Merge pull request #112 from JFusco/codex/111-standardize-git-delivery (`c9b4003`)
+- Merge pull request #113 from JFusco/bot/wiki-sync/112 (`1574983`)
+- Merge pull request #115 from JFusco/codex/114-classify-release-merges (`8a96c43`)
+- **graph:** refresh repository map (`62a9d54`)
+- **tooling:** standardize git delivery (`33a1d08`)
+- **wiki:** reconcile PR #109 (`a408460`)
+- **wiki:** reconcile merged PR #112 [skip release] (`1cc7a17`)
+
 ## [4.0.4](https://github.com/JFusco/qa-team/compare/v4.0.3...v4.0.4) (2026-09-26)
 
 ### Bug Fixes
