@@ -1,7 +1,8 @@
 ---
 topics: [qa-team-architecture]
 plans: [2026-09-28-standardize-deterministic-git-delivery-d9459693bc.md, 2026-09-28-deterministic-release-cycle-notes-2201697554.md]
-issue: "https://github.com/JFusco/qa-team/issues/111"
+issue: 'https://github.com/jfusco/qa-team/issues/111'
+issues: ['https://github.com/jfusco/qa-team/issues/111']
 ---
 
 # Standardize deterministic Git delivery
