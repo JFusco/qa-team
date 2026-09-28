@@ -182,6 +182,7 @@ The release preflight accepts a recognized breaking footer only when its convent
 
 ## Decisions
 
+- 2026-09-28 — Release scope for a successful Quality merge commit is derived from the exact first-parent diff (`<merge>^1..<merge>`), so substantive pull requests publish while wiki-only reconciliation remains release-ineligible. See [Release merge classification](../journal/2026-09-28-release-merge-classification.md) and [issue #114](https://github.com/JFusco/qa-team/issues/114).
 - 2026-09-28 — Standardized issue-first delivery, standalone Commitlint, deterministic PR-body validation, and the `BOT_TOKEN` secret name while stopping agent delivery before merge ([issue #111](https://github.com/JFusco/qa-team/issues/111)).
 - 2026-09-23 — The exact-tab Playwright host fences popup document requests before frame creation, represents missing text/value targets as explicit absence, and drains bounded browser anomalies across action boundaries. See [Browser scope and evidence boundaries](../journal/2026-09-23-browser-scope-and-evidence-boundaries.md).
 - 2026-09-13 — A bounded process-local cache may skip repeated deep validation of identical sealed public memory artifacts after every call re-verifies the seal and matches the exact context digest. See [Sealed memory validation cache](../journal/2026-09-13-sealed-memory-validation-cache.md).

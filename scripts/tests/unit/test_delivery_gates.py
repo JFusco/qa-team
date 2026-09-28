@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -93,7 +95,11 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn("github.event.workflow_run.head_branch == 'main'", workflow)
         self.assertIn("ref: ${{ github.event.workflow_run.head_sha }}", workflow)
         self.assertIn("QUALITY_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}", workflow)
-        self.assertIn("git diff-tree --no-commit-id --name-only -r --first-parent", workflow)
+        self.assertIn(
+            'git diff --name-only "${QUALITY_HEAD_SHA}^1" "$QUALITY_HEAD_SHA"',
+            workflow,
+        )
+        self.assertNotIn("git diff-tree", workflow)
         self.assertIn("wiki/*|scripts/wiki/graph/data/graph.json", workflow)
         self.assertIn("id: scope", workflow)
         self.assertIn("name: Adopt wiki-only main descendants", workflow)
@@ -113,6 +119,61 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIn('@semantic-release/github', release_config)
         self.assertIn('./scripts/semantic-release-notes.cjs', release_config)
         self.assertNotIn('@semantic-release/release-notes-generator', release_config)
+
+    def test_release_scope_uses_the_exact_merge_first_parent_diff(self) -> None:
+        def git(repository: Path, *args: str) -> str:
+            return subprocess.run(
+                ["git", *args],
+                cwd=repository,
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            ).stdout.strip()
+
+        def changed_paths(repository: Path, revision: str) -> list[str]:
+            output = git(repository, "diff", "--name-only", f"{revision}^1", revision)
+            return output.splitlines() if output else []
+
+        def is_substantive(paths: list[str]) -> bool:
+            return any(
+                not (
+                    path.startswith("wiki/")
+                    or path == "scripts/wiki/graph/data/graph.json"
+                )
+                for path in paths
+            )
+
+        with tempfile.TemporaryDirectory(prefix="qa-team-release-scope-") as temporary:
+            repository = Path(temporary)
+            git(repository, "init", "--initial-branch=main")
+            git(repository, "config", "user.name", "QA Team Test")
+            git(repository, "config", "user.email", "qa-team@example.invalid")
+            (repository / "README.md").write_text("base\n", encoding="utf-8")
+            git(repository, "add", "README.md")
+            git(repository, "commit", "-m", "chore: initialize fixture")
+
+            git(repository, "switch", "-c", "substantive")
+            (repository / "src").mkdir()
+            (repository / "src" / "feature.py").write_text("enabled = True\n", encoding="utf-8")
+            git(repository, "add", "src/feature.py")
+            git(repository, "commit", "-m", "fix(release): add substantive fixture")
+            git(repository, "switch", "main")
+            git(repository, "merge", "--no-ff", "substantive", "-m", "Merge substantive fixture")
+            substantive_merge = git(repository, "rev-parse", "HEAD")
+            self.assertEqual(["src/feature.py"], changed_paths(repository, substantive_merge))
+            self.assertTrue(is_substantive(changed_paths(repository, substantive_merge)))
+
+            git(repository, "switch", "-c", "wiki-only")
+            (repository / "wiki").mkdir()
+            (repository / "wiki" / "journal.md").write_text("record\n", encoding="utf-8")
+            git(repository, "add", "wiki/journal.md")
+            git(repository, "commit", "-m", "docs(wiki): add fixture journal")
+            git(repository, "switch", "main")
+            git(repository, "merge", "--no-ff", "wiki-only", "-m", "Merge wiki fixture")
+            wiki_merge = git(repository, "rev-parse", "HEAD")
+            self.assertEqual(["wiki/journal.md"], changed_paths(repository, wiki_merge))
+            self.assertFalse(is_substantive(changed_paths(repository, wiki_merge)))
 
     def test_quality_runs_complete_verification_with_budgeted_lanes(self) -> None:
         workflow = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")
