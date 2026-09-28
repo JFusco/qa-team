@@ -14,17 +14,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class DeliveryGateTests(unittest.TestCase):
-    def test_pr_and_commitlint_keep_their_authority_boundaries(self) -> None:
-        pr = (ROOT / ".github/workflows/pr.yml").read_text()
-        self.assertIn("contents: read", pr)
-        self.assertIn("pull-requests: write", pr)
-        self.assertIn("pnpm run pr:create", pr)
-        self.assertIn("PR_BOT_TOKEN", pr)
-        self.assertIn("workflow_dispatch:", pr)
-        self.assertNotIn("\n  push:", pr)
+    def test_pr_body_and_commitlint_keep_read_only_authority(self) -> None:
+        self.assertFalse((ROOT / ".github/workflows/pr.yml").exists())
         commitlint = (ROOT / ".github/workflows/commitlint.yml").read_text()
         self.assertIn("contents: read", commitlint)
         self.assertIn("commitlint", commitlint)
+        self.assertIn("pnpm run lint:pr", commitlint)
         self.assertNotIn("contents: write", commitlint)
 
         companion_evals = (ROOT / ".github/workflows/skill-evals.yml").read_text()
@@ -40,9 +35,8 @@ class DeliveryGateTests(unittest.TestCase):
         self.assertIs(package["private"], True)
         self.assertEqual("husky", package["scripts"]["prepare"])
         for script in (
-            "commit",
-            "pr:create",
             "lint:commit",
+            "lint:pr",
             "lint:commits:last",
             "release:dry",
             "release:preflight",
@@ -51,29 +45,26 @@ class DeliveryGateTests(unittest.TestCase):
             "cms:certifications",
         ):
             self.assertIn(script, package["scripts"])
+        self.assertNotIn("commit", package["scripts"])
+        self.assertNotIn("pr:create", package["scripts"])
         dependencies = package["devDependencies"]
-        self.assertEqual("2.7.0", dependencies["@verndale/ai-commit"])
-        self.assertEqual("^1.3.5", dependencies["@verndale/ai-pr"])
+        self.assertEqual("^20.5.3", dependencies["@commitlint/cli"])
+        self.assertEqual("^20.5.3", dependencies["@commitlint/config-conventional"])
         for dependency in (
             "husky",
-            "dotenv",
             "semantic-release",
             "@semantic-release/changelog",
             "@semantic-release/commit-analyzer",
             "@semantic-release/git",
             "@semantic-release/github",
             "@semantic-release/npm",
-            "@semantic-release/release-notes-generator",
         ):
             self.assertIn(dependency, dependencies)
 
-    def test_husky_hooks_preserve_exact_ai_commands_and_local_env(self) -> None:
+    def test_husky_hook_uses_standalone_commitlint(self) -> None:
+        self.assertFalse((ROOT / ".husky/prepare-commit-msg").exists())
         self.assertEqual(
-            '#!/usr/bin/env sh\npnpm exec ai-commit prepare-commit-msg "$1" "$2"\n',
-            (ROOT / ".husky/prepare-commit-msg").read_text(encoding="utf-8"),
-        )
-        self.assertEqual(
-            '#!/usr/bin/env sh\npnpm exec ai-commit lint --edit "$1"\n',
+            '#!/usr/bin/env sh\npnpm exec commitlint --config commitlint.config.cjs --edit "$1"\n',
             (ROOT / ".husky/commit-msg").read_text(encoding="utf-8"),
         )
         self.assertFalse((ROOT / ".githooks/pre-commit").exists())
@@ -82,7 +73,7 @@ class DeliveryGateTests(unittest.TestCase):
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
         self.assertIn(".env", ignored)
         self.assertIn(".env.local", ignored)
-        self.assertTrue((ROOT / ".env.example").is_file())
+        self.assertFalse((ROOT / ".env.example").exists())
 
     def test_release_workflow_publishes_the_exact_successful_quality_commit(self) -> None:
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
@@ -120,6 +111,8 @@ class DeliveryGateTests(unittest.TestCase):
         release_config = (ROOT / ".releaserc.cjs").read_text(encoding="utf-8")
         self.assertIn('npmPublish: false', release_config)
         self.assertIn('@semantic-release/github', release_config)
+        self.assertIn('./scripts/semantic-release-notes.cjs', release_config)
+        self.assertNotIn('@semantic-release/release-notes-generator', release_config)
 
     def test_quality_runs_complete_verification_with_budgeted_lanes(self) -> None:
         workflow = (ROOT / ".github/workflows/quality.yml").read_text(encoding="utf-8")

@@ -78,6 +78,10 @@ async function main() {
     (plugin) => Array.isArray(plugin) && plugin[0] === "@semantic-release/npm",
   );
   assert.equal(npmPlugin[1].npmPublish, false);
+  assert.ok(
+    releaseConfig.plugins.includes("./scripts/semantic-release-notes.cjs"),
+    "semantic-release must use deterministic local release notes",
+  );
   assert.equal(releaseConfig.branches[0], "main");
 
   process.stdout.write("PASS release policy and preflight self-tests.\n");

@@ -56,20 +56,17 @@ class HuskyHookParityTests(unittest.TestCase):
         shutil.copy2(PRE_COMMIT, hook)
         return repo, hook
 
-    def test_ai_commit_hooks_match_the_initializer_contract(self) -> None:
-        self.assertEqual(
-            (ROOT / ".husky" / "prepare-commit-msg").read_text(encoding="utf-8"),
-            '#!/usr/bin/env sh\npnpm exec ai-commit prepare-commit-msg "$1" "$2"\n',
-        )
+    def test_commit_message_hook_uses_standalone_commitlint(self) -> None:
+        self.assertFalse((ROOT / ".husky" / "prepare-commit-msg").exists())
         self.assertEqual(
             (ROOT / ".husky" / "commit-msg").read_text(encoding="utf-8"),
-            '#!/usr/bin/env sh\npnpm exec ai-commit lint --edit "$1"\n',
+            '#!/usr/bin/env sh\npnpm exec commitlint --config commitlint.config.cjs --edit "$1"\n',
         )
 
     def test_prepare_uses_husky_and_all_real_hooks_exist(self) -> None:
         package = (ROOT / "package.json").read_text(encoding="utf-8")
         self.assertIn('"prepare": "husky"', package)
-        for hook_name in ("prepare-commit-msg", "commit-msg", "pre-commit", "pre-push"):
+        for hook_name in ("commit-msg", "pre-commit", "pre-push"):
             with self.subTest(hook=hook_name):
                 self.assertTrue((ROOT / ".husky" / hook_name).is_file())
 
