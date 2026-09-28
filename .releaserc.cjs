@@ -16,10 +16,7 @@ module.exports = {
         },
       },
     ],
-    [
-      "@semantic-release/release-notes-generator",
-      { preset: "conventionalcommits", presetConfig: {} },
-    ],
+    "./scripts/semantic-release-notes.cjs",
     ["@semantic-release/npm", { npmPublish: false }],
     ["@semantic-release/changelog", { changelogFile: "CHANGELOG.md" }],
     [

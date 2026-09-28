@@ -24,6 +24,53 @@ The `## graphify` section above is the upstream block managed by `graphify codex
 - `.graphifyignore` excludes all Markdown, the root `/wiki/` history tree, generated wiki-graph data, agent/install mechanics, QA run artifacts, and the vendored Sigma viewer runtime so native updates preserve the code-only corpus and stay focused on maintained source and tooling. Maintained `scripts/wiki/` code stays in the map. The wiki graph under `scripts/wiki/graph/data/` remains authoritative for governed history.
 - When non-code sources such as documentation, PDFs, or images are intentionally part of the semantic graph, use the installed Graphify skill's `--update` flow; the Git sync path is AST-only and does not perform model-backed semantic extraction.
 
+## Git delivery flow
+
+For repository changes that include delivery, complete this sequence:
+
+1. Confirm the worktree is safe to switch, then switch to `main` and run
+   `git pull --ff-only` so the branch point is the current remote main.
+2. Create one actionable GitHub issue with the repository's canonical labels
+   using the `github-issue-creator` workflow, and read the saved issue back
+   before creating downstream artifacts.
+3. Create `codex/<issue-number>-<short-slug>` from that updated `main`.
+4. Implement only the issue scope, record substantive work in the wiki in the
+   same delivery, and run `pnpm run verify:ci`.
+5. Commit with a valid conventional message, then push the issue branch with
+   ordinary Git commands.
+6. Open a pull request with a conventional title and the canonical
+   `.github/pull_request_template.md` body. Keep its level-two headings exactly
+   once and in order; replace every placeholder with meaningful content,
+   include `Closes #<issue-number>`, record verification and risk/rollback,
+   and complete every required checkbox. Run `pnpm run lint:pr` before opening
+   the PR and read the saved PR back afterward.
+7. Stop after the pull request is open and verified. Never merge it, enable
+   auto-merge, delete the delivery branch, or close the issue as part of this
+   flow. Leave review and merging to the user.
+
+
+## Release cycle
+
+This repository creates private GitHub releases and does not publish to npm. A
+release begins only after the user merges a qualifying PR to `main`; the agent
+delivery flow above never merges, tags, versions, or publishes.
+
+- `scripts/semantic-release-notes.cjs` generates release notes from conventional
+  commits with `Summary`, `Breaking changes`, `Features`, `Fixes`, and
+  `Other changes` exactly once and in that order. Never hand-author, AI-generate,
+  or conditionally omit this structure.
+- Conventional commits determine the semantic version. Do not edit the package
+  version, changelog, release tag, or GitHub Release manually.
+- Before opening the PR, run `pnpm run release:preflight`,
+  `pnpm run release:preflight:selftest`, and `pnpm run verify:ci`.
+- After a user-authorized merge, the `Release` workflow runs only from a
+  successful `Quality` result for the tested main revision, skips wiki-only
+  revisions, and uses the repository's standard GitHub token. Do not add
+  release-note AI secrets or variables.
+- When asked to monitor a release, verify the immutable workflow revision,
+  release commit, tag, changelog, and GitHub Release. Inspect partial side
+  effects before any retry.
+
 <!-- wiki-skill:start -->
 ## Context wiki
 

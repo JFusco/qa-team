@@ -307,7 +307,7 @@ pnpm install --frozen-lockfile
 pnpm validate
 ```
 
-`pnpm install --frozen-lockfile` runs Husky's safe prepare step. The pre-commit hook first honors an executable legacy hook and then performs advisory wiki maintenance; pre-push honors its legacy hook and blocks on `pnpm run verify:push`. The exact ai-commit hooks optionally prepare a message and always lint it. `.env` and `.env.local` stay local; only `.env.example` is committed.
+`pnpm install --frozen-lockfile` runs Husky's safe prepare step. The pre-commit hook first honors an executable legacy hook and then performs advisory wiki maintenance; pre-push honors its legacy hook and blocks on `pnpm run verify:push`. The commit-message hook invokes standalone Commitlint. `.env` and `.env.local` stay local and are never committed.
 
 | Command | Purpose |
 | --- | --- |
@@ -322,14 +322,20 @@ pnpm validate
 | `pnpm run verify:push` | Run the fast tests and skill validation used by pre-push. |
 | `pnpm validate` | Run the full local repository validation. |
 | `pnpm run verify:ci` | Run the stable CI alias for full validation. |
-| `pnpm run commit` | Optionally generate a Conventional Commit message with ai-commit. |
-| `pnpm run pr:create` | Create or update a draft PR through ai-pr. |
 | `pnpm run lint:commit` / `pnpm run lint:commits:last` | Validate one message or the latest commit with the shared policy. |
 | `pnpm run release:preflight` | Reject aggregated breaking-change bodies before release analysis. |
 | `pnpm run release:preflight:selftest` | Verify feature, fix, revert, breaking, and non-release policy cases. |
 | `pnpm run release:dry` | Run semantic-release without publishing. |
 
-GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint` for PR delivery. Non-main, non-wiki branch pushes also run `Create or update PR / pr`, which creates a deterministic draft PR with `PR_BOT_TOKEN`; optional PR AI remains disabled unless explicitly configured. Main pushes run frozen install, pinned Chromium install, release preflight, full `verify:ci`, then private `semantic-release`: changelog, version files, release commit/tag, and GitHub Release only (`npmPublish: false`, with no npm token or OIDC). Branch protection remains repository-managed and is not changed by this project.
+GitHub Actions reports `Quality / quality` and `Commit message lint / commitlint`
+for PR delivery. Commitlint also validates the deterministic PR body. Delivery
+uses ordinary Git and GitHub commands and stops after opening the PR. Main pushes
+run frozen install, pinned Chromium install, release preflight, full `verify:ci`,
+then private `semantic-release`: changelog, version files, release commit/tag,
+and GitHub Release only (`npmPublish: false`, with no npm token or OIDC).
+Release notes always use the fixed Summary, Breaking changes, Features, Fixes,
+and Other changes sections generated from conventional commits. Branch
+protection remains repository-managed and is not changed by this project.
 
 See [the simplification execution record](docs/qa-execution-simplification.md) for current test boundaries, the scheduling measurement, and retained limitations.
 
