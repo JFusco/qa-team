@@ -47,7 +47,7 @@ jobs:
               wiki/*|scripts/wiki/graph/data/graph.json) ;;
               *) substantive=true ;;
             esac
-          done < <(git diff-tree --no-commit-id --name-only -r --first-parent "$QUALITY_HEAD_SHA")
+          done < <(git diff --name-only "${QUALITY_HEAD_SHA}^1" "$QUALITY_HEAD_SHA")
           echo "substantive=$substantive" >> "$GITHUB_OUTPUT"
           if [ "$substantive" != true ]; then
             echo 'Wiki-only revisions are intentionally ineligible for release.' >> "$GITHUB_STEP_SUMMARY"
