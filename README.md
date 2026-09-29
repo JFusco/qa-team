@@ -368,3 +368,23 @@ wiki/                       Durable project decisions and delivery history
 ## Project wiki
 
 The repository wiki records why the project changed; current behavior remains defined by the skill, references, and harness. Start with [the wiki index](wiki/INDEX.md).
+
+## Commit messages
+
+Use a specific scoped Conventional Commit, for example
+`fix(auth): reject expired reset tokens`. Begin the subject with an action verb
+and keep the subject at most 50 characters. Leave a blank line before an
+optional body; explain the reason, impact, or tradeoff when the diff alone does
+not make it clear. Wrap body and footer lines at 72 characters. Mark breaking
+changes with `!` or a `BREAKING CHANGE:` footer. Follow the repository's
+commitlint rules for allowed types and scopes. Avoid vague or ticket-only
+subjects.
+
+## Maintainer code map
+
+After the normal pnpm install and installing Graphify 0.9.36, run
+`graphify hook install` and verify with `graphify hook status`. The
+[repository-local Graphify skill](.agents/skills/graphify/SKILL.md) guides
+queries; native Git hooks refresh the existing shared code map. Use
+`PYTHONHASHSEED=0 graphify update .` after pulls or merges. The wiki retains
+history and decisions. No Graphify agent tool hooks are installed.
