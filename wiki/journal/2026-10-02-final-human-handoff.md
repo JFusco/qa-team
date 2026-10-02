@@ -1,7 +1,7 @@
 ---
 topics: [final-human-handoff]
-issues: ["https://github.com/JFusco/qa-team/issues/119"]
-issue: "https://github.com/JFusco/qa-team/issues/119"
+issues: ['https://github.com/jfusco/qa-team/issues/119']
+issue: 'https://github.com/jfusco/qa-team/issues/119'
 ---
 
 # Final human handoff
