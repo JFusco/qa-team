@@ -11,11 +11,13 @@ from ..core import (
     FINAL_PASS_WITH_ISSUES,
     HarnessError,
     atomic_write_json,
+    atomic_write_text,
     expect_object,
     read_json,
     seal_artifact,
     verify_artifact_seal,
 )
+from ..execution.result_handoff import render_final_report
 from ..memory import (
     finalize_run_learning,
     project_final_report_learning,
@@ -400,11 +402,14 @@ def finalize_command(args: Any, emit: Emit) -> int:
             )
         report = blocked_post_finalization_report(report, error, failure)
         atomic_write_json(args.out, report)
+    human_report = Path(args.out).with_name("final.md")
+    atomic_write_text(human_report, render_final_report(report))
     emit(
         {
             "ok": exit_code in {FINAL_PASS, FINAL_PASS_WITH_ISSUES, FINAL_FAIL},
             "command": "finalize",
             "output": str(args.out),
+            "human_report": str(human_report),
             "verdict": report["verdict"],
             "completion_status": report["completion_status"],
             "learning_status": report["learning"]["status"],

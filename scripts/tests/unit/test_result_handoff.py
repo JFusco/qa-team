@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from qa_harness_lib.core import HarnessError, result_file_lock, atomic_write_json, read_json
-from qa_harness_lib.execution.result_handoff import build_result_handoff
+from qa_harness_lib.execution.result_handoff import build_result_handoff, render_final_report
 
 
 def inputs():
@@ -36,6 +36,20 @@ def inputs():
 
 
 class ResultHandoffTests(unittest.TestCase):
+    def test_human_report_keeps_incomplete_run_visible(self):
+        handoff = build_result_handoff(*inputs())
+        report = {
+            "run_id": "qa-run", "verdict": "blocked", "completion_status": "incomplete",
+            "product_verdict": "pass", "qa_orchestration_status": "blocked",
+            "incomplete_reasons": ["handoff validation missing"], "result_handoff": handoff,
+        }
+        rendered = render_final_report(report)
+        self.assertEqual(rendered, render_final_report(report))
+        self.assertIn("Verdict: **blocked**", rendered)
+        self.assertIn("Completion: **incomplete**", rendered)
+        self.assertIn("handoff validation missing", rendered)
+        self.assertTrue(rendered.endswith(handoff["markdown"]))
+
     def test_ready_draft_and_actual_delivery_remain_distinct(self):
         report = build_result_handoff(*inputs())
         self.assertEqual(1, report["coverage"]["failed"])

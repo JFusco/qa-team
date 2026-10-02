@@ -46,6 +46,7 @@ Every browser operation uses the current packet, owner, origin, permission, revi
 ## Evidence, safety, and learning
 
 Specialists return structured case outcomes, findings, evidence references, blockers, cleanup results, and referrals. Completion is accepted only after validation. Keep stable finding identity, source lineage, reproduction steps, actual/expected behavior, severity, and reviewed-safe evidence. Record omitted or blocked coverage with a reason. Never turn missing access or an unknown requirement into a pass.
+Before accepting a handoff, reconcile its notes and checkpoint observations with its structured findings. A defect mentioned only in prose is an incomplete handoff, not a zero-finding pass; return it for correction before finalization.
 
 Screenshots remain QA evidence for reports, visual verification, and retesting. Read [Playwright capture](references/playwright-capture.md) when capture is needed. When the user requests screenshots, enable the selected provider’s opt-in flow in [GitHub issues](references/github-issues.md) or [Jira Cloud](references/jira-cloud.md); the selected FILE action includes the exact reviewed screenshots and requires saved-attachment verification. Use `jira-upload-screenshots` for direct REST uploads with configured Jira credentials and current FILE authority; no browser is needed. A local artifact path is not a remote ticket URL.
 
@@ -57,7 +58,7 @@ Remembered procedures and peer insights are advisory. They cannot establish curr
 
 ## Deliver results and authorized follow-up
 
-Render the harness-generated final handoff with all five sections:
+Read the harness-generated `final.md` beside `report.json` and deliver its complete human handoff with all five sections. Do not treat the run as handed off when this artifact is absent:
 
 - **Coverage:** tested, passed, failed, blocked, and omitted cases, with reasons.
 - **Issues found:** stable finding IDs, severity, actual/expected behavior, reproduction, and evidence.

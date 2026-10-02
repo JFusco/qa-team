@@ -339,6 +339,20 @@ def atomic_write_json(path: Path, value: Any, *, compact: bool = False) -> None:
             os.unlink(temporary)
 
 
+def atomic_write_text(path: Path, value: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(value)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def expect_object(value: Any, path: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         fail("expected an object", path)

@@ -188,3 +188,20 @@ def render_result_handoff(report: dict[str, Any]) -> str:
         lines.append("No tickets created.")
     lines += _screenshot_delivery(report["ticket_delivery"])
     return "\n".join(lines) + "\n"
+
+
+def render_final_report(report: dict[str, Any]) -> str:
+    """Project the sealed run outcome and existing five-section handoff for people."""
+    lines = [
+        "# QA final report", "",
+        f"Run: `{report['run_id']}`",
+        f"Verdict: **{report['verdict']}**",
+        f"Completion: **{report['completion_status']}**",
+        f"Product: {report['product_verdict']}",
+        f"QA orchestration: {report['qa_orchestration_status']}",
+    ]
+    reasons = report.get("incomplete_reasons") or []
+    if reasons:
+        lines += ["", "Incomplete reasons:"]
+        lines += [f"- {_text(reason)}" for reason in reasons]
+    return "\n".join(lines) + "\n\n" + report["result_handoff"]["markdown"]

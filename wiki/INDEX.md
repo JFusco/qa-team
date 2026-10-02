@@ -4,6 +4,7 @@ This wiki is the durable project record for decisions, executed plans, and subst
 
 - [Workflow reuse and effort](./topics/workflow-reuse-and-effort.md) — reduce repeated authoring while preserving fresh QA.
 - [Companion skills and evaluations](./topics/companion-skills-and-evaluations.md) — scoped browser expertise, one orchestration authority, and independent behavioral checks.
+- [Final human handoff](./topics/final-human-handoff.md) — readable final report from accepted QA artifacts, with incomplete outcomes visible.
 - [Browser scope and evidence boundaries](./journal/2026-09-23-browser-scope-and-evidence-boundaries.md) — popup fencing, explicit absence, and bounded cross-action anomalies.
 
 ## Start here
