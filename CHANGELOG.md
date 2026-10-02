@@ -1,3 +1,26 @@
+# Release 4.0.6
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 2 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **handoff:** write final QA report (`899c04a`)
+
+## Other changes
+
+- Merge pull request #120 from JFusco/codex/119-final-handoff (`7c2f9be`)
+- **tooling:** standardize commits and Graphify (#117) (`53768f3`)
+
 # Release 4.0.5
 
 ## Summary
