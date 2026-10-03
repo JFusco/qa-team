@@ -58,7 +58,7 @@ Remembered procedures and peer insights are advisory. They cannot establish curr
 
 ## Deliver results and authorized follow-up
 
-Read the harness-generated `final.md` beside `report.json` and deliver its complete human handoff with all five sections. Do not treat the run as handed off when this artifact is absent:
+Read the harness-generated `final.md` beside `report.json`. In the final chat response, paste the complete generated Markdown inline without paraphrasing or omitting its verdict or any of the five sections, then link the saved `final.md` as the durable copy. A summary or artifact link alone is an incomplete handoff. Preserve the generated statuses and finding dispositions; do not present blocked or incomplete work as a pass. Do not treat the run as handed off when `final.md` is absent:
 
 - **Coverage:** tested, passed, failed, blocked, and omitted cases, with reasons.
 - **Issues found:** stable finding IDs, severity, actual/expected behavior, reproduction, and evidence.
