@@ -1,7 +1,7 @@
 ---
 topics: [final-human-handoff]
-issues: ["https://github.com/JFusco/qa-team/issues/122"]
-issue: "https://github.com/JFusco/qa-team/issues/122"
+issues: ['https://github.com/jfusco/qa-team/issues/122']
+issue: 'https://github.com/jfusco/qa-team/issues/122'
 ---
 
 # Deliver the final QA report inline
