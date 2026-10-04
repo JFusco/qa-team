@@ -11,6 +11,8 @@ Discovery does not use post-plan ownership. Three rounds and four operations per
 
 Read-only workflow execution preserves requirement-sourced expectations and allows exact observed-anchor activation with a current href check. Direct navigation never proves a requested link activation. Planning receives a separate prefilled template; the Lead must complete its remaining input responsibilities without changing accepted discovery or workflows.
 
+Post-discovery answers may advance the intake by one revision with the exact sealed predecessor at `intake.previous.json`. A sealed discovery resource accepts the current intake or that lineage-validated immediate predecessor; new resource input must match the current intake. Packet/source bindings, target checks and the current origin boundary still apply. The separate planning template refreshes atomically from the latest intake and accepted result only when its bytes change, preserving current answers while keeping `plan-input.json` author-owned.
+
 The coordinated consumer candidate remains a draft until the upstream release is available and its immutable release commit replaces the candidate pin. Native and worker fixtures establish local behavior, not provider timing or completion of the cancelled live run.
 
 Related issue: [JFusco/qa-team#125](https://github.com/JFusco/qa-team/issues/125), coordinated with [JFusco/qa-operations#177](https://github.com/JFusco/qa-operations/issues/177).

@@ -13,9 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
 import qa_harness as qh
 from qa_harness_lib.cli.mapper_discovery_commands import apply_mapper_draft
-from qa_harness_lib.orchestration.mapper_discovery import ROOT, load_resource, packet_context, read_native, round_path, write_native
+from qa_harness_lib.orchestration.mapper_discovery import ROOT, load_resource, packet_context, read_native, round_path, validate_resource, write_native
 from qa_harness_lib.orchestration.mapper_discovery_executor import execute_mapper_discovery
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
+from scripts.tests.unit.test_intake_contract import affected_targets, intake_question
 from scripts.tests.unit.test_memory_cli import initialize_run_for_plan, run_cli
 from scripts.tests.unit.mapper_discovery_fixture import execute_round, prepare_resource, submit_draft
 
@@ -75,6 +76,87 @@ class MapperDiscoveryTests(unittest.TestCase):
         self.assertEqual(template["contract"]["discovery"], result["discovery"])
         self.assertEqual(template["workflows"], result["workflows"])
         self.assertFalse((self.run / "plan-input.json").exists())
+
+    def test_post_discovery_intake_revision_preserves_authority_and_refreshes_template(self):
+        result = self.complete()
+        context = packet_context(self.run)
+        receipt = qh.build_mapper_validation_receipt(result, context["packet"], context["source_intake"], run_dir=self.run, evaluated_at="2026-10-04T14:06:00Z")
+        write_native(self.run, "orchestration/mapper-validation.json", receipt)
+        arguments = ("run-next", "--run-dir", str(self.run), "--evaluated-at", "2026-10-04T14:07:00Z")
+        code, output, errors = run_cli(*arguments)
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(output[0]["actions"][0]["reason_code"], "plan-required")
+        self.assertEqual(read_native(self.run, "plan-input-template.json")["contract"]["intake"], self.intake)
+        sealed_bytes = {path: path.read_bytes() for path in [
+            self.run / "mapper-packet.json", self.run / "mapper-result.json",
+            self.run / "orchestration/mapper-validation.json",
+            *sorted((self.run / ROOT).rglob("*.json")),
+        ]}
+
+        revised = copy.deepcopy(self.intake)
+        revised.pop("content_digest")
+        revised.update(revision=self.intake["revision"] + 1,
+                       previous_intake_digest=self.intake["content_digest"], status="resolved")
+        revised["complexity"].update(material_unknowns=True, interview_required=True)
+        question = intake_question(
+            "authority-expectation", stage="post-discovery", source_kind="browser-observation",
+            source_reference="mapper-r0001-o0002", roles=["functional"],
+            targets=affected_targets(workflow_ids=["authority"], role_ids=["functional"]),
+        )
+        question.update(status="answered", answer="documented-only",
+                        answer_source=self.intake["discovery_boundary"]["requirement_sources"][0])
+        revised["questions"].append(question)
+        revised["batches"].append({"batch_id": "authority-follow-up", "stage": "post-discovery",
+                                   "question_ids": [question["question_id"]]})
+        revised = qh.seal_artifact(revised)
+        (self.run / "intake.json").rename(self.run / "intake.previous.json")
+        qh.atomic_write_json(self.run / "intake.json", revised)
+        qh.validate_intake(revised, previous_intake=self.intake)
+
+        code, output, errors = run_cli(*arguments)
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(output[0]["actions"][0]["reason_code"], "plan-required")
+        template = read_native(self.run, "plan-input-template.json")
+        self.assertEqual(template["contract"]["intake"], revised)
+        self.assertEqual(template["contract"]["discovery"], result["discovery"])
+        self.assertEqual(template["workflows"], result["workflows"])
+        self.assertEqual(output[0]["actions"][0]["required_input"]["path"], str(self.run / "plan-input.json"))
+        self.assertFalse((self.run / "plan-input.json").exists())
+        context = packet_context(self.run)
+        self.assertEqual(qh.validate_mapper_result(result, context["packet"], context["source_intake"], run_dir=self.run), result)
+        authority = qh.require_mapper_execution_authority(self.run, context["packet"], context["source_intake"])
+        self.assertEqual(authority["receipt"], receipt)
+        for path, original in sealed_bytes.items():
+            self.assertEqual(path.read_bytes(), original, str(path))
+        with patch('qa_harness_lib.orchestration.run_next_preplan.atomic_write_json') as writer:
+            code, output, errors = run_cli(*arguments)
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(output[0]["actions"][0]["reason_code"], "plan-required")
+        writer.assert_not_called()
+
+        unsealed = copy.deepcopy(self.resource)
+        unsealed.pop("content_digest")
+        with self.assertRaises(qh.HarnessError):
+            validate_resource(unsealed, self.run, sealed=False)
+        unsealed["intake_digest"] = qh.document_digest(revised)
+        validate_resource(unsealed, self.run, sealed=False)
+        unsealed["intake_digest"] = "0" * 64
+        with self.assertRaises(qh.HarnessError):
+            validate_resource(qh.seal_artifact(unsealed), self.run)
+
+    def test_sealed_resource_rejects_missing_or_detached_intake_predecessor(self):
+        revised = copy.deepcopy(self.intake)
+        revised.pop("content_digest")
+        revised.update(revision=2, previous_intake_digest=self.intake["content_digest"])
+        qh.atomic_write_json(self.run / "intake.json", qh.seal_artifact(revised))
+        with self.assertRaises(qh.HarnessError):
+            load_resource(self.run)
+        detached = copy.deepcopy(self.intake)
+        detached.pop("content_digest")
+        detached["complexity"]["reasons"] = ["A different sealed predecessor."]
+        qh.atomic_write_json(self.run / "intake.previous.json", qh.seal_artifact(detached))
+        with self.assertRaises(qh.HarnessError):
+            load_resource(self.run)
 
     def test_blocked_draft_after_seed_keeps_evidence_without_result_or_plan(self):
         execute_round(self.run, self.resource)

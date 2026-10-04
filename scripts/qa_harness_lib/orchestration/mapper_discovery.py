@@ -118,7 +118,13 @@ def validate_resource(value: Any, run_dir: Path, *, sealed: bool = True) -> dict
     packet = context["packet"]
     boundary = packet["discovery_boundary"]
     current = context["intake"]["discovery_boundary"]
-    expected = {"run_id": run_dir.name, "intake_digest": document_digest(context["intake"]),
+    intake_digests = [document_digest(context["intake"])]
+    if sealed and context["intake"]["revision"] > 1:
+        # packet_context already validated this canonical predecessor's lineage.
+        intake_digests.append(document_digest(read_native(run_dir, "intake.previous.json")))
+    if resource["intake_digest"] not in intake_digests:
+        fail("discovery resource differs from current packet authority", "discovery-resource.intake_digest")
+    expected = {"run_id": run_dir.name,
                 "source_intake_digest": document_digest(context["source_intake"]),
                 "mapper_packet_digest": document_digest(packet),
                 "browser_profile": boundary["browser_profile_id"], "persona": boundary["persona_id"],

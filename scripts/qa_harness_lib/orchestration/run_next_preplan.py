@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import json
 from pathlib import Path
 from typing import Any
 
 from ..constants import SCHEMA_VERSION
-from ..core import expect_object, fail
+from ..core import atomic_write_json, expect_object, fail
 from ..memory.lifecycle import (
     MAPPER_QUERY_RELATIVE_PATH,
     MAPPER_RESULTS_RELATIVE_PATH,
@@ -115,7 +116,7 @@ def _plan_required(
     if mapper_packet_path is not None:
         paths["mapper-packet"] = mapper_packet_path
         from ..planning.plan_templates import build_plan_input_template
-        from .mapper_discovery import write_native
+        from .mapper_discovery import physical_path
         from .mapper_execution import read_mapper_authority
         result = read_mapper_authority(run_dir / MAPPER_RESULT_RELATIVE_PATH)
         template = build_plan_input_template(run_id)
@@ -126,8 +127,11 @@ def _plan_required(
         template["contract"]["safety"].update(boundary["safety"])
         template["contract"]["discovery"] = result["discovery"]
         template["workflows"] = result["workflows"]
-        write_native(run_dir, "plan-input-template.json", template)
-        paths["plan-input-template"] = run_dir / "plan-input-template.json"
+        template_path = physical_path(run_dir, "plan-input-template.json")
+        encoded = (json.dumps(template, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if not template_path.exists() or template_path.read_bytes() != encoded:
+            atomic_write_json(template_path, template)
+        paths["plan-input-template"] = template_path
     return build_run_next_action(
         run_id=run_id,
         evaluated_at=evaluated_at,
