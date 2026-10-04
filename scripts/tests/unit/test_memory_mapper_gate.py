@@ -53,15 +53,8 @@ def _mapper_required_intake(plan: dict) -> dict:
 
 
 def _write_mapper_result(run_dir: Path, plan: dict, intake: dict) -> dict:
-    context = qh.load_mapper_packet_authority(run_dir, intake)
-    result = qh.build_mapper_result(
-        context["packet"],
-        context["source_intake"],
-        plan["contract"]["discovery"],
-        plan["workflows"],
-    )
-    qh.atomic_write_json(run_dir / "mapper-result.json", result)
-    return result
+    from scripts.tests.unit.mapper_discovery_fixture import materialize_mapper_discovery
+    return materialize_mapper_discovery(run_dir, plan, intake)
 
 
 def _performed_discovery() -> dict:
@@ -93,9 +86,12 @@ def _performed_discovery() -> dict:
     }
 
 
-def _validated_mapper_run(workspace: Path) -> tuple[Path, dict, dict]:
-    enable_learning_workspace(workspace, mode="read-only")
+def _validated_mapper_run(workspace: Path, *, records: int = 0) -> tuple[Path, dict, dict]:
+    memory_dir = enable_learning_workspace(workspace, mode="read-only")
     plan = plan_fixture(mode="off")
+    if records:
+        from scripts.tests.unit.test_memory_retrieval import initialize_catalog, memory_record
+        initialize_catalog(memory_dir, records=[memory_record("workflow", plan, suffix=f"mapper-{index}") for index in range(records)])
     initial = _mapper_required_intake(plan)
     run_dir = initialize_run_for_plan(workspace, plan, as_of=AS_OF)
     qh.atomic_write_json(run_dir / "intake.json", initial)
@@ -317,7 +313,7 @@ class MemoryMapperGateTests(unittest.TestCase):
             )
             self.assertEqual(qh.EXIT_OK, code, errors)
             action = single_run_next_action(output)
-            self.assertEqual("mapper-result-required", action["reason_code"])
+            self.assertEqual("mapper-discovery-resource-required", action["reason_code"])
             self.assertNotIn("name", action["required_actor"])
 
             final_intake = copy.deepcopy(initial)

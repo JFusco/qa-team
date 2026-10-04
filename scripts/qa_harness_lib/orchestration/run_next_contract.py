@@ -37,7 +37,9 @@ RUN_NEXT_ACTION_KINDS = {
 ACTION_REASONS = {
     "intake-required",
     "mapper-packet-generation-required",
-    "mapper-result-required",
+    "mapper-discovery-resource-required",
+    "mapper-discovery-required",
+    "mapper-draft-required",
     "mapper-result-validation-required",
     "plan-required",
     "packet-generation-required",

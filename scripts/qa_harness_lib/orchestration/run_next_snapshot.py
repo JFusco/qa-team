@@ -35,6 +35,7 @@ class RunNextSnapshot:
     packets: dict[str, Any] | None = None
     selection: dict[str, Any] | None = None
     state: dict[str, Any] | None = None
+    discovery_stop: dict[str, Any] | None = None
 
 
 def load_run_next_snapshot(run_dir: Path | str, *, evaluated_at: str) -> RunNextSnapshot:
@@ -46,6 +47,10 @@ def load_run_next_snapshot(run_dir: Path | str, *, evaluated_at: str) -> RunNext
     session_path = resolved / LEARNING_SESSION_RELATIVE_PATH
     session = load_run_learning_session(resolved)
     authorities["learning-session"] = (session_path, session)
+    from .mapper_discovery import load_stop
+    stop = load_stop(resolved)
+    if stop is not None:
+        return RunNextSnapshot(resolved, evaluated_at, authorities, discovery_stop=stop)
     preplan_action, intake = reduce_preplan(
         run_dir=resolved,
         run_id=run_id,

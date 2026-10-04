@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..constants import SCHEMA_VERSION
-from ..core import build_agent_identity, expect_object, fail
+from ..core import expect_object, fail
 from ..memory.lifecycle import (
     MAPPER_QUERY_RELATIVE_PATH,
     MAPPER_RESULTS_RELATIVE_PATH,
@@ -25,6 +25,7 @@ from .mapper_execution import (
 )
 from .run_next_authority import read_regular
 from .run_next_contract import build_run_next_action, command_argv, input_schema
+from .mapper_discovery_reducer import discovery_action
 
 INTAKE_RELATIVE_PATH = Path("intake.json")
 PREVIOUS_INTAKE_RELATIVE_PATH = Path("intake.previous.json")
@@ -113,6 +114,20 @@ def _plan_required(
         paths["workflow-reuse-catalog"] = reuse_catalog
     if mapper_packet_path is not None:
         paths["mapper-packet"] = mapper_packet_path
+        from ..planning.plan_templates import build_plan_input_template
+        from .mapper_discovery import write_native
+        from .mapper_execution import read_mapper_authority
+        result = read_mapper_authority(run_dir / MAPPER_RESULT_RELATIVE_PATH)
+        template = build_plan_input_template(run_id)
+        template["contract"]["intake"] = read_mapper_authority(run_dir / INTAKE_RELATIVE_PATH)
+        boundary = template["contract"]["intake"]["discovery_boundary"]
+        template["contract"]["target"].update(boundary["target"])
+        template["contract"]["objective"] = boundary["objective"]
+        template["contract"]["safety"].update(boundary["safety"])
+        template["contract"]["discovery"] = result["discovery"]
+        template["workflows"] = result["workflows"]
+        write_native(run_dir, "plan-input-template.json", template)
+        paths["plan-input-template"] = run_dir / "plan-input-template.json"
     return build_run_next_action(
         run_id=run_id,
         evaluated_at=evaluated_at,
@@ -143,38 +158,6 @@ def _mapper_validation_argv(
         "--run-dir", str(run_dir),
         "--receipt-out", str(run_dir / MAPPER_VALIDATION_RELATIVE_PATH),
         "--evaluated-at", evaluated_at,
-    )
-
-
-def _mapper_result_required(
-    run_dir: Path,
-    run_id: str,
-    evaluated_at: str,
-    packet: Mapping[str, Any],
-    authorities: Mapping[str, tuple[Path, Mapping[str, Any]]],
-) -> dict[str, Any]:
-    result_path = run_dir / MAPPER_RESULT_RELATIVE_PATH
-    receipt_path = run_dir / MAPPER_VALIDATION_RELATIVE_PATH
-    command, argv = _mapper_validation_argv(run_dir, evaluated_at)
-    return build_run_next_action(
-        run_id=run_id,
-        evaluated_at=evaluated_at,
-        action_kind="input-required",
-        reason_code="mapper-result-required",
-        command=command,
-        argv=argv,
-        paths={"mapper-result": result_path, "mapper-validation": receipt_path},
-        authorities=authorities,
-        required_actor=build_agent_identity(packet["agent_id"], "mapper"),
-        required_input=input_schema(
-            result_path,
-            f"{SCHEMA_VERSION}#mapper-result",
-            [
-                "actor", "attestation", "content_digest", "discovery", "intake_digest",
-                "kind", "mapper_packet_digest", "run_id", "schema_version",
-                "workflows",
-            ],
-        ),
     )
 
 
@@ -332,13 +315,13 @@ def reduce_preplan(
                     str(receipt_path),
                 )
             return (
-                _mapper_result_required(
+                discovery_action(
                     run_dir, run_id, evaluated_at, packet, authorities
                 ),
                 intake,
             )
         result = validate_mapper_result(
-            read_regular(result_path), packet, source_intake
+            read_regular(result_path), packet, source_intake, run_dir=run_dir
         )
         authorities["mapper-result"] = (result_path, result)
         if not receipt_present:

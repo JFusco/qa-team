@@ -73,7 +73,7 @@ def validate_mapper_learning_authority(
     expect_keys(
         authority,
         "learning.mapper",
-        required={"packet", "source_intake", "result", "receipt"},
+        required={"run_dir", "packet", "source_intake", "result", "receipt"},
     )
     # Lazy loading avoids pulling orchestration startup into memory imports.
     from ..orchestration.mapper_execution import (
@@ -86,6 +86,7 @@ def validate_mapper_learning_authority(
         authority["result"],
         authority["packet"],
         authority["source_intake"],
+        run_dir=authority["run_dir"],
     )
     validate_mapper_plan_result(plan, authority["result"])
     if receipt["memory"]["status"] == "disabled":

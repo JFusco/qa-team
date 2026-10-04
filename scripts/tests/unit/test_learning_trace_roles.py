@@ -20,13 +20,7 @@ from qa_harness_lib.memory.learning_summary import (
 )
 
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
-from scripts.tests.unit.test_mapper_memory_receipts import (
-    EVALUATED_AT,
-    _discovery,
-    _mapper_intake,
-    _packet_with_records,
-    _result,
-)
+from scripts.tests.unit.test_memory_mapper_gate import EVALUATED_AT, _validated_mapper_run
 from scripts.tests.unit.test_memory_delivery_v2 import _completed_authority
 
 
@@ -95,24 +89,9 @@ class CrossRoleLearningProjectionTests(unittest.TestCase):
 
     def test_mapper_receipt_projects_role_and_rejects_resealed_forgery(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            plan = plan_fixture(mode="off")
-            intake = _mapper_intake(plan)
-            packet, _ = _packet_with_records(
-                Path(temporary), plan, intake, 1
-            )
-            result = _result(packet, intake, plan)
-            receipt = qh.build_mapper_validation_receipt(
-                result, packet, intake, evaluated_at=EVALUATED_AT
-            )
-            mapped_plan = copy.deepcopy(plan)
-            mapped_plan["contract"]["intake"] = intake
-            mapped_plan["contract"]["discovery"] = _discovery()
-            mapper_authority = {
-                "packet": packet,
-                "source_intake": intake,
-                "result": result,
-                "receipt": receipt,
-            }
+            run_dir, mapped_plan, intake = _validated_mapper_run(Path(temporary), records=1)
+            mapper_authority = qh.require_plan_mapper_execution_authority(run_dir, mapped_plan)
+            receipt = mapper_authority["receipt"]
             self.assertEqual(
                 receipt,
                 validate_mapper_learning_authority(

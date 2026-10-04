@@ -180,7 +180,7 @@ def _validate_discovery(value: Any, packet: Mapping[str, Any], path: str) -> dic
     )
     if discovery["policy"] != "risk-triggered":
         fail("Mapper discovery policy must be risk-triggered", f"{path}.policy")
-    expect_enum(discovery["status"], f"{path}.status", {"performed", "blocked"})
+    expect_enum(discovery["status"], f"{path}.status", {"performed"})
     expect_string_list(discovery["reasons"], f"{path}.reasons", nonempty=True)
     expect_string_list(discovery["unknowns"], f"{path}.unknowns")
     evidence = expect_list(discovery["evidence"], f"{path}.evidence", nonempty=True)
@@ -216,6 +216,7 @@ def build_mapper_result(
     discovery: Mapping[str, Any],
     workflows: list[Mapping[str, Any]],
     *,
+    run_dir: Path,
     memory_probe_results: list[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Project one sealed Mapper result from structured browser discovery."""
@@ -245,7 +246,7 @@ def build_mapper_result(
         "workflows": [dict(workflow) for workflow in workflows],
     }
     return validate_mapper_result(
-        seal_artifact(payload), packet, source_intake
+        seal_artifact(payload), packet, source_intake, run_dir=run_dir
     )
 
 
@@ -254,6 +255,8 @@ def validate_mapper_result(
     packet: Mapping[str, Any],
     source_intake: Mapping[str, Any],
     path: str = "mapper-result:$",
+    *,
+    run_dir: Path,
 ) -> dict[str, Any]:
     result = expect_object(value, path)
     expect_keys(
@@ -266,7 +269,7 @@ def validate_mapper_result(
         },
     )
     if result["schema_version"] != SCHEMA_VERSION or result["kind"] != "mapper-result":
-        fail("Mapper result must use the current v12 contract", path)
+        fail("Mapper result must use the current v16 contract", path)
     if result["run_id"] != packet["run_id"]:
         fail("Mapper result run_id must match the packet", f"{path}.run_id")
     expected_links = {
@@ -288,6 +291,18 @@ def validate_mapper_result(
     discovery = _validate_discovery(
         result["discovery"], packet, f"{path}.discovery"
     )
+    from .mapper_discovery import (discovery_projection, load_rounds, read_native,
+                                   round_path, validate_read_only_workflows)
+    native_discovery, receipts = discovery_projection(run_dir)
+    resource, _, observations = load_rounds(run_dir)
+    if discovery != native_discovery:
+        fail("Mapper discovery differs from its native receipts", f"{path}.discovery")
+    draft = read_native(run_dir, round_path(len(receipts)) / "draft.json")
+    if result["workflows"] != draft["workflows"]:
+        fail("Mapper workflows differ from the completed native draft", f"{path}.workflows")
+    validate_read_only_workflows(result["workflows"], resource, observations, dict(packet))
+    if result["memory_probe_results"] != []:
+        fail("Mapper recall is advisory and cannot claim probe execution", f"{path}.memory_probe_results")
     memory_probe_results = validate_mapper_memory_probe_results(
         result["memory_probe_results"],
         packet,
@@ -341,17 +356,21 @@ def build_mapper_validation_receipt(
     packet: Mapping[str, Any],
     source_intake: Mapping[str, Any],
     *,
+    run_dir: Path,
     evaluated_at: str,
 ) -> dict[str, Any]:
     validate_timestamp(evaluated_at, "evaluated_at")
-    validated = validate_mapper_result(result, packet, source_intake)
+    validated = validate_mapper_result(result, packet, source_intake, run_dir=run_dir)
+    from .mapper_discovery import load_rounds
+    _, receipts, _ = load_rounds(run_dir)
     return seal_artifact(
         {
             "schema_version": SCHEMA_VERSION,
             "kind": "mapper-validation",
             "run_id": validated["run_id"],
             "status": "accepted",
-            "validation_scope": "logical-artifact-consistency",
+            "validation_scope": "native-host-discovery-provenance",
+            "round_receipt_digests": [document_digest(row) for row in receipts],
             "evaluated_at": evaluated_at,
             "actor": dict(validated["actor"]),
             "mapper_packet_digest": document_digest(dict(packet)),
@@ -369,6 +388,8 @@ def validate_mapper_validation_receipt(
     packet: Mapping[str, Any],
     source_intake: Mapping[str, Any],
     path: str = "mapper-validation:$",
+    *,
+    run_dir: Path,
 ) -> dict[str, Any]:
     receipt = expect_object(value, path)
     expect_keys(
@@ -376,21 +397,21 @@ def validate_mapper_validation_receipt(
         path,
         required={
             "schema_version", "kind", "run_id", "status", "evaluated_at",
-            "validation_scope",
+            "validation_scope", "round_receipt_digests",
             "actor", "mapper_packet_digest", "intake_digest",
             "mapper_result_digest", "browser_evidence", "memory",
             "content_digest",
         },
     )
     if receipt["schema_version"] != SCHEMA_VERSION or receipt["kind"] != "mapper-validation":
-        fail("Mapper validation must use the current v12 contract", path)
+        fail("Mapper validation must use the current v16 contract", path)
     if receipt["status"] != "accepted":
         fail("Mapper validation status must be accepted", f"{path}.status")
-    if receipt["validation_scope"] != "logical-artifact-consistency":
+    if receipt["validation_scope"] != "native-host-discovery-provenance":
         fail("Mapper validation scope is not supported", f"{path}.validation_scope")
     validate_timestamp(receipt["evaluated_at"], f"{path}.evaluated_at")
     expected = build_mapper_validation_receipt(
-        result, packet, source_intake, evaluated_at=receipt["evaluated_at"]
+        result, packet, source_intake, run_dir=run_dir, evaluated_at=receipt["evaluated_at"]
     )
     if canonical_json(receipt) != canonical_json(expected):
         fail("Mapper validation differs from its canonical authority", path)
@@ -405,12 +426,12 @@ def require_mapper_execution_authority(
     result_path = Path(run_dir) / MAPPER_RESULT_RELATIVE_PATH
     receipt_path = Path(run_dir) / MAPPER_VALIDATION_RELATIVE_PATH
     result = validate_mapper_result(
-        read_mapper_authority(result_path), packet, source_intake
+        read_mapper_authority(result_path), packet, source_intake, run_dir=run_dir
     )
     receipt = validate_mapper_validation_receipt(
-        read_mapper_authority(receipt_path), result, packet, source_intake
+        read_mapper_authority(receipt_path), result, packet, source_intake, run_dir=run_dir
     )
-    return {"result": result, "receipt": receipt}
+    return {"run_dir": Path(run_dir), "result": result, "receipt": receipt}
 
 
 def validate_mapper_plan_result(

@@ -233,7 +233,7 @@ The harness validates run records and phase transitions and atomically persists 
 ```text
 stable .qa/runs/<run-id> -> sealed learning session -> adaptive intake
      -> enabled singleton Mapper recall -> conditional Mapper packet/discovery
-     -> final sealed intake with validated ancestry -> browser-qa/v15 plan
+     -> final sealed intake with validated ancestry -> browser-qa/v16 plan
      -> independent plan query -> selection -> compacted packet bindings
      -> run-next -> exact execution action from sealed packet queue -> bounded browser call
      -> validated predecessor proof -> optional typed peer insights -> later risk wave
@@ -249,7 +249,7 @@ stable .qa/runs/<run-id> -> sealed learning session -> adaptive intake
 
 Each coverage case follows an ordered path through its workflow graph. Every execution records one evidence-linked result per checkpoint, so a final screen cannot stand in for untested intermediate gates, validation, branches, recovery, or persistence.
 
-The current harness accepts only `browser-qa/v15` and `browser-qa-memory/v3`. Runs use `.qa/runs/<run-id>/`; versions live inside artifacts, never in directory names. Older run and catalog files are ignored by learning and rejected when submitted as current input. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
+The current harness accepts only `browser-qa/v16` and `browser-qa-memory/v3`. Runs use `.qa/runs/<run-id>/`; versions live inside artifacts, never in directory names. Older run and catalog files are ignored by learning and rejected when submitted as current input. Every non-production CMS run automatically gives the dedicated CMS worker blanket publish-and-restore ownership inside the resolved instance, target, and allowlisted-record perimeter. No authorization prompt is made. Draft-only cases do not spend that authority; `publish-propagation` activates it, and the worker waits for terminal success before render verification and again after restoration.
 
 Each case is assigned exactly once through `plan.agent_assignments`. Routine Mapper, functional, regression, UX/accessibility, CMS authoring, and independent-retest assignments use `gpt-6-luna` with `high` effort. Dispatch happens before browser ownership so the delegated runtime itself is the capability preflight. A `gpt-6-sol`/`medium` browser assignment is valid only when `model-capability-escalate` records a genuine pre-execution Luna rejection, explicit user authorization, the same roles and case IDs, and a different agent. A model visible in the UI picker may still be unavailable to delegated agents and is not proof by itself. Browser ownership, timeouts, accessibility trees, extension surfaces, receipts, and tool failures never qualify. Fixer work uses Sol/medium under its separate remediation contract. Each worker receives one physical packet file with `fork_turns: "none"`; CMS packets additionally contain only the resolved adapter, tenant preflight, allowed records and actors, exact target, read-only operations, forbidden operations, and generated phase machine.
 

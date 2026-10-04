@@ -105,6 +105,8 @@ def orchestration_start_action(
         )
 
     setup = expect_object(read_regular(setup_path), "orchestration-setup:$")
+    from .mapper_discovery import validate_setup_identity
+    validate_setup_identity(run_dir, setup)
     expect_keys(
         setup,
         "orchestration-setup:$",
