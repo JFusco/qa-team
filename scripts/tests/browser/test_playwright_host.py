@@ -42,6 +42,9 @@ const {chromium} = require('@playwright/test');
       <button onclick="document.querySelector('#count').textContent=String(Number(document.querySelector('#count').textContent)+1);setTimeout(()=>{history.pushState({},'', '/settled');document.querySelector('#status').textContent='Ready';},250)">Navigate later</button>
       <button onclick="window.open('${outsideOrigin}/escape')">Open outside</button>
       <button onclick="setTimeout(()=>{console.error('between-actions-console');fetch('/reset');setTimeout(()=>{throw new Error('between-actions-page-error')},10)},25)">Trigger anomalies</button>
+      <p>read-write</p><a href="/policies">Review policies</a><a href="/project">Open project</a><a href="/policies" onclick="event.preventDefault()">Broken policies</a>
+      <a href="/project?token=ghp_123456789012345678901234567890">Query project</a>
+      <a href="/other" aria-label="Duplicate">Duplicate</a><a href="/other">Duplicate</a>
       <p id="count">0</p><p id="status">Pending</p></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -161,6 +164,45 @@ class PlaywrightHostTests(unittest.TestCase):
         finally:
             other.close()
 
+    def test_discovery_inspection_strips_query_urls_and_denies_ordinary_actions(self):
+        self.host.close()
+        self.host = PlaywrightHost()
+        self.host.call('attach', endpoint=self.connection['endpoint'], target_id=self.connection['target_id'], allowed_origins=[self.connection['origin']], discovery=True)
+        self.host.call('execute', action={'action': 'navigate', 'target': {'kind': 'url', 'value': self.connection['origin']}, 'timeout_ms': 2000})
+        observed = self.host.call('execute', action={'action': 'inspect-page', 'target': {'kind': 'document'}, 'timeout_ms': 2000})
+        self.assertNotIn('ghp_123456789012345678901234567890', json.dumps(observed))
+        link = next(row for row in observed['links'] if row['name'] == 'Query project')
+        self.assertEqual('/project', link['path'])
+        self.assertTrue(link['url_parts_removed'])
+        self.assertFalse(self.host.call('preflight', action={'action': 'click', 'target': {'kind': 'role', 'role': 'link', 'name': 'Open project', 'exact': True}})['supported'])
+
+    def test_discovery_records_actual_anchor_destination_with_document_base(self):
+        from unittest.mock import patch
+        source = FIXTURE.replace('<html><body>', '<html><head><base href="/nested/"></head><body>').replace('<a href="/project">Open project</a>', '<a href="project">Open project</a>')
+        with patch(__name__ + '.FIXTURE', source), BrowserFixture() as connection:
+            host = PlaywrightHost()
+            try:
+                host.call('attach', endpoint=connection['endpoint'], target_id=connection['target_id'], allowed_origins=[connection['origin']], discovery=True)
+                observed = host.call('execute', action={'action': 'inspect-page', 'target': {'kind': 'document'}, 'timeout_ms': 2000})
+                link = next(row for row in observed['links'] if row['name'] == 'Open project')
+                self.assertEqual('/nested/project', link['path'])
+            finally:
+                host.close()
+
+    def test_observed_anchor_activation_rejects_changed_or_ambiguous_destinations(self):
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        for name, destination in [('Open project', '/changed'), ('Duplicate', '/other')]:
+            with self.subTest(name=name), self.assertRaises(HostFailure):
+                self.operation('click', {'kind': 'role', 'role': 'link', 'name': name, 'exact': True}, {'predicate': 'url-equals', 'value': destination}, {'destination': self.connection['origin'] + destination})
+        self.assertEqual('/', self.operation('assert-url', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})['observed']['value'])
+
+    def test_broken_anchor_activation_returns_mismatch_without_direct_navigation(self):
+        self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
+        result = self.host.call('execute', action={'action': 'click', 'target': {'kind': 'role', 'role': 'link', 'name': 'Broken policies', 'exact': True},
+            'parameters': {'destination': self.connection['origin'] + '/policies'}, 'expected': {'predicate': 'url-equals', 'value': '/policies'}, 'mutation': 'none', 'timeout_ms': 150})
+        self.assertEqual('/', result['observed']['value'])
+        self.assertEqual(self.connection['origin'] + '/', result['url'])
+
     def test_async_navigation_waits_for_observation_without_repeating_click(self):
         self.operation('navigate', {'kind': 'url', 'value': '/'}, {'predicate': 'url-equals', 'value': '/'})
         result = self.operation('click', {'kind': 'role', 'role': 'button', 'name': 'Navigate later', 'exact': True}, {'predicate': 'url-equals', 'value': '/settled'})
@@ -201,6 +243,37 @@ class PlaywrightHostTests(unittest.TestCase):
         self.assertTrue(any(row.get('failure') == 'request-failed' and row['url'].endswith('/reset') for row in observed['network']))
         drained = self.operation('assert-text', {'kind': 'text', 'value': 'Real fixture'}, {'predicate': 'text-equals', 'value': 'Real fixture'})
         self.assertFalse(any(row.get('text') == 'between-actions-console' for row in drained['console']))
+
+    def test_mapper_from_zero_observations_dispatches_both_link_authority_cases(self):
+        import tempfile
+        from scripts.tests.browser.browser_queue_fixture import prepare_browser_run
+        with tempfile.TemporaryDirectory() as directory:
+            run, assignment_id = prepare_browser_run(directory, self.connection, mapper=True)
+            plan = json.loads((run / 'plan.json').read_text())
+            self.assertEqual({'fixture.functional', 'fixture.regression'}, {row['case_id'] for row in plan['coverage']})
+            self.assertFalse((run / 'mapper-discovery/stop.json').exists())
+            for workflow in plan['workflows']:
+                actions = [action for step in workflow['steps'] for action in step['execution']]
+                self.assertEqual(['navigate', 'assert-visible', 'click', 'assert-url', 'assert-text'], [action['action'] for action in actions])
+                self.assertTrue(all(action['mutation'] == 'none' for action in actions))
+                self.assertEqual('read-write', actions[-1]['expected']['value'])
+            for _ in range(2):
+                result = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                    'execute-browser-queue', '--run-dir', str(run), '--assignment-id', assignment_id,
+                    '--cdp-endpoint', self.connection['endpoint']], capture_output=True, text=True)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual('released', json.loads(result.stdout)['status'])
+                state = json.loads((run / 'orchestration/state.json').read_text())
+                pending = [row for row in state['assignment_lanes'] if row['status'] == 'pending']
+                if pending:
+                    assignment_id = pending[0]['assignment_id']
+                    scheduled = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                        'orchestration-schedule-ready', '--run-dir', str(run), '--expected-state-digest', state['content_digest']], capture_output=True, text=True)
+                    self.assertEqual(0, scheduled.returncode, scheduled.stderr)
+            self.assertTrue(all(row['status'] == 'completed' for row in state['assignment_lanes']))
+            clicks = [row for row in state['browser_calls'] if row['before']['execution_action']['action'] == 'click']
+            self.assertEqual(2, len(clicks))
+            self.assertTrue(all(row['after']['observed'] == row['before']['execution_action']['expected'] for row in clicks))
 
     def test_native_queue_returns_after_confirmed_release_with_exact_receipts(self):
         import tempfile

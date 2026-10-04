@@ -118,15 +118,8 @@ def mapper_discovery() -> dict:
 
 
 def write_mapper_result(run_dir: Path, plan: dict, intake: dict) -> dict:
-    context = qh.load_mapper_packet_authority(run_dir, intake)
-    result = qh.build_mapper_result(
-        context["packet"],
-        context["source_intake"],
-        mapper_discovery(),
-        plan["workflows"],
-    )
-    qh.atomic_write_json(run_dir / "mapper-result.json", result)
-    return result
+    from scripts.tests.unit.mapper_discovery_fixture import materialize_mapper_discovery
+    return materialize_mapper_discovery(run_dir, plan, intake)
 
 
 def materialize_unstarted_run(workspace: Path) -> tuple[Path, dict]:
@@ -608,7 +601,7 @@ class CanonicalRunNextTests(RunNextCliTestCase):
             self.assertEqual(qh.EXIT_OK, code, errors)
             second = self._run_next(run_dir)
             self.assertEqual("input-required", second["action_kind"])
-            self.assertEqual("mapper-result-required", second["reason_code"])
+            self.assertEqual("mapper-discovery-resource-required", second["reason_code"])
             self.assertNotIn("name", second["required_actor"])
             self.assertEqual("Workflow Mapper", second["required_actor"]["title"])
             self.assertIn(

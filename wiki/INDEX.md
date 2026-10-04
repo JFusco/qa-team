@@ -7,6 +7,8 @@ This wiki is the durable project record for decisions, executed plans, and subst
 - [Final human handoff](./topics/final-human-handoff.md) — readable final report from accepted QA artifacts, with incomplete outcomes visible.
 - [Browser scope and evidence boundaries](./journal/2026-09-23-browser-scope-and-evidence-boundaries.md) — popup fencing, explicit absence, and bounded cross-action anomalies.
 
+- [Managed Mapper discovery](./topics/mapper-discovery.md) — native pre-plan observations and constrained drafts.
+
 ## Start here
 
 - [Wiki mechanics](./MECHANICS.md) — authoring, plan capture, validation, and automation.

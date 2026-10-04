@@ -58,6 +58,8 @@ function locator(target) {
   }
 }
 function supported(action) {
+  if (attachment?.discovery) return action && ['navigate', 'inspect-page'].includes(action.action)
+    && (action.action === 'navigate' ? action.target?.kind === 'url' : action.target?.kind === 'document');
   if (driver && !driver.supported(action)) return false;
   if (isDiagnostic(action)) return true;
   if (SESSION_ACTIONS.has(action?.action)) return action.target?.kind === 'document' && action.mutation === 'none' && action.expected?.predicate === 'session-status';
@@ -178,6 +180,49 @@ async function execute(request) {
   if (action.action === 'navigate' && !inScope(targetUrl)) throw new Error('Navigation is outside scope');
   await identity();
   const node = locator(action.target);
+  if (attachment?.discovery) {
+    if (action.action === 'navigate') await page.goto(targetUrl, { timeout: action.timeout_ms, waitUntil: 'domcontentloaded' });
+    const current = await identity();
+    const url = new URL(current.url);
+    url.search = ''; url.hash = '';
+    const links = [];
+    let snapshot = '';
+    if (action.action === 'inspect-page') {
+      snapshot = await page.locator('body').ariaSnapshot({ timeout: action.timeout_ms });
+      for (const anchor of await page.getByRole('link').all()) {
+        const actual = await anchor.evaluate(element => ({ tag: element.tagName, href: element.href }));
+        if (actual.tag !== 'A' || typeof actual.href !== 'string' || !actual.href) continue;
+        const href = actual.href;
+        let destination;
+        try { destination = new URL(href, current.url); } catch { continue; }
+        if (destination.username || destination.password || destination.origin !== url.origin || !inScope(destination.href)) continue;
+        const match = (await anchor.ariaSnapshot()).match(/^- link ("(?:[^"\\]|\\.)*")/);
+        if (!match) continue;
+        links.push({ name: JSON.parse(match[1]), origin: destination.origin, path: destination.pathname,
+          url_parts_removed: Boolean(destination.search || destination.hash) });
+      }
+      // Remove URL query/fragment values from accessibility URL fields and absolute URLs.
+      // Native persistence still rejects any residual credential-like evidence.
+      snapshot = snapshot.replace(/(\/url:\s*)([^\n]+)/g, (_line, prefix, value) => {
+        try { const safe = new URL(value.trim(), current.url); safe.search = ''; safe.hash = '';
+          return prefix + (value.trim().startsWith('/') ? safe.pathname : safe.href); }
+        catch { return prefix + '[redacted]'; }
+      }).replace(/https?:\/\/[^\s"<>]+/g, value => {
+        try { const safe = new URL(value); safe.search = ''; safe.hash = ''; return safe.href; }
+        catch { return '[redacted]'; }
+      });
+    }
+    return { ...current, url: url.href, snapshot, links, mutation_outcome: 'not-applicable' };
+  }
+  if (action.action === 'click' && action.parameters.destination) {
+    if (action.mutation !== 'none' || action.target.kind !== 'role' || action.target.role !== 'link' || action.target.exact !== true || await node.count() !== 1)
+      throw new Error('Observed link activation requires one exact link target');
+    const anchor = await node.evaluate(element => ({ tag: element.tagName, href: element.href }));
+    const destination = new URL(action.parameters.destination, page.url());
+    if (anchor.tag !== 'A' || anchor.href !== destination.href || destination.username || destination.password
+        || destination.search || destination.hash || destination.origin !== new URL(page.url()).origin || !inScope(destination.href))
+      throw new Error('Observed anchor destination changed or exceeds scope');
+  }
   const deadline = performance.now() + action.timeout_ms;
   const options = { timeout: action.timeout_ms };
   if (driver && ['navigate', 'click', 'fill', 'select', 'press', 'accessibility-readiness'].includes(action.action)) {

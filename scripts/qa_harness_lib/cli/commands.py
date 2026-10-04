@@ -62,6 +62,8 @@ from ..core import (
 from ..execution.handoff import validate_handoff
 from ..execution.handoff_receipts import build_handoff_validation_receipt
 from ..orchestration.host_executor import execute_browser_queue
+from ..orchestration.mapper_discovery_executor import execute_mapper_discovery
+from .mapper_discovery_commands import apply_mapper_draft, validate_discovery_resource_command
 from ..orchestration.state_store import OrchestrationStore
 from ..execution.observations import (
     append_network_observation,
@@ -178,6 +180,9 @@ def _reconcile_observations(args: Any, emit: Emit) -> int:
 
 def _validate(args: Any, emit: Emit) -> int:
     validated_run_id = None
+    if args.kind == "mapper-discovery-resource":
+        require_arguments(args, ("run_dir", "receipt_out"), args.kind)
+        return validate_discovery_resource_command(args, emit)
     if args.kind == "mapper-result":
         return validate_mapper_result_command(args, emit)
     if args.kind == "handoff":
@@ -910,6 +915,8 @@ def _toolchain_doctor(args: Any, emit: Emit) -> int:
 
 
 COMMANDS = {
+    "execute-mapper-discovery": execute_mapper_discovery,
+    "apply-mapper-draft": apply_mapper_draft,
     "toolchain-doctor": _toolchain_doctor,
     "github-stage-screenshots": _github_stage_screenshots,
     "github-verify": _github_verify,

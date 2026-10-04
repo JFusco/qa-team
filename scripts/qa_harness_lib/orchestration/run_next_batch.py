@@ -56,6 +56,7 @@ def build_run_next_batch(
     run_id: str | None = None,
     evaluated_at: str | None = None,
     snapshot_digest: str | None = None,
+    discovery_stop: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Wrap independently sealed actions in one deterministic public envelope."""
 
@@ -107,6 +108,8 @@ def build_run_next_batch(
         "snapshot_digest": snapshot_digest or _snapshot_digest(validated),
         "actions": sorted(validated, key=_action_order),
     }
+    if discovery_stop is not None:
+        payload["discovery_stop"] = discovery_stop
     return validate_run_next_batch(seal_artifact(payload))
 
 
@@ -129,6 +132,7 @@ def validate_run_next_batch(
             "actions",
             "content_digest",
         },
+        optional={"discovery_stop"},
     )
     if batch["schema_version"] != SCHEMA_VERSION or batch["kind"] != "run-next-batch":
         fail("run-next batch must use the current harness schema", path)
@@ -159,5 +163,11 @@ def validate_run_next_batch(
         fail("complete disposition permits only terminal actions", f"{path}.disposition")
     if disposition in {"wait", "blocked"} and actions:
         fail(f"{disposition} disposition cannot carry actions", f"{path}.actions")
+    if "discovery_stop" in batch:
+        from .mapper_discovery import STOP_REASONS
+        stop = expect_object(batch["discovery_stop"], f"{path}.discovery_stop")
+        verify_artifact_seal(stop, f"{path}.discovery_stop")
+        if disposition != "blocked" or stop.get("reason") not in STOP_REASONS or stop.get("run_id") != run_id:
+            fail("discovery stop requires the same run's blocked batch", path)
     verify_artifact_seal(batch, path)
     return batch

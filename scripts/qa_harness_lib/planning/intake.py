@@ -477,7 +477,6 @@ def validate_plan_intake(
     mapper_status = assessments["mapper"]["status"]
     expected_mapper_statuses = {
         "performed": {"required"},
-        "blocked": {"required"},
         "not-required": {"not-needed"},
         "intake-blocked": {"candidate", "blocked"},
     }[discovery_status]

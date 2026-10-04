@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
-from ..core import EXIT_OK, EXIT_USAGE, HarnessError, atomic_write_json, fail
+from ..core import EXIT_OK, EXIT_USAGE, HarnessError
 from ..orchestration.mapper_execution import (
     MAPPER_RESULT_RELATIVE_PATH,
     MAPPER_VALIDATION_RELATIVE_PATH,
@@ -53,21 +53,22 @@ def validate_mapper_result_command(args: Any, emit: Emit) -> int:
         read_mapper_authority(result_path),
         context["packet"],
         context["source_intake"],
+        run_dir=run_dir,
     )
     receipt = build_mapper_validation_receipt(
         result,
         context["packet"],
         context["source_intake"],
+        run_dir=run_dir,
         evaluated_at=args.evaluated_at,
     )
     if receipt_path.exists() or receipt_path.is_symlink():
         existing = require_mapper_execution_authority(
             run_dir, context["packet"], context["source_intake"]
         )["receipt"]
-        if existing != receipt:
-            fail("canonical Mapper validation is immutable", str(receipt_path))
         emit(existing)
         return EXIT_OK
-    atomic_write_json(receipt_path, receipt)
+    from ..orchestration.mapper_discovery import write_native
+    write_native(run_dir, MAPPER_VALIDATION_RELATIVE_PATH, receipt)
     emit(receipt)
     return EXIT_OK

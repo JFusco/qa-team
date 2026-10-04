@@ -34,7 +34,7 @@ VALIDATION_KINDS = (
     "retest-handoff", "decision-results", "resolution-results",
     "orchestration-state", "orchestration-summary", "runtime-observations",
     "observation-triage", "developer-action-review",
-    "action-selection", "mapper-result",
+    "action-selection", "mapper-result", "mapper-discovery-resource",
     *MEMORY_ARTIFACT_KINDS,
 )
 
@@ -91,6 +91,18 @@ def add_github_parsers(sub: Any) -> None:
     publish.add_argument("--use-saved-login", action="store_true", help="explicitly use gh's saved login instead of environment tokens")
 
 
+def _add_mapper_discovery_parsers(sub: Any) -> None:
+    discovery = sub.add_parser("execute-mapper-discovery", help="execute one sealed pre-plan discovery round")
+    discovery.add_argument("--run-dir", type=Path, required=True)
+    discovery.add_argument("--round", type=int, required=True)
+    discovery.add_argument("--cdp-endpoint", required=True)
+    discovery.add_argument("--max-actions", type=int, default=4)
+    draft = sub.add_parser("apply-mapper-draft", help="apply a structured worker Mapper draft")
+    draft.add_argument("--run-dir", type=Path, required=True)
+    draft.add_argument("--round", type=int, required=True)
+    add_common_input(draft)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = JsonArgumentParser(description=__doc__)
     sub = parser.add_subparsers(
@@ -103,6 +115,8 @@ def build_parser() -> argparse.ArgumentParser:
     host_parser.add_argument("--cdp-endpoint", required=True)
     host_parser.add_argument("--max-actions", type=int, default=64)
     host_parser.add_argument("--browser-backend", choices=("playwright", "agent-browser"), default="playwright")
+
+    _add_mapper_discovery_parsers(sub)
 
     doctor = sub.add_parser("toolchain-doctor", help="verify pinned companion skills and browser tools")
     doctor.add_argument("--static", action="store_true", help="inspect installation only; no live capability claim")

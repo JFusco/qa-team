@@ -318,9 +318,12 @@ def init_orchestration(args: Any, emit: Emit) -> int:
     plan = validate_plan(read_json(args.plan), "plan:$")
     _require_plan_run(plan, run_id)
     state_path = _canonical_state_path(run_dir)
+    setup = read_json(args.input)
+    from ..orchestration.mapper_discovery import validate_setup_identity
+    validate_setup_identity(run_dir, setup)
     state = build_initial_orchestration_state(
         plan,
-        read_json(args.input),
+        setup,
         _load_packets(run_dir, plan),
         read_json(_bootstrap_path(run_dir)) if _bootstrap_path(run_dir).is_file() else None,
     )
@@ -472,6 +475,11 @@ def run_next(args: Any, emit: Emit) -> int:
             )
             expected_report = rederive_persisted_final_report(finalization_args)
     snapshot = load_run_next_snapshot(run_dir, evaluated_at=args.evaluated_at)
+    if snapshot.discovery_stop is not None:
+        emit(build_run_next_batch([], disposition="blocked", run_id=run_dir.name,
+            evaluated_at=args.evaluated_at, snapshot_digest=snapshot.discovery_stop["content_digest"],
+            discovery_stop=snapshot.discovery_stop))
+        return EXIT_OK
     state = snapshot.state
     if state is not None and args.assignment_id is not None:
         assignment_id = expect_stable_id(args.assignment_id, "assignment_id")

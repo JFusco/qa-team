@@ -142,7 +142,9 @@ def _validate_parameters(action: str, value: Any, path: str) -> dict[str, Any]:
         "assert-value": "value",
     }
     required = {fields[action]} if action in fields else set()
-    expect_keys(parameters, path, required=required)
+    expect_keys(parameters, path, required=required, optional={"destination"} if action == "click" else set())
+    if action == "click" and "destination" in parameters:
+        expect_string(parameters["destination"], f"{path}.destination")
     for field in required:
         expect_string(parameters[field], f"{path}.{field}")
     return parameters

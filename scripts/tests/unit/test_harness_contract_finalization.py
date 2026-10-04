@@ -481,7 +481,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         self.assertEqual("incomplete", report["completion_status"])
         self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
 
-    def test_blocked_discovery_keeps_run_incomplete(self) -> None:
+    def test_blocked_discovery_is_rejected_before_finalization(self) -> None:
         plan = copy.deepcopy(self.plan)
         plan["contract"]["discovery"] = {
             "policy": "risk-triggered",
@@ -509,14 +509,8 @@ class HarnessContractFinalizationTests(unittest.TestCase):
                     "notes": "Discovery did not mutate application data.",
                 },
         }
-        refresh_plan_intake(plan)
-        qh.validate_plan(plan)
-        ledger = merge_run_fixture(plan, [("functional.json", self.handoff), *self.supporting], self.triage)
-        scan = scan_fixture(plan)
-        manifest = qh.build_manifest(plan, ledger, scan)
-        report, exit_code = qh.finalize_run(plan, ledger, manifest, None, scan)
-        self.assertEqual(qh.FINAL_INCOMPLETE, exit_code)
-        self.assertTrue(any(reason.startswith("discovery: blocked") for reason in report["incomplete_reasons"]))
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_plan(plan)
 
     def test_consequential_mutation_requires_authorization_in_staging(self) -> None:
         value = copy.deepcopy(self.plan)

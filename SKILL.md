@@ -19,6 +19,8 @@ Resolve this skill's absolute directory as `QA_SKILL_DIR` and the tested project
 
 Ticketing defaults to `off`. Ordinary QA does not require a provider, tracker scan, ticket destination, or filing decision. Load a creator skill and provider guidance only when ticket preparation or creation is requested. Draft readiness does not grant authority to write.
 
+When the reducer requires pre-plan Mapper discovery, read [managed Mapper discovery](references/mapper-discovery.md). A trusted worker owns browser discovery and evidence; Mapper returns a constrained draft from the supplied context. Never author a Mapper result or validation receipt.
+
 ## Model routing
 
 Read `model-policy` from the installed harness before dispatch. The current policy uses Sol Medium for the Lead and Fixer and Luna High for Mapper, routine QA, and independent retest. Record requested model/effort separately from observed runtime values; retain unavailable observations as unknown. Desktop declarations are not runtime measurements.

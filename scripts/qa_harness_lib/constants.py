@@ -74,7 +74,7 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v15"
+SCHEMA_VERSION = "browser-qa/v16"
 
 
 def _load_skill_version() -> str:
@@ -264,7 +264,7 @@ STANDARD_VARIANT_KEYS = {
 TICKET_MODES = {"auto", "draft", "off"}
 
 
-DISCOVERY_STATUS_VALUES = {"performed", "not-required", "blocked", "intake-blocked"}
+DISCOVERY_STATUS_VALUES = {"performed", "not-required", "intake-blocked"}
 
 
 EXPECTATION_SOURCE_VALUES = {"user-instruction", "requirement", "browser-observation", "unknown"}
