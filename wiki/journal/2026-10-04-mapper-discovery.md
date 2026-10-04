@@ -1,6 +1,8 @@
 ---
 title: Require native pre-plan Mapper discovery
 topics: [mapper-discovery]
+issue: 'https://github.com/jfusco/qa-team/issues/125'
+issues: ['https://github.com/jfusco/qa-team/issues/125']
 ---
 
 # Require native pre-plan Mapper discovery
