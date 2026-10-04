@@ -1,6 +1,8 @@
 ---
 topics: [maintainer-workflow]
 plans: [2026-09-29-standardize-commit-messages-and-graphify-across-eight-repositories-e4b953bbda.md]
+issue: 'https://github.com/jfusco/qa-team/issues/116'
+issues: ['https://github.com/jfusco/qa-team/issues/116']
 ---
 
 # Maintainer workflow
