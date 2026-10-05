@@ -3,6 +3,8 @@ title: Mapper assertion parameter contracts
 date: 2026-10-05
 topics: [mapper-discovery]
 plans: [2026-10-05-bind-mapper-actions-to-native-parameter-shapes-b9ab4adabd.md]
+issue: 'https://github.com/jfusco/qa-team/issues/131'
+issues: ['https://github.com/jfusco/qa-team/issues/131']
 ---
 
 # Mapper assertion parameter contracts
