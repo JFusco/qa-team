@@ -12,6 +12,8 @@ This wiki is the durable project record for decisions, executed plans, and subst
 - [Mapper assertion parameters](./journal/2026-10-05-mapper-assertion-parameters.md): bind authoring actions to native parameter shapes.
 - [Observer deadline evidence](./journal/2026-10-05-observer-deadline-evidence.md): preserve confirmed observations and distinguish unavailable reads from absence.
 
+- [Standalone Jira formatter pin](./topics/jira-formatter-pin.md) — independent skill discovery, vendored source and protected consumer harnesses.
+
 ## Start here
 
 - [Wiki mechanics](./MECHANICS.md) — authoring, plan capture, validation, and automation.

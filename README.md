@@ -96,17 +96,18 @@ Setup verifies the checkout and harness runtime, Python, and every selected dest
 
 ### Ticket creator companions
 
-The standalone GitHub and Jira skills are maintained in `skills/github-issue-creator` and `skills/jira-ticket-creator`. Companion installation intentionally follows the same manual symlink pattern for both; `setup.sh` installs only the root QA Team skill. Run these commands from the permanent checkout, preserving any existing installation:
+The GitHub skill is maintained in `skills/github-issue-creator`. The Jira skill is maintained in the private [JFusco/jira-ticket-creator](https://github.com/JFusco/jira-ticket-creator) repository. Companion installation intentionally follows the same manual symlink pattern for both; `setup.sh` installs only the root QA Team skill. Run these commands from the permanent checkout, preserving any existing installation:
 
 ```bash
 mkdir -p "$HOME/.agents/skills"
 ln -s "$PWD/skills/github-issue-creator" "$HOME/.agents/skills/github-issue-creator"
-ln -s "$PWD/skills/jira-ticket-creator" "$HOME/.agents/skills/jira-ticket-creator"
+git clone git@github.com:JFusco/jira-ticket-creator.git /absolute/path/jira-ticket-creator
+ln -s /absolute/path/jira-ticket-creator "$HOME/.agents/skills/jira-ticket-creator"
 ```
 
 When Codex and Claude share that folder through their `skills` symlinks, both see the companions automatically. Otherwise link these same canonical directories into the selected host's skills folder. Reload the host after installation.
 
-Both companions are globally usable provider skills. Direct requests for their documented draft, create, and Jira reformat operations need no QA Team handoff or run artifact. Either skill can also honor an explicitly authorized exact payload from any calling workflow without learning that workflow's approval vocabulary. The GitHub companion uses the authenticated `gh` CLI, writes bodies through `--body-file`, validates labels, reconciles uncertain creates, and verifies saved content; see its [authentication guidance](skills/github-issue-creator/references/authentication.md). Jira treats reproduction, actual result, expected result, and system information as project-neutral Bug semantics, then discovers their writable IDs and schemas from each selected project's current Bug metadata. Attachment upload is intentionally outside both companion skills for now.
+Both companions are globally usable provider skills. When upgrading an existing installation, verify the standalone Jira checkout and repoint its installed link before pulling a QA Team release that removes the packaged copy. QA Team vendors a checksum-verified formatter independently of that link. Direct requests for their documented draft, create, and Jira reformat operations need no QA Team handoff or run artifact. Either skill can also honor an explicitly authorized exact payload from any calling workflow without learning that workflow's approval vocabulary. The GitHub companion uses the authenticated `gh` CLI, writes bodies through `--body-file`, validates labels, reconciles uncertain creates, and verifies saved content; see its [authentication guidance](skills/github-issue-creator/references/authentication.md). Jira treats reproduction, actual result, expected result, and system information as project-neutral Bug semantics, then discovers their writable IDs and schemas from each selected project's current Bug metadata. Attachment upload is intentionally outside both companion skills for now.
 
 QA Team-specific `FILE`, selection, and receipt rules stay in the root [GitHub adapter](references/github-issues.md) and [Jira adapter](references/jira-cloud.md), outside the installed provider packages. Neither companion nor the Jira adapter targets a saved customer/project profile or carries reusable project field IDs. Historical live acceptance evidence remains in the [GitHub/Jira verification record](docs/github-jira-ticketing-verification.md), not in the operational field contract.
 
