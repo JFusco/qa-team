@@ -2,7 +2,8 @@
 title: Extract the shared Jira skill and preserve consumers
 topics: [jira-formatter-pin]
 plans: [2026-10-05-jira-integration-with-ticket-context-for-human-qa-f72f8a9595.md]
-issues: [https://github.com/JFusco/qa-team/issues/134]
+issues: ['https://github.com/jfusco/qa-team/issues/134']
+issue: 'https://github.com/jfusco/qa-team/issues/134'
 ---
 
 # Extract the shared Jira skill and preserve consumers
