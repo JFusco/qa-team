@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import shutil
 import tempfile
 import sys
@@ -68,6 +69,7 @@ class MapperDiscoveryTests(unittest.TestCase):
         result = self.complete(reasons=reasons, unknowns=unknowns)
         self.assertEqual(result["discovery"]["reasons"], reasons)
         self.assertEqual(result["discovery"]["unknowns"], unknowns)
+        self.assertEqual(result["workflows"][0]["steps"][0]["execution"][0]["parameters"], {"value": "read-only"})
         self.assertEqual(result["workflows"][0]["steps"][0]["execution"][0]["expected"]["value"], "read-only")
         self.assertEqual(result["memory_probe_results"], [])
         context = packet_context(self.run)
@@ -82,6 +84,76 @@ class MapperDiscoveryTests(unittest.TestCase):
         self.assertEqual(template["contract"]["discovery"], result["discovery"])
         self.assertEqual(template["workflows"], result["workflows"])
         self.assertFalse((self.run / "plan-input.json").exists())
+
+    def test_author_schema_binds_actions_to_native_parameter_shapes(self):
+        # Failure: an advertised complete draft omits or mismatches native parameters.
+        schema_path = Path(__file__).resolve().parents[3] / "scripts/schemas/mapper-draft.v16.json"
+        schema = json.loads(schema_path.read_text())
+        execution = schema["properties"]["workflows"]["items"]["properties"]["steps"]["items"]["properties"]["execution"]["items"]
+        branches = execution.get("anyOf", [execution])
+        required_fields = {
+            "assert-text": "value", "assert-value": "value", "click": "destination",
+            "navigate": None, "assert-visible": None, "assert-hidden": None,
+            "assert-enabled": None, "assert-url": None,
+        }
+        for action, field in required_fields.items():
+            with self.subTest(action=action):
+                matching = [branch for branch in branches if action in branch["properties"]["action"]["enum"]]
+                self.assertEqual(len(matching), 1)
+                parameters = matching[0]["properties"]["parameters"]
+                self.assertEqual(parameters.get("required", []), [field] if field else [])
+                self.assertEqual(parameters["type"], "object")
+                self.assertIs(parameters["additionalProperties"], False)
+                self.assertEqual(set(parameters["properties"]), {field} if field else set())
+                if field:
+                    self.assertEqual(parameters["properties"][field]["type"], "string")
+
+    def test_native_complete_preserves_control_value_assertion_in_result_and_template(self):
+        # Failure: a control's visible option label replaces the supplied input value.
+        execute_round(self.run, self.resource)
+        workflows = self.workflow()
+        workflows[0]["steps"][0]["expected_state"] = "read-write"
+        operation = workflows[0]["steps"][0]["execution"][0]
+        operation.update(action="assert-value", target={"kind": "test-id", "value": "learning-authority"},
+                         parameters={"value": "read-write"}, expected={"predicate": "value-equals", "value": "read-write"})
+        submit_draft(self.run, workflows)
+        result = read_native(self.run, "mapper-result.json")
+        self.assertEqual(result["workflows"], workflows)
+        context = packet_context(self.run)
+        receipt = qh.build_mapper_validation_receipt(result, context["packet"], context["source_intake"], run_dir=self.run, evaluated_at="2026-10-04T14:06:00Z")
+        write_native(self.run, "orchestration/mapper-validation.json", receipt)
+        code, output, errors = run_cli("run-next", "--run-dir", str(self.run), "--evaluated-at", "2026-10-04T14:07:00Z")
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(output[0]["actions"][0]["reason_code"], "plan-required")
+        self.assertEqual(read_native(self.run, "plan-input-template.json")["workflows"], workflows)
+        self.assertFalse((self.run / "plan-input.json").exists())
+
+    def test_invalid_assertion_parameters_fail_before_native_acceptance_or_continuation(self):
+        # Failure: schema-valid empty parameters bypass the native value requirement.
+        execute_round(self.run, self.resource)
+        original = {p.relative_to(self.run): p.read_bytes() for p in self.run.rglob("*") if p.is_file()}
+        invalid_parameters = {"missing-value": {}, "destination-instead-of-value": {"destination": "https://example.test/project"},
+                              "non-string-value": {"value": True}}
+        for action in ("assert-text", "assert-value"):
+            for case, parameters in invalid_parameters.items():
+                with self.subTest(action=action, case=case), tempfile.TemporaryDirectory() as directory:
+                    run = Path(directory).resolve() / ".qa" / "runs" / self.run.name
+                    shutil.copytree(self.run, run)
+                    workflows = self.workflow()
+                    operation = workflows[0]["steps"][0]["execution"][0]
+                    operation.update(action=action, parameters=parameters)
+                    if action == "assert-value":
+                        operation.update(target={"kind": "test-id", "value": "learning-authority"},
+                                         expected={"predicate": "value-equals", "value": "read-only"})
+                    with patch('qa_harness_lib.orchestration.mapper_discovery_executor.make_browser_host') as factory:
+                        with self.assertRaises(qh.HarnessError) as raised:
+                            submit_draft(run, workflows)
+                    self.assertTrue(raised.exception.path.startswith("mapper-draft.workflows[0].steps[0].execution[0].parameters"))
+                    factory.assert_not_called()
+                    current = {p.relative_to(run) for p in run.rglob("*") if p.is_file()}
+                    self.assertEqual(current - set(original), {round_path(1) / "draft.json"})
+                    for path, data in original.items():
+                        self.assertEqual((run / path).read_bytes(), data, str(path))
 
     def test_post_discovery_intake_revision_preserves_authority_and_refreshes_template(self):
         result = self.complete()
