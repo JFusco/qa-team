@@ -1,3 +1,31 @@
+# Release 5.0.0
+
+## Summary
+
+This release contains 1 breaking change, 0 features, 1 fix, and 7 other changes.
+
+## Breaking changes
+
+- **harness:** require native Mapper discovery (`0947d28`)
+
+## Features
+
+- None.
+
+## Fixes
+
+- **handoff:** require inline final report (`5a0903f`)
+
+## Other changes
+
+- Merge pull request #118 from JFusco/bot/wiki-sync/117 (`778df80`)
+- Merge pull request #121 from JFusco/bot/wiki-sync/120 (`eea8dcb`)
+- Merge pull request #123 from JFusco/codex/122-inline-final-handoff (`4b44fc5`)
+- Merge pull request #124 from JFusco/bot/wiki-sync/123 (`a7f8497`)
+- **wiki:** reconcile merged PR #117 [skip release] (`bbc15a0`)
+- **wiki:** reconcile merged PR #120 [skip release] (`33d3681`)
+- **wiki:** reconcile merged PR #123 [skip release] (`319d444`)
+
 # Release 4.0.6
 
 ## Summary
