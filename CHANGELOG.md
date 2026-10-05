@@ -1,3 +1,34 @@
+# Release 6.0.0
+
+## Summary
+
+This release contains 1 breaking change, 0 features, 2 fixes, and 9 other changes.
+
+## Breaking changes
+
+- **jira:** consume standalone formatter (`bce8956`)
+
+## Features
+
+- None.
+
+## Fixes
+
+- **harness:** preserve live observations (`2469491`)
+- **harness:** preserve live observations (`3b490c1`)
+
+## Other changes
+
+- Merge pull request #130 from JFusco/bot/wiki-sync/129 (`dee63f6`)
+- Merge pull request #133 from JFusco/bot/wiki-sync/132 (`c01ac1a`)
+- Merge pull request #135 from JFusco/codex/134-jira-formatter (`b516599`)
+- Merge pull request #137 from JFusco/bot/wiki-sync/135 (`36a7b43`)
+- **harness:** integrate current main (`f7d7982`)
+- **jira:** trim formatter test imports (`7e5a373`)
+- **wiki:** reconcile merged PR #129 [skip release] (`042c3bf`)
+- **wiki:** reconcile merged PR #132 [skip release] (`826864d`)
+- **wiki:** reconcile merged PR #135 [skip release] (`2b61b57`)
+
 # Release 5.0.2
 
 ## Summary
