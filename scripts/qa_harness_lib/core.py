@@ -438,7 +438,9 @@ def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
         expect_enum(observed, f"{path}.value", {"saved", "restored", "forgotten"})
     elif predicate == "count-equals":
         expect_int(observed, f"{path}.value", minimum=0)
-    elif predicate == "value-equals":
+    elif predicate == "value-equals" or (
+        predicate == "text-equals" and observation.get("present") is False
+    ):
         expect_string(observed, f"{path}.value", nonempty=False)
     else:
         expect_string(observed, f"{path}.value")
