@@ -12,7 +12,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import qa_harness as qh
-from qa_harness_lib.tickets.jira import jira_readback_fields, render_jira_fields, resolve_jira_target, validate_adf
+from qa_harness_lib.tickets.jira import jira_readback_fields, render_jira_fields, resolve_jira_target
 from qa_harness_lib.tickets.jira_content import jira_ticket_content
 from qa_harness_lib.tickets.jira_format import markdown, plain_text, render_ticket
 from scripts.tests.unit.test_jira_ticketing import URL, jira_fixture, jira_metadata
@@ -27,7 +27,6 @@ def descendants(node: dict):
 
 
 class JiraFormattingTests(unittest.TestCase):
-
     def test_preview_native_fields_and_numbered_steps_share_facts(self) -> None:
         plan, ledger, _, manifest = jira_fixture()
         entry = manifest["entries"][0]
@@ -80,7 +79,6 @@ class JiraFormattingTests(unittest.TestCase):
             subprocess.run(command, cwd=root, check=True, capture_output=True)
             self.assertEqual(first_bytes, (root / "rendered.json").read_bytes())
 
-
     def test_native_string_and_system_mapping_preserve_template_content(self) -> None:
         metadata = jira_metadata()
         metadata["fields"][5]["schema"].pop("custom")
@@ -108,7 +106,6 @@ class JiraFormattingTests(unittest.TestCase):
         entry["body_markdown"] += "\n\nUnexpected preview content"
         with self.assertRaises(qh.HarnessError):
             qh.validate_manifest(qh.seal_artifact(manifest), plan, ledger, scan)
-
 
 
 if __name__ == "__main__":
