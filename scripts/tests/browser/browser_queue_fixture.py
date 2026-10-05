@@ -12,7 +12,8 @@ from qa_harness_lib.planning.intake import build_intake_template
 from qa_harness_lib.planning.plan_templates import build_plan_template
 
 
-def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=False):
+def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=False,
+                        missing_text=False, development_status=False):
     workspace = Path(workspace)
     run_id = 'native-browser-fixture'
     origin = connection['origin']
@@ -45,9 +46,11 @@ def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=
     contract['browser_profiles'] = [{'profile_id': 'chrome-desktop', 'browser': 'chromium', 'version': connection['browser_version'].split('/')[-1], 'os': {'platform': 'darwin', 'arch': 'arm64'}, 'viewport': {'width': 1280, 'height': 720}}]
     contract['personas'] = [{'persona_id': 'default-user', 'test_account_ref': 'No account; synthetic fixture.'}]
     contract['scope'] = [{'scope_id': 'fixture', 'kind': 'workflow', 'critical': False, 'includes': ['Local fixture readback'], 'excludes': []}]
+    entry_path = '/hmr' if development_status else '/'
+    expected_text = 'Missing fixture text' if missing_text else 'Real fixture'
     steps = [
-        {'step_id': 'open', 'action': 'Open the fixture.', 'expected_state': 'The fixture URL is loaded.', 'source': source, 'execution': [{'operation_id': 'navigate', 'action': 'navigate', 'target': {'kind': 'url', 'value': '/'}, 'parameters': {}, 'expected': {'predicate': 'url-equals', 'value': '/'}, 'mutation': 'none', 'timeout_ms': 2000}]},
-        {'step_id': 'read', 'action': 'Read the fixture text.', 'expected_state': 'Real fixture is visible.', 'source': source, 'execution': [{'operation_id': 'read-text', 'action': 'assert-text', 'target': {'kind': 'text', 'value': 'Real fixture', 'exact': True}, 'parameters': {'value': 'Real fixture'}, 'expected': {'predicate': 'text-equals', 'value': 'Real fixture'}, 'mutation': 'none', 'timeout_ms': 2000}]},
+        {'step_id': 'open', 'action': 'Open the fixture.', 'expected_state': 'The fixture URL is loaded.', 'source': source, 'execution': [{'operation_id': 'navigate', 'action': 'navigate', 'target': {'kind': 'url', 'value': entry_path}, 'parameters': {}, 'expected': {'predicate': 'url-equals', 'value': entry_path}, 'mutation': 'none', 'timeout_ms': 2000}]},
+        {'step_id': 'read', 'action': 'Read the fixture text.', 'expected_state': expected_text + ' is visible.', 'source': source, 'execution': [{'operation_id': 'read-text', 'action': 'assert-text', 'target': {'kind': 'text', 'value': expected_text, 'exact': True}, 'parameters': {'value': expected_text}, 'expected': {'predicate': 'text-equals', 'value': expected_text}, 'mutation': 'none', 'timeout_ms': 100 if missing_text else 2000}]},
     ]
     flow = {'workflow_id': 'readback', 'title': 'Synthetic fixture readback', 'prerequisites': [{'prerequisite_id': 'local-server', 'statement': 'The disposable HTTP fixture is running.', 'source': source}], 'entry_step_ids': ['open'], 'terminal_step_ids': ['read'], 'steps': steps, 'transitions': [{'transition_id': 'open-to-read', 'from_step_id': 'open', 'to_step_id': 'read', 'condition': 'The fixture is readable.', 'unmet_behavior': 'Keep the missing evidence visible.', 'source': source}]}
     cases = [{'case_id': f'fixture.{role}', 'scope_id': 'fixture', 'module_id': 'fixture', 'workflow_id': 'readback', 'scenario_id': 'read', 'title': 'Read the synthetic fixture', 'risk': 'medium', 'critical': False, 'owner': role, 'variants': {'browser_profile': 'chrome-desktop', 'persona': 'default-user'}, 'expected_invariants': ['fixture-readable'], 'required_evidence': ['ui', 'console'], 'checkpoints': [{'checkpoint_id': 'open', 'workflow_step_id': 'open'}, {'checkpoint_id': 'read', 'workflow_step_id': 'read', 'via_transition_id': 'open-to-read'}]} for role in ('functional', 'regression')]

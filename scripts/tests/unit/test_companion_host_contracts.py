@@ -237,11 +237,20 @@ class CompanionHostContractsTests(unittest.TestCase):
             self.assertEqual('[redacted]', serialized['password'])
             self.assertEqual('[redacted]', serialized['access_token'])
 
-    def test_host_evidence_boundary_rejects_serialized_credentials_before_write(self):
+    def test_host_evidence_preserves_exact_dev_status_and_rejects_credential_structures(self):
+        # Gap: the persistence guard mistook literal HMR status for malformed JSON.
         serialized_values = {
+            'harmless-dev-status': '[HMR] connected',
             'valid-json': json.dumps({'password': 'boundary-password-value',
                                       'access_token': 'boundary-token-value'}),
             'malformed-escaped-key': r'{"pass\u0077ord":"boundary-escaped-value',
+            'encoded-json': json.dumps(json.dumps({'password': 'encoded-password-value'})),
+            'nested-json': json.dumps({'rows': ['[HMR] connected',
+                                               json.dumps({'api_key': 'nested-key-value'})]}),
+            'hmr-credential-extension': '[HMR] connected {"password":"extended-value"}',
+            'hmr-escaped-extension': r'[HMR] connected {"pass\u0077ord":"extended-value',
+            'refresh-credential-extension': r'[Fast Refresh] done {"pass\u0077ord":"extended-value',
+            'credential-parent': {'password': '[HMR] connected'},
         }
         for label, serialized in serialized_values.items():
             with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
@@ -294,19 +303,30 @@ class CompanionHostContractsTests(unittest.TestCase):
                     },
                 }
                 emitted = []
+                completed = []
                 args = SimpleNamespace(run_dir=run_dir, max_actions=1, assignment_id='assignment-one',
                                        browser_backend='playwright', cdp_endpoint='http://127.0.0.1:1')
                 with patch('qa_harness_lib.orchestration.host_executor.load_run_next_snapshot', return_value=snapshot), \
                      patch('qa_harness_lib.orchestration.host_executor.reduce_run_next', return_value=next_action), \
-                     patch('qa_harness_lib.orchestration.host_executor.make_browser_host', return_value=UnsafeHost()):
+                     patch('qa_harness_lib.orchestration.host_executor.make_browser_host', return_value=UnsafeHost()), \
+                     patch('qa_harness_lib.orchestration.run_next_authority.load_orchestration_state', return_value=state), \
+                     patch('qa_harness_lib.orchestration.host_executor.assignment_lane_authority_digest', return_value='fixture-digest'):
                     execute_browser_queue(
                         args, emitted.append,
                         invoke=lambda _action: [{'before_sidecar': str(before_path)}],
-                        complete=lambda *_args: None,
+                        complete=lambda result, _emit: completed.append(read_json(result.input)),
                     )
-                self.assertEqual('blocked', emitted[-1]['status'])
-                self.assertEqual('browser-evidence-needs-redaction', emitted[-1]['reason'])
-                self.assertFalse((run_dir / 'observations' / 'host' / 'host-call-one.json').exists())
+                evidence = run_dir / 'observations' / 'host' / 'host-call-one.json'
+                if label == 'harmless-dev-status':
+                    self.assertEqual('yield', emitted[-1]['status'])
+                    self.assertEqual(unsafe, read_json(evidence))
+                    self.assertEqual(['host-call-one'], completed[0]['evidence_ids'])
+                    self.assertEqual(1, len(completed))
+                else:
+                    self.assertEqual('blocked', emitted[-1]['status'])
+                    self.assertEqual('browser-evidence-needs-redaction', emitted[-1]['reason'])
+                    self.assertFalse(evidence.exists())
+                    self.assertEqual([], completed)
 
     def test_diagnostic_inspection_collects_later_pages_and_reports_bounds(self):
         script = """import {DevToolsDiagnostics} from './scripts/devtools_diagnostics.mjs';

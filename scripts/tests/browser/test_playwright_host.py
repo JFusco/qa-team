@@ -45,7 +45,8 @@ const {chromium} = require('@playwright/test');
       <p>read-write</p><a href="/policies">Review policies</a><a href="/project">Open project</a><a href="/policies" onclick="event.preventDefault()">Broken policies</a>
       <a href="/project?token=ghp_123456789012345678901234567890">Query project</a>
       <a href="/other" aria-label="Duplicate">Duplicate</a><a href="/other">Duplicate</a>
-      <p id="count">0</p><p id="status">Pending</p></body></html>`);
+      <p id="count">0</p><p id="status">Pending</p>
+      <script>if(location.pathname==='/hmr')console.log('[HMR] connected')</script></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -318,3 +319,38 @@ class PlaywrightHostTests(unittest.TestCase):
             second_claim = next(i for i, row in enumerate(events)
                                 if row['assignment_id'] == second_id and row['event_type'] == 'claim-requested')
             self.assertLess(first_release, second_claim)
+
+    def test_native_queue_preserves_dev_status_and_records_absent_text_mismatch(self):
+        # Gap: actual browser absence or HMR console status blocked native completion.
+        import tempfile
+        from scripts.tests.browser.browser_queue_fixture import prepare_browser_run
+        with tempfile.TemporaryDirectory() as directory:
+            run, assignment_id = prepare_browser_run(
+                directory, self.connection, missing_text=True, development_status=True,
+            )
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/qa_harness.py'),
+                'execute-browser-queue', '--run-dir', str(run), '--assignment-id', assignment_id,
+                '--cdp-endpoint', self.connection['endpoint']], capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            status = json.loads(result.stdout)
+            self.assertEqual('expectation-mismatch', status['status'])
+            self.assertEqual(3, status['completed_actions'])
+            state = json.loads((run / 'orchestration/state.json').read_text())
+            lane = next(row for row in state['assignment_lanes'] if row['assignment_id'] == assignment_id)
+            self.assertIsNone(lane['open_call_id'])
+            self.assertIsNone(lane['binding_id'])
+            self.assertEqual([], state['browser_bindings'])
+            self.assertEqual(3, len(state['browser_calls']))
+            absent = state['browser_calls'][-1]
+            self.assertEqual({'predicate': 'text-equals', 'value': 'Missing fixture text'},
+                             absent['before']['execution_action']['expected'])
+            self.assertEqual({'predicate': 'text-equals', 'value': '', 'present': False},
+                             absent['after']['observed'])
+            self.assertEqual('mismatched', absent['after']['expectation_outcome'])
+            evidence = json.loads(Path(status['evidence_path']).read_text())
+            self.assertEqual(absent['after']['observed'], evidence['observed'])
+            navigation = next(row for row in state['browser_calls']
+                              if row['before']['execution_action']['action'] == 'navigate')
+            observation = json.loads((run / 'observations/host' /
+                                     (navigation['after']['evidence_ids'][0] + '.json')).read_text())
+            self.assertTrue(any(row['text'] == '[HMR] connected' for row in observation['console']))

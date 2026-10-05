@@ -319,6 +319,24 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
                         "observed:$",
                     )
 
+    def test_explicit_absence_requires_empty_text_or_value_and_false_presence(self) -> None:
+        # Gap: native completion rejected the host's confirmed text absence.
+        for predicate in ("text-equals", "value-equals"):
+            with self.subTest(predicate=predicate):
+                observation = {"predicate": predicate, "value": "", "present": False}
+                self.assertEqual(
+                    observation, qh.validate_action_observation(observation, "observed:$")
+                )
+        invalid = {
+            "empty-url": {"predicate": "url-equals", "value": "", "present": False},
+            "nonempty-absence": {"predicate": "text-equals", "value": "Found", "present": False},
+            "present-marker": {"predicate": "text-equals", "value": "", "present": True},
+            "nonboolean-marker": {"predicate": "text-equals", "value": "", "present": 0},
+        }
+        for name, observation in invalid.items():
+            with self.subTest(case=name), self.assertRaises(qh.HarnessError):
+                qh.validate_action_observation(observation, "observed:$")
+
     def test_post_setup_actions_use_the_persisted_lead_identity(self) -> None:
         lead = qh.build_agent_identity("run-lead-a", "lead")
         action = build_run_next_action(

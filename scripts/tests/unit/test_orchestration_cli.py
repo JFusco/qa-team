@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -271,6 +272,91 @@ class OrchestrationCliPersistenceTests(unittest.TestCase, OrchestrationFixtures)
                 after["observed"],
             )
             self.assertEqual("mismatched", after["expectation_outcome"])
+
+    def test_cli_records_absent_text_and_distinguishes_absent_from_empty_value(self) -> None:
+        # Gap: valid host absence failed completion; absent and empty must differ.
+        cases = {
+            "absent-text": ("assert-text", "text-equals", "Required heading", False, "mismatched"),
+            "absent-empty-value": ("click", "value-equals", "", False, "mismatched"),
+            "existing-empty-value": ("click", "value-equals", "", True, "matched"),
+        }
+        for name, (action_kind, predicate, expected, present, outcome) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temporary:
+                plan = plan_fixture(mode="off")
+                operation = plan["workflows"][0]["steps"][0]["execution"][0]
+                operation.update(
+                    action=action_kind, target={"kind": "css", "value": "#requested"},
+                    parameters={"value": expected} if action_kind == "assert-text" else {},
+                    expected={"predicate": predicate, "value": expected},
+                )
+                with patch("scripts.tests.unit.test_run_next.learning_plan", return_value=qh.validate_plan(plan)):
+                    run_dir, _ = materialize_unstarted_run(Path(temporary))
+                assignment_id = "functional-a"
+                self._schedule_and_bind(run_dir, assignment_id)
+                for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+                    code, _, errors = run_cli(
+                        "browser-claim-event", "--run-dir", str(run_dir),
+                        "--event-type", event_type, "--assignment-id", assignment_id,
+                        "--claim-id", "claim-functional-a",
+                    )
+                    self.assertEqual(0, code, errors)
+                state_path = run_dir / "orchestration/state.json"
+                state = qh.read_json(state_path)
+                lease_input = attachment_lease_input_path(run_dir, state, assignment_id)
+                atomic_write_json(lease_input, attachment_lease_observation(state, assignment_id))
+                code, _, errors = run_cli(
+                    "browser-attachment-lease", "--run-dir", str(run_dir),
+                    "--input", str(lease_input), "--evaluated-at", LEASE_EVALUATED_AT,
+                )
+                self.assertEqual(0, code, errors)
+                packet = qh.read_json(run_dir / "packets" / assignment_id / "packet.json")
+                for action in packet["execution_queue"]["actions"][:2]:
+                    code, started, errors = run_cli(
+                        "browser-call-start", "--run-dir", str(run_dir),
+                        "--action-id", action["action_id"], "--evaluated-at", LEASE_EVALUATED_AT,
+                    )
+                    self.assertEqual(0, code, errors)
+                    state = qh.read_json(state_path)
+                    before = state["browser_calls"][-1]["before"]
+                    readiness = action["action"] == "accessibility-readiness"
+                    observed = (action["expected"] if readiness else
+                                {"predicate": predicate, "value": "", **({} if present else {"present": False})})
+                    result = {
+                        "call_id": started[0]["call_id"],
+                        **{key: before[key] for key in ("executor", "executor_agent_id", "executor_role")},
+                        "status": "completed", "mutation_outcome": "not-applicable",
+                        "observed": observed, "evidence_ids": [] if readiness else ["ev-observed-target"],
+                    }
+                    if readiness:
+                        result["accessibility"] = {
+                            "browser_id": before["browser_id"], "tab_id": before["tab_id"],
+                            "session_browser_id": before["session_browser_id"],
+                            "origin": "https://staging.example.test", "surface_kind": "document",
+                            "readable": True, "attributable": True, "control_plane_only": True,
+                            "summary": "Readable synthetic CLI fixture.",
+                        }
+                    else:
+                        write_json(run_dir / "observations/observed-target.json", {
+                            "evidence_id": "ev-observed-target", "kind": "ui",
+                            "redaction_status": "reviewed-safe", "observed": observed,
+                        })
+                    input_path = write_json(Path(temporary) / "call-result.json", result)
+                    lane = next(row for row in state["assignment_lanes"] if row["assignment_id"] == assignment_id)
+                    code, completed, errors = run_cli(
+                        "browser-call-complete", "--run-dir", str(run_dir), "--input", str(input_path),
+                        "--expected-lane-revision", str(lane["revision"]),
+                        "--expected-lane-digest", qh.assignment_lane_authority_digest(state, assignment_id),
+                    )
+                    self.assertEqual(0, code, errors)
+                    if not readiness:
+                        after = qh.read_json(Path(completed[0]["after_sidecar"]))
+                        self.assertEqual({"predicate": predicate, "value": expected}, action["expected"])
+                        self.assertEqual(observed, after["observed"])
+                        self.assertEqual(outcome, after["expectation_outcome"])
+                        self.assertEqual(["ev-observed-target"], after["evidence_ids"])
+                        lane = next(row for row in qh.read_json(state_path)["assignment_lanes"]
+                                    if row["assignment_id"] == assignment_id)
+                        self.assertIsNone(lane["open_call_id"])
 
     def test_supported_cli_builds_claim_call_release_and_handoff_lineage(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
