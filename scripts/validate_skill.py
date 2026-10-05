@@ -266,6 +266,8 @@ def qualify(package: Path, root: Path, messages: list[str]) -> list[str]:
 
 
 def main() -> int:
+    from qa_harness_lib.tickets.formatter_pin import verify_formatter
+
     root = Path(__file__).resolve().parent.parent
     errors, warnings = validate_package(
         root,
@@ -274,6 +276,10 @@ def main() -> int:
         strict_reference_authoring=True,
     )
     validate_root_requirements(root, errors)
+    try:
+        verify_formatter()
+    except (OSError, ValueError) as exc:
+        errors.append(f"invalid Jira formatter pin: {exc}")
 
     skills_root = root / "skills"
     if skills_root.exists():
