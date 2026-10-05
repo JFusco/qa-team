@@ -1,3 +1,27 @@
+# Release 5.0.1
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 3 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **mapper:** require discovery reasons (`6c27549`)
+
+## Other changes
+
+- Merge pull request #127 from JFusco/bot/wiki-sync/126 (`d3d178f`)
+- Merge pull request #129 from JFusco/codex/128-mapper-draft-reasons (`8106656`)
+- **wiki:** reconcile merged PR #126 [skip release] (`15f125a`)
+
 # Release 5.0.0
 
 ## Summary
