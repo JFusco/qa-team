@@ -2,6 +2,8 @@
 title: Explain every Mapper disposition before native apply
 topics: [mapper-discovery]
 plans: [2026-10-04-align-mapper-author-reasons-with-native-validation-37a80c2061.md]
+issue: 'https://github.com/jfusco/qa-team/issues/128'
+issues: ['https://github.com/jfusco/qa-team/issues/128']
 ---
 
 # Explain every Mapper disposition before native apply
