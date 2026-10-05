@@ -1,3 +1,26 @@
+# Release 5.0.2
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 2 fixes, and 1 other change.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **browser:** retain confirmed observations (`51f7212`)
+- **schema:** bind Mapper action parameters (`f9898c6`)
+
+## Other changes
+
+- Merge pull request #132 from JFusco/codex/131-mapper-assertion-params (`0ecd43e`)
+
 # Release 5.0.1
 
 ## Summary
