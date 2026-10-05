@@ -71,10 +71,12 @@ def execute_round(run: Path, resource: dict, number=1, *, cleanup=True, fail=Fal
     return host, output[-1]
 
 
-def submit_draft(run: Path, workflows: list, *, number=1, disposition="complete", operations=None):
+def submit_draft(run: Path, workflows: list, *, number=1, disposition="complete", operations=None, reasons=None, unknowns=None):
     receipt = read_native(run, round_path(number)/"receipt.json")
     draft = {"round": number, "authority_digest": qh.document_digest(receipt), "disposition": disposition,
-             "operations": operations or [], "workflows": workflows, "reasons": ["Controlled native host fixture discovery."], "unknowns": []}
+             "operations": operations or [], "workflows": workflows,
+             "reasons": ["Controlled native host fixture discovery."] if reasons is None else reasons,
+             "unknowns": [] if unknowns is None else unknowns}
     write_native(run, round_path(number)/"draft.json", draft)
     output = []
     apply_mapper_draft(SimpleNamespace(run_dir=run, round=number, input=run/round_path(number)/"draft.json"), output.append)

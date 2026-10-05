@@ -8,6 +8,7 @@ This wiki is the durable project record for decisions, executed plans, and subst
 - [Browser scope and evidence boundaries](./journal/2026-09-23-browser-scope-and-evidence-boundaries.md) — popup fencing, explicit absence, and bounded cross-action anomalies.
 
 - [Managed Mapper discovery](./topics/mapper-discovery.md) — native pre-plan observations and constrained drafts.
+- [Mapper disposition reasons](./journal/2026-10-04-mapper-draft-reasons.md): align constrained authoring with native reasons validation.
 
 ## Start here
 

@@ -474,6 +474,8 @@
     },
     "reasons": {
       "type": "array",
+      "description": "At least one genuine authored explanation for choosing probe, complete or blocked, grounded in the supplied context.",
+      "minItems": 1,
       "items": {
         "type": "string"
       }
