@@ -16,3 +16,9 @@ Post-discovery answers may advance the intake by one revision with the exact sea
 The coordinated consumer candidate remains a draft until the upstream release is available and its immutable release commit replaces the candidate pin. Native and worker fixtures establish local behavior, not provider timing or completion of the cancelled live run.
 
 Related issue: [JFusco/qa-team#125](https://github.com/JFusco/qa-team/issues/125), coordinated with [JFusco/qa-operations#177](https://github.com/JFusco/qa-operations/issues/177).
+
+## Explain every disposition
+
+Every Mapper draft must contain at least one genuine authored reason for choosing probe, complete or blocked. The nested author schema requires `minItems: 1`; its description and supplied instructions explain each disposition's reasoning requirement. The native nonempty guard remains authoritative, and completion reasons flow into performed discovery while blocked or exhausted probe reasons flow into the sealed stop.
+
+The separate [reasons repair](../journal/2026-10-04-mapper-draft-reasons.md) addresses [JFusco/qa-team#128](https://github.com/JFusco/qa-team/issues/128). A stopped v5.0.0 live probe with empty reasons exposed the earlier contract mismatch. Its saved draft and sealed seed remain unchanged. Local controlled fixtures protect denial before continuation, reason/unknown propagation and the existing three-round stop; they do not prove a completed provider or live QA attempt.
