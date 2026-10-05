@@ -21,3 +21,9 @@ Evaluation isolation denies direct, symlinked, loose-object, and packed-object r
 The design follows primary guidance on keeping agent workflows simple and tools explicit: [Anthropic's Building effective agents](https://www.anthropic.com/engineering/building-effective-agents). Independent outcome checks, isolated trials, and repeated evaluations follow [Anthropic's Demystifying evals for AI agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents). These sources inform the choices; they do not certify this implementation.
 
 QA Operations' [pin readiness work, JFusco/qa-operations#101](https://github.com/JFusco/qa-operations/issues/101), includes companion packages, the lockfile, and schema constants when generating an immutable release pin. Adoption occurs only after the QA Team revision is committed, reviewed, merged, released, and validated by the native worker compatibility gate.
+
+## Preserve evidence when reads are unavailable
+
+The shared text/value observer distinguishes a successful empty value, confirmed absence and an unavailable read. Only a zero presence count after a read timeout confirms absence. An initial or early unavailable read fails closed; a late read timeout preserves the last confirmed observation through the existing deadline catch. Count-probe failures propagate, including timeout-named failures, and newly confirmed absence can replace an earlier value. Observation waits retain the original operation deadline and never replay the action.
+
+The separate [observer deadline repair](../journal/2026-10-05-observer-deadline-evidence.md) records NEW-OBSERVER-001, actual JSONL module-boundary coverage and unchanged browser assertions. Five fresh repetitions of each affected local browser case do not override the two earlier failed hosted receipts or establish product/provider QA. Required hosted acceptance and exact released consumer adoption remain separate prerequisites.

@@ -16,6 +16,26 @@ For managed read-only workflows, use navigation and supported assertions with `m
 
 Keep expected behavior independent of observations. Requirement or user-instruction references must identify a supplied source. Browser-observation references must identify supplied native evidence. Preserve explicit expected values when actual discovery differs; leave unresolved expectations in unknowns. Do not create evidence identifiers, paths, digests, cleanup claims or result attestations. Recall is advisory; this path never executes memory probes.
 
+For `assert-text` and `assert-value`, supply the required string in both `parameters.value` and `expected.value`. `assert-text` compares text; `assert-value` compares the control's actual value, which may differ from its displayed option label. Preserve the explicitly supplied expected value in both fields, even when observations differ. These matching examples retain a requested text expectation of `read-only` and a requested control value of `read-write`:
+
+```json
+{
+  "action": "assert-text",
+  "parameters": { "value": "read-only" },
+  "expected": { "predicate": "text-equals", "value": "read-only" }
+}
+```
+
+```json
+{
+  "action": "assert-value",
+  "parameters": { "value": "read-write" },
+  "expected": { "predicate": "value-equals", "value": "read-write" }
+}
+```
+
+Include the remaining required operation fields and an appropriate target. For observed-link `click`, supply only `parameters.destination` with the exact observed authorized URL. Use empty `parameters: {}` for `navigate`, `assert-visible`, `assert-hidden`, `assert-enabled` and `assert-url`.
+
 ## Native acceptance and recovery
 
 Native apply validates the exact draft authority, derives a result only from confirmed round receipts, and preserves complete immutable bytes. Result validation loads descriptors and observation file digests independently. The accepted result has performed discovery and empty memory probe results. Delivered recall remains not exercised and not evaluated.

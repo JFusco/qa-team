@@ -172,136 +172,283 @@
                 "execution": {
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "properties": {
-                      "operation_id": {
-                        "type": "string"
-                      },
-                      "action": {
-                        "type": "string",
-                        "enum": [
-                          "navigate",
-                          "assert-visible",
-                          "assert-hidden",
-                          "assert-enabled",
-                          "assert-text",
-                          "assert-value",
-                          "assert-url",
-                          "click"
-                        ]
-                      },
-                      "target": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "document"
-                                ]
-                              }
-                            },
-                            "required": [
-                              "kind"
-                            ],
-                            "additionalProperties": false
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operation_id": {
+                            "type": "string"
                           },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "role"
-                                ]
-                              },
-                              "role": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "exact": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "kind",
-                              "role",
-                              "name",
-                              "exact"
-                            ],
-                            "additionalProperties": false
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "assert-text",
+                              "assert-value"
+                            ]
                           },
-                          {
+                          "target": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "document"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "role"
+                                    ]
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "role",
+                                  "name",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "test-id",
+                                      "css"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "label",
+                                      "text"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "parameters": {
                             "type": "object",
                             "properties": {
-                              "kind": {
-                                "type": "string",
-                                "enum": [
-                                  "url",
-                                  "test-id",
-                                  "css"
-                                ]
-                              },
                               "value": {
                                 "type": "string"
                               }
                             },
                             "required": [
-                              "kind",
                               "value"
                             ],
                             "additionalProperties": false
                           },
-                          {
+                          "expected": {
                             "type": "object",
                             "properties": {
-                              "kind": {
+                              "predicate": {
                                 "type": "string",
                                 "enum": [
-                                  "label",
-                                  "text"
+                                  "visible",
+                                  "hidden",
+                                  "enabled",
+                                  "text-equals",
+                                  "value-equals",
+                                  "url-equals",
+                                  "count-equals"
                                 ]
                               },
                               "value": {
-                                "type": "string"
-                              },
-                              "exact": {
-                                "type": "boolean"
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  }
+                                ]
                               }
                             },
                             "required": [
-                              "kind",
-                              "value",
-                              "exact"
+                              "predicate",
+                              "value"
                             ],
                             "additionalProperties": false
+                          },
+                          "mutation": {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          },
+                          "timeout_ms": {
+                            "type": "integer"
                           }
-                        ]
+                        },
+                        "required": [
+                          "operation_id",
+                          "action",
+                          "target",
+                          "parameters",
+                          "expected",
+                          "mutation",
+                          "timeout_ms"
+                        ],
+                        "additionalProperties": false
                       },
-                      "parameters": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {},
-                            "required": [],
-                            "additionalProperties": false
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operation_id": {
+                            "type": "string"
                           },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "value": {
-                                "type": "string"
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "click"
+                            ]
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "document"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "role"
+                                    ]
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "role",
+                                  "name",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "test-id",
+                                      "css"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "label",
+                                      "text"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
                               }
-                            },
-                            "required": [
-                              "value"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
-                          {
+                          "parameters": {
                             "type": "object",
                             "properties": {
                               "destination": {
@@ -312,64 +459,233 @@
                               "destination"
                             ],
                             "additionalProperties": false
-                          }
-                        ]
-                      },
-                      "expected": {
-                        "type": "object",
-                        "properties": {
-                          "predicate": {
+                          },
+                          "expected": {
+                            "type": "object",
+                            "properties": {
+                              "predicate": {
+                                "type": "string",
+                                "enum": [
+                                  "visible",
+                                  "hidden",
+                                  "enabled",
+                                  "text-equals",
+                                  "value-equals",
+                                  "url-equals",
+                                  "count-equals"
+                                ]
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "predicate",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "mutation": {
                             "type": "string",
                             "enum": [
-                              "visible",
-                              "hidden",
-                              "enabled",
-                              "text-equals",
-                              "value-equals",
-                              "url-equals",
-                              "count-equals"
+                              "none"
                             ]
                           },
-                          "value": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "integer"
-                              }
-                            ]
+                          "timeout_ms": {
+                            "type": "integer"
                           }
                         },
                         "required": [
-                          "predicate",
-                          "value"
+                          "operation_id",
+                          "action",
+                          "target",
+                          "parameters",
+                          "expected",
+                          "mutation",
+                          "timeout_ms"
                         ],
                         "additionalProperties": false
                       },
-                      "mutation": {
-                        "type": "string",
-                        "enum": [
-                          "none"
-                        ]
-                      },
-                      "timeout_ms": {
-                        "type": "integer"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "operation_id": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "navigate",
+                              "assert-visible",
+                              "assert-hidden",
+                              "assert-enabled",
+                              "assert-url"
+                            ]
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "document"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "role"
+                                    ]
+                                  },
+                                  "role": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "role",
+                                  "name",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "test-id",
+                                      "css"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "label",
+                                      "text"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  },
+                                  "exact": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "value",
+                                  "exact"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "parameters": {
+                            "type": "object",
+                            "properties": {},
+                            "required": [],
+                            "additionalProperties": false
+                          },
+                          "expected": {
+                            "type": "object",
+                            "properties": {
+                              "predicate": {
+                                "type": "string",
+                                "enum": [
+                                  "visible",
+                                  "hidden",
+                                  "enabled",
+                                  "text-equals",
+                                  "value-equals",
+                                  "url-equals",
+                                  "count-equals"
+                                ]
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "predicate",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "mutation": {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          },
+                          "timeout_ms": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "operation_id",
+                          "action",
+                          "target",
+                          "parameters",
+                          "expected",
+                          "mutation",
+                          "timeout_ms"
+                        ],
+                        "additionalProperties": false
                       }
-                    },
-                    "required": [
-                      "operation_id",
-                      "action",
-                      "target",
-                      "parameters",
-                      "expected",
-                      "mutation",
-                      "timeout_ms"
-                    ],
-                    "additionalProperties": false
+                    ]
                   }
                 },
                 "source": {
