@@ -3,6 +3,8 @@ title: Preserve confirmed observations at deadlines
 date: 2026-10-05
 topics: [companion-skills-and-evaluations]
 plans: [2026-10-05-preserve-confirmed-observations-at-deadlines-944355785a.md]
+issue: 'https://github.com/jfusco/qa-team/issues/131'
+issues: ['https://github.com/jfusco/qa-team/issues/131']
 ---
 
 # Preserve confirmed observations at deadlines
