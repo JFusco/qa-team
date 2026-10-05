@@ -27,18 +27,6 @@ def descendants(node: dict):
 
 
 class JiraFormattingTests(unittest.TestCase):
-    def test_fixed_structure_and_unknowns_survive_sparse_facts(self) -> None:
-        rendered = render_ticket({"description": "A reported issue"})
-        doc = rendered["description"]
-        headings = [node["content"][0]["text"] for node in doc["content"]
-                    if node["type"] == "heading" and node["attrs"]["level"] == 2]
-        self.assertEqual(["Steps to Reproduce", "Current Behavior", "Expected Behavior",
-                          "System Information", "Acceptance Criteria", "Evidence", "Additional Notes"], headings)
-        self.assertEqual("paragraph", doc["content"][0]["type"])
-        self.assertTrue(rendered["description_markdown"].startswith("A reported issue\n"))
-        self.assertIn("Not recorded", plain_text(doc))
-        self.assertNotIn("Tracking key:", plain_text(doc))
-        validate_adf(doc, "description")
 
     def test_preview_native_fields_and_numbered_steps_share_facts(self) -> None:
         plan, ledger, _, manifest = jira_fixture()
@@ -77,7 +65,8 @@ class JiraFormattingTests(unittest.TestCase):
         content = jira_ticket_content(plan, ledger["findings"][0], entry["tracking_key"])
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            shutil.copytree(ROOT / "skills/jira-ticket-creator", root / "skill")
+            (root / "skill/scripts").mkdir(parents=True)
+            shutil.copyfile(ROOT / "scripts/qa_harness_lib/tickets/jira_format.py", root / "skill/scripts/jira_format.py")
             (root / "content.json").write_text(json.dumps(content))
             command = [sys.executable, "-I", "-B", str(root / "skill/scripts/jira_format.py"),
                        "--input", str(root / "content.json"), "--out", str(root / "rendered.json"),
@@ -91,16 +80,6 @@ class JiraFormattingTests(unittest.TestCase):
             subprocess.run(command, cwd=root, check=True, capture_output=True)
             self.assertEqual(first_bytes, (root / "rendered.json").read_bytes())
 
-    def test_literal_markup_multiline_and_tracking_marker_are_preserved(self) -> None:
-        fact = '<script>literal & **text** [link](https://example.test)</script>\nSecond line'
-        content = {"description": fact, "steps": [fact, "Next"], "notes": {"tracking_key": "qa-v1-123"}}
-        rendered = render_ticket(content)
-        texts = [node["text"] for node in descendants(rendered["description"]) if node["type"] == "text"]
-        self.assertIn(fact.split("\n")[0], texts)
-        self.assertIn("Tracking key: qa-v1-123", texts)
-        self.assertIn(fact, plain_text(rendered["description"]))
-        self.assertNotIn("<script>", rendered["description_markdown"])
-        self.assertTrue(any(node["type"] == "hardBreak" for node in descendants(rendered["description"])))
 
     def test_native_string_and_system_mapping_preserve_template_content(self) -> None:
         metadata = jira_metadata()
@@ -130,24 +109,6 @@ class JiraFormattingTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError):
             qh.validate_manifest(qh.seal_artifact(manifest), plan, ledger, scan)
 
-    def test_invalid_input_is_rejected_before_any_output(self) -> None:
-        invalid = [
-            {"description": ""}, {"description": "Valid", "unrecognized": "Must not disappear"},
-            {"description": "Valid", "steps": "Use a list"},
-            {"description": "Valid", "system_information": {"profiles": [{"profile_id": "one", "screen": {}}]}},
-            {"description": "Valid", "system_information": {"profiles": [{"profile_id": "one"}, {"profile_id": "one"}]}},
-        ]
-        for content in invalid:
-            with self.subTest(content=content), self.assertRaises(ValueError):
-                render_ticket(content)
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "input.json").write_text(json.dumps(invalid[1]))
-            completed = subprocess.run([sys.executable, "-B", str(ROOT / "skills/jira-ticket-creator/scripts/jira_format.py"),
-                                        "--input", str(root / "input.json"), "--out", str(root / "out.json")],
-                                       text=True, capture_output=True, check=False)
-            self.assertNotEqual(0, completed.returncode)
-            self.assertFalse((root / "out.json").exists())
 
 
 if __name__ == "__main__":

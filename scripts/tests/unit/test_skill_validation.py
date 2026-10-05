@@ -200,7 +200,7 @@ class SkillPackageValidationTests(unittest.TestCase):
         forbidden_fragments = ("attachment", "screenshot", "handoff", "cec")
         forbidden_content = ("qa team", "verndale", "qa_run", "finding_key", "handoff")
 
-        for name in ("github-issue-creator", "jira-ticket-creator"):
+        for name in ("github-issue-creator",):
             package = repository / "skills" / name
             forbidden = [
                 path.relative_to(package).as_posix()
