@@ -10,6 +10,7 @@ This wiki is the durable project record for decisions, executed plans, and subst
 - [Managed Mapper discovery](./topics/mapper-discovery.md) — native pre-plan observations and constrained drafts.
 - [Mapper disposition reasons](./journal/2026-10-04-mapper-draft-reasons.md): align constrained authoring with native reasons validation.
 - [Mapper assertion parameters](./journal/2026-10-05-mapper-assertion-parameters.md): bind authoring actions to native parameter shapes.
+- [Observer deadline evidence](./journal/2026-10-05-observer-deadline-evidence.md): preserve confirmed observations and distinguish unavailable reads from absence.
 
 ## Start here
 

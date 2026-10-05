@@ -21,6 +21,118 @@ from qa_harness_lib.core import HarnessError, atomic_write_json, read_json
 
 
 class CompanionHostContractsTests(unittest.TestCase):
+    def observe_through_jsonl_host(self, predicate, scenario):
+        # Run the real module and protocol with controlled client dependencies.
+        script = r"""import Module, {syncBuiltinESMExports} from 'node:module';
+        import timers from 'node:timers/promises';
+        import {pathToFileURL} from 'node:url';
+        const scenario=JSON.parse(process.argv[1]);
+        let clock=0;
+        const calls={reads:[],counts:0,clicks:0,waits:[],connections:0,closed:0};
+        Object.defineProperty(globalThis,'performance',{value:{now:()=>clock},configurable:true});
+        timers.setTimeout=async milliseconds=>{calls.waits.push(milliseconds);clock+=milliseconds};
+        syncBuiltinESMExports();
+        const failure=name=>{const error=new Error('Controlled client failure');error.name=name;throw error};
+        const read=async options=>{
+          const row=scenario.reads[calls.reads.length];
+          calls.reads.push(options.timeout);
+          if(!row) throw new Error('Unexpected additional observation');
+          clock=Math.max(clock,row.at_ms??clock);
+          if(row.error) failure(row.error);
+          return row.value;
+        };
+        const node={innerText:read,inputValue:read,click:async()=>{calls.clicks++},
+          count:async()=>{calls.counts++;if(scenario.count_error) failure(scenario.count_error);return scenario.count??1}};
+        const session={send:async()=>({targetInfo:{targetId:'target-one'}}),detach:async()=>{}};
+        const context={pages:()=>[page],newCDPSession:async()=>session,on:()=>{},route:async()=>{}};
+        const page={isClosed:()=>false,url:()=> 'https://example.test/',context:()=>context,
+          locator:()=>node,on:()=>{}};
+        const browser={contexts:()=>[context],close:async()=>{calls.closed++}};
+        const load=Module._load;
+        Module._load=function(name,...args){
+          if(name==='@playwright/test') return {chromium:{connectOverCDP:async()=>{calls.connections++;return browser}}};
+          if(name==='@playwright/test/package.json') return {version:'1.62.1'};
+          return load.call(this,name,...args);
+        };
+        const {runHost}=await import(pathToFileURL(process.argv[2]).href);
+        await runHost();
+        console.error(JSON.stringify({...calls,clock}));"""
+        requests = [
+            {'id': 1, 'method': 'attach', 'endpoint': 'ws://fixture.test/devtools/browser/fixed',
+             'target_id': 'target-one', 'allowed_origins': ['https://example.test']},
+            {'id': 2, 'method': 'execute', 'action': {
+                'action': 'click', 'target': {'kind': 'css', 'value': '#status'}, 'parameters': {},
+                'mutation': 'none', 'timeout_ms': 100,
+                'expected': {'predicate': predicate, 'value': scenario.get('expected', 'Ready')},
+            }},
+            {'id': 3, 'method': 'close'},
+        ]
+        process = subprocess.run(
+            ['node', '--input-type=module', '-e', script, json.dumps(scenario), str(ROOT / 'scripts/playwright_host.mjs')],
+            cwd=ROOT, input=''.join(json.dumps(row) + '\n' for row in requests),
+            capture_output=True, text=True, check=True, timeout=10,
+        )
+        replies = [json.loads(line) for line in process.stdout.splitlines()]
+        self.assertEqual([1, 2, 3], [reply['id'] for reply in replies])
+        self.assertTrue(replies[0]['ok'])
+        self.assertEqual({'target_id': 'target-one', 'url': 'https://example.test/',
+                          'cdp_endpoint_id': '/devtools/browser/fixed'},
+                         {key: replies[0]['result'][key] for key in ('target_id', 'url', 'cdp_endpoint_id')})
+        self.assertEqual({'id': 3, 'ok': True, 'result': {'closed': True}}, replies[2])
+        calls = json.loads(process.stderr)
+        self.assertEqual(1, calls['connections'])
+        self.assertEqual(1, calls['clicks'])
+        self.assertEqual(1, calls['closed'])
+        self.assertEqual(len(scenario['reads']), len(calls['reads']))
+        self.assertEqual(100, calls['reads'][0])
+        self.assertTrue(all(0 < timeout <= 100 for timeout in calls['reads']))
+        self.assertLessEqual(sum(calls['waits']), 100)
+        self.assertLessEqual(calls['clock'], 100)
+        return replies[1], calls
+
+    def test_text_and_value_reads_distinguish_unavailability_absence_and_empty(self):
+        # Gap: deadline read failure erased confirmed evidence or invented absence.
+        cases = {
+            'late-extant-timeout': {'reads': [{'value': 'Pending'}, {'error': 'TimeoutError', 'at_ms': 100}],
+                                    'count': 1, 'observed': {'value': 'Pending'}},
+            'late-multiple-target-timeout': {'reads': [{'value': 'Pending'}, {'error': 'TimeoutError', 'at_ms': 100}],
+                                             'count': 2, 'observed': {'value': 'Pending'}},
+            'initial-extant-timeout': {'reads': [{'error': 'TimeoutError', 'at_ms': 100}], 'count': 1},
+            'early-extant-timeout': {'reads': [{'value': 'Pending'}, {'error': 'TimeoutError', 'at_ms': 75}], 'count': 1},
+            'confirmed-absence': {'reads': [{'error': 'TimeoutError', 'at_ms': 100}],
+                                  'count': 0, 'observed': {'value': '', 'present': False}},
+            'newly-confirmed-absence': {'reads': [{'value': 'Pending'}, {'error': 'TimeoutError', 'at_ms': 100}],
+                                        'count': 0, 'observed': {'value': '', 'present': False}},
+            'genuine-empty': {'reads': [{'value': ''}], 'expected': '', 'observed': {'value': ''}},
+        }
+        for predicate in ('text-equals', 'value-equals'):
+            for name, scenario in cases.items():
+                with self.subTest(predicate=predicate, case=name):
+                    reply, calls = self.observe_through_jsonl_host(predicate, scenario)
+                    if 'observed' in scenario:
+                        self.assertTrue(reply['ok'])
+                        self.assertEqual({'predicate': predicate, **scenario['observed']}, reply['result']['observed'])
+                        self.assertEqual('not-applicable', reply['result']['mutation_outcome'])
+                    else:
+                        self.assertEqual({'id': 2, 'ok': False, 'error': 'browser-operation-failed'}, reply)
+                    self.assertEqual(0 if name == 'genuine-empty' else 1, calls['counts'])
+
+    def test_failed_read_or_presence_probe_never_supplies_observation(self):
+        # Gap: a late count TimeoutError could be swallowed as an unavailable read.
+        for predicate in ('text-equals', 'value-equals'):
+            for phase in ('initial', 'late'):
+                prefix = [{'value': 'Pending'}] if phase == 'late' else []
+                failures = {
+                    'read-error': {'reads': [*prefix, {'error': 'Error', 'at_ms': 100}]},
+                    'count-error': {'reads': [*prefix, {'error': 'TimeoutError', 'at_ms': 100}], 'count_error': 'Error'},
+                    'count-timeout': {'reads': [*prefix, {'error': 'TimeoutError', 'at_ms': 100}], 'count_error': 'TimeoutError'},
+                }
+                for name, scenario in failures.items():
+                    with self.subTest(predicate=predicate, phase=phase, case=name):
+                        reply, calls = self.observe_through_jsonl_host(predicate, scenario)
+                        self.assertEqual({'id': 2, 'ok': False, 'error': 'browser-operation-failed'}, reply)
+                        self.assertEqual(0 if name == 'read-error' else 1, calls['counts'])
+
     def test_backend_identity_is_part_of_worker_authority(self):
         state = {'lead': {'agent_id': 'lead', 'role': 'lead'}}
         playwright = SimpleNamespace(process=SimpleNamespace(pid=123), runtime_identity='playwright-1.62.1')

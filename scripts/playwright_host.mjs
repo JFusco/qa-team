@@ -263,8 +263,12 @@ async function execute(request) {
       }
       return { value, present: true };
     } catch (error) {
-      if (error.name === 'TimeoutError' && ['text-equals', 'value-equals'].includes(predicate))
-        return { value: '', present: false };
+      if (error.name === 'TimeoutError' && ['text-equals', 'value-equals'].includes(predicate)) {
+        let count;
+        try { count = await node.count(); }
+        catch (cause) { throw new Error('Browser target presence is unavailable', { cause }); }
+        if (count === 0) return { value: '', present: false };
+      }
       throw error;
     }
   };
