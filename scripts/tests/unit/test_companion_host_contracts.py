@@ -238,9 +238,15 @@ class CompanionHostContractsTests(unittest.TestCase):
             self.assertEqual('[redacted]', serialized['access_token'])
 
     def test_host_evidence_preserves_exact_dev_status_and_rejects_credential_structures(self):
-        # Gap: the persistence guard mistook literal HMR status for malformed JSON.
+        # Gap: ordinary development statuses were mistaken for malformed JSON.
+        safe_statuses = {
+            'hmr-connected': '[HMR] connected',
+            'refresh-rebuilding': '[Fast Refresh] rebuilding',
+            'refresh-done': '[Fast Refresh] done in 123ms',
+            'refresh-zero-duration': '[Fast Refresh] done in 0ms',
+        }
         serialized_values = {
-            'harmless-dev-status': '[HMR] connected',
+            **safe_statuses,
             'valid-json': json.dumps({'password': 'boundary-password-value',
                                       'access_token': 'boundary-token-value'}),
             'malformed-escaped-key': r'{"pass\u0077ord":"boundary-escaped-value',
@@ -250,7 +256,12 @@ class CompanionHostContractsTests(unittest.TestCase):
             'hmr-credential-extension': '[HMR] connected {"password":"extended-value"}',
             'hmr-escaped-extension': r'[HMR] connected {"pass\u0077ord":"extended-value',
             'refresh-credential-extension': r'[Fast Refresh] done {"pass\u0077ord":"extended-value',
+            'refresh-rebuilding-extension': '[Fast Refresh] rebuilding extra text',
+            'refresh-done-extension': r'[Fast Refresh] done in 123ms {"pass\u0077ord":"extended-value',
+            'refresh-done-invalid-duration': '[Fast Refresh] done in arbitraryms',
+            'refresh-done-newline-extension': '[Fast Refresh] done in 123ms\nextra text',
             'credential-parent': {'password': '[HMR] connected'},
+            'refresh-credential-parent': {'password': '[Fast Refresh] rebuilding'},
         }
         for label, serialized in serialized_values.items():
             with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
@@ -317,7 +328,7 @@ class CompanionHostContractsTests(unittest.TestCase):
                         complete=lambda result, _emit: completed.append(read_json(result.input)),
                     )
                 evidence = run_dir / 'observations' / 'host' / 'host-call-one.json'
-                if label == 'harmless-dev-status':
+                if label in safe_statuses:
                     self.assertEqual('yield', emitted[-1]['status'])
                     self.assertEqual(unsafe, read_json(evidence))
                     self.assertEqual(['host-call-one'], completed[0]['evidence_ids'])

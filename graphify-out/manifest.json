@@ -20,8 +20,8 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1791215081.4993255,
-    "ast_hash": "798e8f2b7f5f27d9ca5d467b8f4d92fe",
+    "mtime": 1791289351.85624,
+    "ast_hash": "8b8a5548f82825f64d84b4306b63fa29",
     "semantic_hash": ""
   },
   "scripts/check-release-commit.cjs": {
@@ -120,8 +120,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/core.py": {
-    "mtime": 1791215081.5793908,
-    "ast_hash": "42bd71d84b0117777972574aa3c695df",
+    "mtime": 1791289351.8833632,
+    "ast_hash": "5234e0e66c4376466f2afe8d262716bb",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/execution/__init__.py": {
@@ -570,8 +570,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_orchestration_cli.py": {
-    "mtime": 1791215081.6995442,
-    "ast_hash": "ffea05dd47784173119d3caad51202e4",
+    "mtime": 1791289351.9858913,
+    "ast_hash": "845e6756bc45870f327ded85bba968e0",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_orchestration_contract.py": {
@@ -1085,8 +1085,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_execution_queue_adversarial.py": {
-    "mtime": 1791215081.6777036,
-    "ast_hash": "216a49aed6be799ef5421442ca61cdeb",
+    "mtime": 1791289351.966433,
+    "ast_hash": "d9c5285b8e9a21d85e4f4eb919c64080",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_learning_trace_roles.py": {
@@ -1355,8 +1355,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/host_executor.py": {
-    "mtime": 1791215081.628177,
-    "ast_hash": "5dbd725cd9db649e26d05c577fa8ffce",
+    "mtime": 1791289456.3036873,
+    "ast_hash": "214f1b29fe526c6eb2e190280dfb63c7",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/referrals.py": {
@@ -1390,8 +1390,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/browser/test_playwright_host.py": {
-    "mtime": 1791215081.6648333,
-    "ast_hash": "c60eddb58b0d1b98c666283a7d28b0ec",
+    "mtime": 1791289442.2059138,
+    "ast_hash": "56b2a2b3eb355f7308e4391678f9ea19",
     "semantic_hash": ""
   },
   "scripts/tests/run.py": {
@@ -1520,8 +1520,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/browser/browser_queue_fixture.py": {
-    "mtime": 1791215081.6636732,
-    "ast_hash": "9915891fb2290832c009d7c3f83fd254",
+    "mtime": 1791289351.9532828,
+    "ast_hash": "46e94e69e5ca3c27ba09df13a98b17d9",
     "semantic_hash": ""
   },
   "scripts/benchmark_workflow_reuse.py": {
@@ -1710,8 +1710,8 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_companion_host_contracts.py": {
-    "mtime": 1791215081.6737437,
-    "ast_hash": "34e3464efbf6ac2475aefd197b9db257",
+    "mtime": 1791289442.2048638,
+    "ast_hash": "b98ce4503a387b1d0a5bbe3fd59e3bf7",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_session_recovery.py": {

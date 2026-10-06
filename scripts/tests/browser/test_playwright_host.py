@@ -46,7 +46,10 @@ const {chromium} = require('@playwright/test');
       <a href="/project?token=ghp_123456789012345678901234567890">Query project</a>
       <a href="/other" aria-label="Duplicate">Duplicate</a><a href="/other">Duplicate</a>
       <p id="count">0</p><p id="status">Pending</p>
-      <script>if(location.pathname==='/hmr')console.log('[HMR] connected')</script></body></html>`);
+      <script>if(location.pathname==='/hmr'){
+        console.log('[HMR] connected');console.log('[Fast Refresh] rebuilding');
+        console.log('[Fast Refresh] done in 123ms');
+      }</script></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -321,7 +324,7 @@ class PlaywrightHostTests(unittest.TestCase):
             self.assertLess(first_release, second_claim)
 
     def test_native_queue_preserves_dev_status_and_records_absent_text_mismatch(self):
-        # Gap: actual browser absence or HMR console status blocked native completion.
+        # Gap: actual browser absence or development statuses blocked completion.
         import tempfile
         from scripts.tests.browser.browser_queue_fixture import prepare_browser_run
         with tempfile.TemporaryDirectory() as directory:
@@ -353,4 +356,6 @@ class PlaywrightHostTests(unittest.TestCase):
                               if row['before']['execution_action']['action'] == 'navigate')
             observation = json.loads((run / 'observations/host' /
                                      (navigation['after']['evidence_ids'][0] + '.json')).read_text())
-            self.assertTrue(any(row['text'] == '[HMR] connected' for row in observation['console']))
+            self.assertTrue({'[HMR] connected', '[Fast Refresh] rebuilding',
+                             '[Fast Refresh] done in 123ms'}.issubset(
+                                 row['text'] for row in observation['console']))
