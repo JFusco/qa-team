@@ -100,8 +100,10 @@ def _has_unredacted_credential_field(value: Any, *, depth: int = 0) -> bool:
     if isinstance(value, (list, tuple)):
         return any(_has_unredacted_credential_field(item, depth=depth + 1) for item in value)
     if isinstance(value, str):
-        # This exact plaintext status contains no serialized credential fields.
-        if value == "[HMR] connected":
+        # These complete plaintext statuses contain no serialized credential fields.
+        if value in {"[HMR] connected", "[Fast Refresh] rebuilding"} or re.fullmatch(
+            r"\[Fast Refresh\] done in [0-9]+ms", value
+        ):
             return False
         stripped = value.strip()
         if stripped.startswith(("{", "[", '"')):
