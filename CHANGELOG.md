@@ -1,3 +1,25 @@
+# Release 6.0.1
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 1 other change.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **browser:** preserve safe refresh evidence (`7d29d7b`)
+
+## Other changes
+
+- Merge pull request #142 from JFusco/codex/141-fast-refresh-evidence (`0cd549f`)
+
 # Release 6.0.0
 
 ## Summary
