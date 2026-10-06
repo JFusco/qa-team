@@ -3,6 +3,8 @@ title: Preserve safe Fast Refresh console evidence
 date: 2026-10-06
 topics: [companion-skills-and-evaluations]
 plans: [2026-10-06-fast-refresh-evidence-guard-repair-8f7bd92e64.md]
+issue: 'https://github.com/jfusco/qa-team/issues/141'
+issues: ['https://github.com/jfusco/qa-team/issues/141']
 ---
 
 # Preserve safe Fast Refresh console evidence
