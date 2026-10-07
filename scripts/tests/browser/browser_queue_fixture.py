@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from qa_harness_lib.core import atomic_write_json, read_json, seal_artifact
 from qa_harness_lib.planning.intake import build_intake_template
+from scripts.tests.unit.deployment_fixtures import deployment_identity
 from qa_harness_lib.planning.plan_templates import build_plan_template
 
 
@@ -25,7 +26,7 @@ def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=
         return json.loads(result.stdout)
     run = Path(cli(['init-run', '--workspace-root', str(workspace), '--run-id', run_id, '--as-of', now(), '--learning-mode', 'off'])['run_dir'])
     objective = 'Read an explicitly synthetic local HTTP browser fixture.'
-    intake = build_intake_template(run_id, objective=objective, base_url=origin, environment='Synthetic browser fixture', environment_class='local', allowed_origins=[origin], mutation_policy='read-only', cleanup='not-required')
+    intake = build_intake_template(run_id, objective=objective, base_url=origin, deployment_identity=deployment_identity(origin, sha=None), environment='Synthetic browser fixture', environment_class='local', allowed_origins=[origin], mutation_policy='read-only', cleanup='not-required')
     intake['discovery_boundary']['authentication_boundary'] = 'Disposable unauthenticated fixture browser.'
     source = {'kind': 'user-instruction', 'reference': 'Synthetic native host regression fixture; never live product evidence.'}
     intake['discovery_boundary']['requirement_sources'] = [source]
@@ -42,7 +43,7 @@ def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=
         return run, None
     contract = build_plan_template(run_id)['contract']
     contract.update(objective=objective, intake=intake, capture={'screenshots': 'off'}, safety=intake['discovery_boundary']['safety'])
-    contract['target'] = {**intake['discovery_boundary']['target'], 'build_ref': 'Explicit synthetic HTTP fixture', 'git_sha': '0' * 40}
+    contract['target'] = {**intake['discovery_boundary']['target'], 'build_ref': 'Explicit synthetic HTTP fixture', 'git_sha': None}
     contract['browser_profiles'] = [{'profile_id': 'chrome-desktop', 'browser': 'chromium', 'version': connection['browser_version'].split('/')[-1], 'os': {'platform': 'darwin', 'arch': 'arm64'}, 'viewport': {'width': 1280, 'height': 720}}]
     contract['personas'] = [{'persona_id': 'default-user', 'test_account_ref': 'No account; synthetic fixture.'}]
     contract['scope'] = [{'scope_id': 'fixture', 'kind': 'workflow', 'critical': False, 'includes': ['Local fixture readback'], 'excludes': []}]
@@ -62,7 +63,7 @@ def prepare_browser_run(workspace, connection, *, mapper=False, defer_discovery=
             {'checkpoint_id': step['step_id'], 'workflow_step_id': step['step_id'],
              **({'via_transition_id': flows[i]['transitions'][j-1]['transition_id']} if j else {})}
             for j, step in enumerate(flows[i]['steps'])]) for i, case in enumerate(cases)]
-    plan = {'schema_version': 'browser-qa/v16', 'kind': 'plan', 'run_id': run_id, 'knowledge_policy': 'explicit', 'contract': contract, 'workflows': flows if mapper else [flow], 'coverage': cases}
+    plan = {'schema_version': 'browser-qa/v17', 'kind': 'plan', 'run_id': run_id, 'knowledge_policy': 'explicit', 'contract': contract, 'workflows': flows if mapper else [flow], 'coverage': cases}
     atomic_write_json(run / 'plan-input.json', plan)
     for _ in range(20):
         batch = cli(['run-next', '--run-dir', str(run), '--evaluated-at', now()])
@@ -93,7 +94,7 @@ def discover_browser_workflows(run, connection, intake, cli, now):
     cli(batch['actions'][0]['argv'][1:])
     packet = read_json(run / 'mapper-packet.json')
     boundary = packet['discovery_boundary']
-    resource = {'schema_version': 'browser-qa/v16', 'kind': 'mapper-discovery-resource', 'run_id': run.name,
+    resource = {'schema_version': 'browser-qa/v17', 'kind': 'mapper-discovery-resource', 'run_id': run.name,
         'intake_digest': document_digest(intake), 'source_intake_digest': document_digest(intake),
         'mapper_packet_digest': document_digest(packet), 'endpoint': connection['endpoint'] + '/',
         'endpoint_id': connection['browser_identity']['cdp_endpoint_id'], 'target_id': connection['target_id'],

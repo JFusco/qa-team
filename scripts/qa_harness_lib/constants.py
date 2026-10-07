@@ -74,7 +74,9 @@ __all__ = [
     "SECRET_PATTERNS"
 ]
 
-SCHEMA_VERSION = "browser-qa/v16"
+from .archive import CURRENT_SCHEMA_VERSION, HISTORICAL_SCHEMA_VERSION
+
+SCHEMA_VERSION = HISTORICAL_SCHEMA_VERSION or CURRENT_SCHEMA_VERSION
 
 
 def _load_skill_version() -> str:
@@ -99,7 +101,7 @@ def _load_skill_version() -> str:
 SKILL_VERSION = _load_skill_version()
 
 
-CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2"
+CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2" if HISTORICAL_SCHEMA_VERSION else "browser-qa-capture/v3"
 
 
 PLAYWRIGHT_VERSION = "1.62.1"

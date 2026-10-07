@@ -4,7 +4,7 @@ Read this reference only for an explicitly authorized full-loop run. Runs withou
 
 ## Authority boundary
 
-The `browser-qa/v16` plan must set `contract.remediation.mode` to `auto`, identify the authorization source, and bind one exact GitHub or Azure Repos repository path, provider identity, base branch, and full base commit. Ticket creation is optional and has separate authority. Within the user's explicit scope, full-loop authority covers isolated source edits, conforming commits, pushes of `codex/qa-fix-*` branches, draft PR creation, provider read-back, ticket linkage, and browser retesting. Fixer assignments use `gpt-6-sol` with `medium` effort; independent regression retests use `gpt-6-luna` with `high` effort and must run on a different physical agent.
+The `browser-qa/v17` plan must set `contract.remediation.mode` to `auto`, identify the authorization source, and bind one exact GitHub or Azure Repos repository path, provider identity, base branch, and full base commit. Ticket creation is optional and has separate authority. Within the user's explicit scope, full-loop authority covers isolated source edits, conforming commits, pushes of `codex/qa-fix-*` branches, draft PR creation, provider read-back, ticket linkage, and browser retesting. Fixer assignments use `gpt-6-sol` with `medium` effort; independent regression retests use `gpt-6-luna` with `high` effort and must run on a different physical agent.
 
 It does not cover merge, deployment, release, destructive migrations, force-pushing published branches, assignment, or pre-merge ticket closure. Convert any such need into a decision rather than expanding authority.
 

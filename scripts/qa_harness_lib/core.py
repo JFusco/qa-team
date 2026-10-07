@@ -306,6 +306,8 @@ def result_file_lock(path: Path):
     except ImportError as error:
         raise HarnessError(EXIT_VALIDATION, "RESULT_LOCK_UNAVAILABLE", "provider result writes require file locking") from error
     path = path.absolute()
+    from .archive import require_current_execution
+    require_current_execution()
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
         fail("provider result path must not be a symlink", str(path))
@@ -319,6 +321,8 @@ def result_file_lock(path: Path):
 
 
 def atomic_write_json(path: Path, value: Any, *, compact: bool = False) -> None:
+    from .archive import require_current_execution
+    require_current_execution()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     try:
@@ -340,6 +344,8 @@ def atomic_write_json(path: Path, value: Any, *, compact: bool = False) -> None:
 
 
 def atomic_write_text(path: Path, value: str) -> None:
+    from .archive import require_current_execution
+    require_current_execution()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
     try:

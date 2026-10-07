@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import qa_harness as qh
+from scripts.tests.unit.deployment_fixtures import deployment_identity
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
 
 
@@ -132,6 +133,7 @@ class PlaywrightCaptureTests(unittest.TestCase):
             "browser_profile_id": "chromium-desktop",
             "repro_spec_id": "checkout-error",
             "git_sha": "a" * 40,
+            "deployment_identity": deployment_identity(self.base_url),
             "base_url": self.base_url,
             "allowed_origins": [self.base_url],
             "browser": {
@@ -222,6 +224,29 @@ class PlaywrightCaptureTests(unittest.TestCase):
                 qh.validate_capture_index_files(index, output)
             self.assertIn("SHA-256", caught.exception.message)
 
+    def test_unverified_and_opaque_build_captures_preserve_identity_without_a_commit(self) -> None:
+        for status in ("unverified", "build-id"):
+            with self.subTest(status=status), tempfile.TemporaryDirectory(prefix="qa capture identity ") as raw:
+                root = Path(raw)
+                spec_path = self.write_spec(root)
+                spec = json.loads(spec_path.read_text())
+                identity = deployment_identity(self.base_url, sha=None)
+                if status == "build-id":
+                    identity.update(status="verified", identifier_type="build-id", value="preview-123", source="synthetic-fixture")
+                spec.update(deployment_identity=identity, git_sha=None)
+                spec_path.write_text(json.dumps(spec))
+                output = root / "artifacts"
+                result = self.run_adapter("run", "--spec", str(spec_path), "--output-dir", str(output))
+                self.assertEqual(0, result.returncode, result.stderr)
+                index = json.loads((output / "capture-index.json").read_text())
+                qh.validate_capture_index(index, "capture-index:$")
+                qh.validate_capture_index_files(index, output)
+                self.assertIsNone(index["git_sha"])
+                self.assertEqual(identity, index["deployment_identity"])
+                sidecar = json.loads((output / "01-repro-start.png.json").read_text())
+                self.assertIsNone(sidecar["git_sha"])
+                self.assertEqual(identity, sidecar["deployment_identity"])
+
     def test_login_diagnostic_cannot_replace_protected_checkpoint(self) -> None:
         with tempfile.TemporaryDirectory(prefix="qa playwright auth ") as raw:
             root = Path(raw)
@@ -243,7 +268,7 @@ class PlaywrightCaptureTests(unittest.TestCase):
 
             plan = plan_fixture()
             plan["run_id"] = spec["run_id"]
-            plan["contract"]["target"].update(git_sha=spec["git_sha"], allowed_origins=spec["allowed_origins"])
+            plan["contract"]["target"].update(git_sha=spec["git_sha"], deployment_identity=spec["deployment_identity"], allowed_origins=spec["allowed_origins"])
             profile = plan["contract"]["browser_profiles"][0]
             profile.update({key: spec["browser"][key] for key in (
                 "viewport", "device_scale_factor", "locale", "timezone_id", "color_scheme",

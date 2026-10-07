@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 
 import qa_harness as qh
+from scripts.tests.unit.deployment_fixtures import deployment_identity
 
 
 def _bind_workflow_sources(plan: dict, intake: dict) -> dict:
@@ -24,6 +25,7 @@ def _bind_workflow_sources(plan: dict, intake: dict) -> dict:
     }
     value = copy.deepcopy(intake)
     value.pop("content_digest", None)
+    value["discovery_boundary"]["target"]["deployment_identity"] = copy.deepcopy(plan["contract"]["target"]["deployment_identity"])
     value["discovery_boundary"]["requirement_sources"] = [
         {"kind": kind, "reference": reference}
         for kind, reference in sorted(descriptors)
@@ -61,10 +63,12 @@ def refresh_plan_intake(plan: dict, *, signals: list[str] | None = None) -> dict
     """Rebind the default no-interview intake after a fixture changes its contract."""
 
     contract = plan["contract"]
+    contract["target"]["deployment_identity"]["url"] = contract["target"]["base_url"]
     intake = qh.build_intake_template(
         plan["run_id"],
         objective=contract["objective"],
         base_url=contract["target"]["base_url"],
+        deployment_identity=contract["target"]["deployment_identity"],
         environment=contract["target"]["environment"],
         environment_class=contract["target"]["environment_class"],
         allowed_origins=copy.deepcopy(contract["target"]["allowed_origins"]),
@@ -151,6 +155,7 @@ def plan_fixture(*, mode: str = "auto") -> dict:
                 "environment_class": "staging",
                 "build_ref": "git:abc123",
                 "git_sha": "a" * 40,
+                "deployment_identity": deployment_identity(),
                 "allowed_origins": ["https://staging.example.test"],
             },
             "browser_profiles": [

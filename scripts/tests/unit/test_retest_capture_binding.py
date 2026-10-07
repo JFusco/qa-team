@@ -82,6 +82,7 @@ class RetestCaptureBindingTests(unittest.TestCase):
         target = target or {"kind": "preview", "url": "https://preview.example.test"}
         capture_index = capture_index_fixture(case_id, "retest-bound", phase="retest")
         capture_index["git_sha"] = git_sha
+        capture_index["deployment_identity"]["value"] = git_sha
         capture_index["captures"][0]["url"] = capture_url
 
         output_root = self.run_root / output_directory
@@ -122,6 +123,7 @@ class RetestCaptureBindingTests(unittest.TestCase):
             "persona_id": capture_index["persona_id"],
             "captured_at": "2026-09-04T16:00:00Z",
             "git_sha": capture_index["git_sha"],
+            "deployment_identity": capture_index["deployment_identity"],
             "locator": capture["locator"],
             "assertion": checkpoint["assertion"],
             "animations_disabled": True,
@@ -225,6 +227,7 @@ class RetestCaptureBindingTests(unittest.TestCase):
 
         wrong_sha = self._build_retest(output_directory="artifacts/wrong-sha")
         wrong_sha["capture_indexes"][0]["git_sha"] = self.plan["contract"]["target"]["git_sha"]
+        wrong_sha["capture_indexes"][0]["deployment_identity"]["value"] = self.plan["contract"]["target"]["git_sha"]
         self._reseal_capture(wrong_sha)
         with self.assertRaises(qh.HarnessError) as caught:
             self._validate(wrong_sha)

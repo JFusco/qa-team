@@ -27,13 +27,19 @@ A readable storage-state file with `cookies` and `origins` arrays does not prove
 
 ```json
 {
-  "schema_version": "browser-qa-capture/v2",
+  "schema_version": "browser-qa-capture/v3",
   "run_id": "checkout-qa-001",
   "phase": "initial",
   "case_id": "checkout.payment-error.desktop",
   "browser_profile_id": "chromium-desktop",
   "repro_spec_id": "checkout-payment-error",
-  "git_sha": "0123456789abcdef0123456789abcdef01234567",
+  "git_sha": null,
+  "deployment_identity": {
+    "schema_version": "qa-deployment-identity/v1",
+    "status": "unverified",
+    "url": "https://staging.example.test",
+    "observed_at": "2026-10-07T12:00:00Z"
+  },
   "base_url": "https://staging.example.test",
   "allowed_origins": ["https://staging.example.test"],
   "browser": {
@@ -109,7 +115,7 @@ Each successful locator screenshot disables animations, transitions, smooth scro
 
 The harness rereads the actual PNG and sidecar, validates the PNG signature, recomputes both digests, and binds the capture index to the plan's case, profile, repro spec, persona, Git SHA, and context. The successful record's locator must exactly match its planned checkpoint, and the sidecar must repeat that locator; changing or omitting `exact` also fails this comparison. A screenshot evidence item must repeat its `capture_index_digest`, `checkpoint_id`, `sidecar_path`, and PNG `sha256`.
 
-Capture artifacts now use `browser-qa-capture/v2`; the run schema remains `browser-qa/v16`. Older v1 artifacts remain historical diagnostics and cannot be admitted as current evidence. Recapture with the current adapter into a new immutable directory. Never backfill an old locator from the plan: the original artifact did not record which locator produced the image.
+Capture artifacts now use `browser-qa-capture/v3`; the run schema remains `browser-qa/v17`. Strict v2 capture validation is retained only in the v16 historical read process. Older artifacts cannot be admitted as current execution evidence. Recapture with the current adapter into a new immutable directory. Never backfill an old locator from the plan: the original artifact did not record which locator produced the image.
 
 ## Capture failures and result delivery
 

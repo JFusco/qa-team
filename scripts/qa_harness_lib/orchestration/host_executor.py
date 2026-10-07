@@ -197,6 +197,8 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
     supported host supervisor. This command does not fabricate those grants.
     """
     from .run_next_authority import load_orchestration_state
+    from ..archive import require_current_execution
+    require_current_execution()
 
     run_dir = Path(args.run_dir).resolve()
     budget = expect_int(args.max_actions, "max_actions", minimum=1)

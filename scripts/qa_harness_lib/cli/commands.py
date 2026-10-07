@@ -974,6 +974,9 @@ COMMANDS = {
 
 
 def dispatch(args: Any, emit: Emit) -> int:
+    from ..archive import require_current_execution
+    if args.command != "validate" or args.receipt_out is not None:
+        require_current_execution()
     try:
         handler = COMMANDS[args.command]
     except KeyError:  # pragma: no cover - argparse owns the command boundary

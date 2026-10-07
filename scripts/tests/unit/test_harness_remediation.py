@@ -202,6 +202,7 @@ class HarnessRemediationTests(unittest.TestCase):
             "checkout.regression.desktop", "retest", phase="retest"
         )
         retest_capture["git_sha"] = "c" * 40
+        retest_capture["deployment_identity"]["value"] = "c" * 40
         retest_capture["captures"][0]["url"] = (
             "https://preview.example.test/checkout"
         )
@@ -407,6 +408,7 @@ class HarnessRemediationTests(unittest.TestCase):
             "checkout.regression.desktop", "retest-02", phase="retest"
         )
         retest_capture_two["git_sha"] = "e" * 40
+        retest_capture_two["deployment_identity"]["value"] = "e" * 40
         retest_capture_two["captures"][0]["url"] = (
             "https://preview.example.test/checkout"
         )

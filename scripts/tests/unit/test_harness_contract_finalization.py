@@ -25,6 +25,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    rebind_capture_identity,
     capture_index_fixture,
     handoff_fixture,
     materialize_capture_index_files,
@@ -139,6 +140,7 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         scan = scan_fixture(self.plan)
         manifest = qh.build_manifest(self.plan, ledger, scan)
         report, _ = qh.finalize_run(self.plan, ledger, manifest, None, scan)
+        self.assertEqual(self.plan["contract"]["target"]["deployment_identity"], report["deployment_identity"])
         self.assertEqual(9, report["checkpoints"]["total"])
         self.assertEqual(8, report["checkpoints"]["by_disposition"]["pass"])
         self.assertEqual(1, report["checkpoints"]["by_disposition"]["fail"])
@@ -640,9 +642,11 @@ class HarnessContractFinalizationTests(unittest.TestCase):
         plan = qh.build_template("plan", "qa-run-001")
         plan["contract"]["target"]["base_url"] = "https://staging.example.test"
         plan["contract"]["target"]["allowed_origins"] = ["https://staging.example.test"]
+        plan["contract"]["target"]["deployment_identity"]["observed_at"] = "2026-09-04T14:00:00Z"
         refresh_plan_intake(plan)
         qh.validate_plan(plan)
         handoff = qh.build_template("handoff", "qa-run-001")
+        handoff = rebind_capture_identity(handoff, plan["contract"]["target"]["deployment_identity"])
         qh.validate_handoff(handoff, plan)
         qh.validate_triage(qh.build_template("triage", "qa-run-001"), plan)
         tracker = qh.build_template("tracker-scan", "qa-run-001")

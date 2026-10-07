@@ -659,4 +659,7 @@ def finalize_run(
         "incomplete_reasons": incomplete_reasons,
         "residual_risk": sorted(set(residual)),
     }
+    from ..archive import HISTORICAL_SCHEMA_VERSION
+    if not HISTORICAL_SCHEMA_VERSION:
+        report["deployment_identity"] = plan["contract"]["target"]["deployment_identity"]
     return seal_artifact(report), exit_code

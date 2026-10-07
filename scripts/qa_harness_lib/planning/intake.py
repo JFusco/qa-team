@@ -51,9 +51,11 @@ def build_intake_template(
     test_data_namespace: str = "qa-example",
     forbidden_actions: list[str] | None = None,
     cleanup: str = "required",
+    deployment_identity: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a sealed, author-editable intake starting shape."""
 
+    from ..deployment import unverified_template
     return seal_artifact(
         {
             "schema_version": SCHEMA_VERSION,
@@ -71,6 +73,7 @@ def build_intake_template(
                 "objective": objective,
                 "target": {
                     "base_url": base_url,
+                    "deployment_identity": copy.deepcopy(deployment_identity) if deployment_identity is not None else unverified_template(base_url),
                     "environment": environment,
                     "environment_class": environment_class,
                     "allowed_origins": allowed_origins or ["REPLACE_WITH_ALLOWED_ORIGIN"],
@@ -404,6 +407,9 @@ def validate_plan_intake(
         key: target[key]
         for key in ("base_url", "environment", "environment_class", "allowed_origins")
     }
+    from ..archive import HISTORICAL_SCHEMA_VERSION
+    if not HISTORICAL_SCHEMA_VERSION:
+        expected_target["deployment_identity"] = target["deployment_identity"]
     if boundary["target"] != expected_target:
         fail("intake target must match the plan contract", f"{path}.discovery_boundary.target")
     if boundary["browser_profile_id"] not in browser_profile_ids:

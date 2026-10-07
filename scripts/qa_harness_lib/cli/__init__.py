@@ -32,6 +32,9 @@ def main(argv: list[str] | None = None) -> int:
     start = clock()
     try:
         args = build_parser().parse_args(argv)
+        from ..archive import require_current_execution
+        if args.command != "validate" or args.receipt_out is not None:
+            require_current_execution()
         if args.command == "run-next" and args.advance:
             from .advance import advance_run
             result = advance_run(args, print_json)
@@ -52,5 +55,6 @@ def main(argv: list[str] | None = None) -> int:
         return error.exit_code
 
     finally:
-        if args is not None and not (args.command == "run-next" and args.advance):
+        from ..archive import HISTORICAL_SCHEMA_VERSION
+        if HISTORICAL_SCHEMA_VERSION is None and args is not None and not (args.command == "run-next" and args.advance):
             record_command(args, start, succeeded)
