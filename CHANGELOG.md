@@ -1,3 +1,25 @@
+# Release 7.0.0
+
+## Summary
+
+This release contains 1 breaking change, 0 features, 0 fixes, and 0 other changes.
+
+## Breaking changes
+
+- **harness:** observe deployment identity (`d1129a2`)
+
+## Features
+
+- None.
+
+## Fixes
+
+- None.
+
+## Other changes
+
+- None.
+
 # Release 6.0.1
 
 ## Summary
