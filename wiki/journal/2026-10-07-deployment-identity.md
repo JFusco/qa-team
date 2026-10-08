@@ -2,6 +2,8 @@
 title: Attribute native QA to deployment observations
 topics: [deployment-identity]
 plans: [2026-10-07-replace-releases-with-guided-qa-requests-5e4403e450.md]
+issue: 'https://github.com/jfusco/qa-team/issues/144'
+issues: ['https://github.com/jfusco/qa-team/issues/144']
 ---
 
 # Attribute native QA to deployment observations
