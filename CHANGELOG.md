@@ -1,3 +1,25 @@
+# Release 7.0.1
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 0 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **harness:** preserve archival runtime version (`b088042`)
+
+## Other changes
+
+- None.
+
 # Release 7.0.0
 
 ## Summary
