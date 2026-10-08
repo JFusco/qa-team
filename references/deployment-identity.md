@@ -10,7 +10,7 @@ The host owns fresh observation and trust in its source. A valid native document
 
 ## Read preserved v16 evidence
 
-Start a separate validation process with `QA_HARNESS_READ_SCHEMA=browser-qa/v16`. This finite read dialect preserves the original full-SHA target and capture v2 validators. It never adds missing fields, modifies seals or upgrades historical evidence.
+Start a separate validation process with `QA_HARNESS_READ_SCHEMA=browser-qa/v16`. This finite read dialect binds the preserved QA Team 6.0.1 runtime version, full-SHA target and capture v2 validators. It never adds missing fields, modifies seals or upgrades historical evidence. A record sealed by another runtime version is refused; normal execution still uses the installed package version.
 
 ```sh
 QA_HARNESS_READ_SCHEMA=browser-qa/v16 \
