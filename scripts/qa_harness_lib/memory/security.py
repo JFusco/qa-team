@@ -49,8 +49,9 @@ PHONE_RE = re.compile(r"(?<!\d)(?:\+1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]\d{3}[ .-]\
 CARD_RE = re.compile(r"(?<!\d)(?:\d{4}[ -]){3}\d{1,4}(?!\d)|(?<!\d)\d{13,19}(?!\d)")
 SEALED_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 GENERATED_MEMORY_ID_RE = re.compile(
-    r"^(?:qaca|qaconsole|qacontext|qaedge|qaf|qam|qamap|qamc|qame|qao|qapi|qapi-event|qavariant)-v1-[0-9a-f]{24}$"
+    r"^(?:qaca|qaconsole|qacontext|qaedge|qaf|qam|qamap|qamc|qame|qao|qapi|qapi-event|qavariant|qaxa)-v1-[0-9a-f]{24}$"
 )
+GENERATED_CALL_ID_RE = re.compile(r"^call-[1-9][0-9]*-qaxa-v1-[0-9a-f]{24}$")
 ABSOLUTE_PATH_RE = re.compile(
     r"(?:^|[\s\"'(])(?:"
     r"/(?:Users|home|private|tmp|var|etc|opt|srv|root|mnt|Volumes|Applications|System|Library|usr|bin|sbin)(?:/|$)"
@@ -141,6 +142,7 @@ def reject_forbidden_memory_data(value: Any, path: str = "$") -> None:
             opaque_protocol_value = bool(
                 SEALED_DIGEST_RE.fullmatch(text)
                 or GENERATED_MEMORY_ID_RE.fullmatch(text)
+                or GENERATED_CALL_ID_RE.fullmatch(text)
             )
             if EMAIL_RE.search(text):
                 fail("personal email data is forbidden in durable QA memory", item_path)

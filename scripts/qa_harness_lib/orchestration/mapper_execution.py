@@ -269,7 +269,7 @@ def validate_mapper_result(
         },
     )
     if result["schema_version"] != SCHEMA_VERSION or result["kind"] != "mapper-result":
-        fail("Mapper result must use the current v16 contract", path)
+        fail("Mapper result must use the current schema contract", path)
     if result["run_id"] != packet["run_id"]:
         fail("Mapper result run_id must match the packet", f"{path}.run_id")
     expected_links = {
@@ -404,7 +404,7 @@ def validate_mapper_validation_receipt(
         },
     )
     if receipt["schema_version"] != SCHEMA_VERSION or receipt["kind"] != "mapper-validation":
-        fail("Mapper validation must use the current v16 contract", path)
+        fail("Mapper validation must use the current schema contract", path)
     if receipt["status"] != "accepted":
         fail("Mapper validation status must be accepted", f"{path}.status")
     if receipt["validation_scope"] != "native-host-discovery-provenance":

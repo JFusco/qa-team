@@ -22,6 +22,7 @@ from scripts.tests.unit.harness_plan_fixtures import (
 )
 from scripts.tests.unit.harness_result_fixtures import (
     IDENTITY,
+    rebind_capture_identity,
     action_selection_fixture,
     handoff_fixture,
     materialize_handoff_authority_fixture,
@@ -269,7 +270,8 @@ class HarnessMergeTicketingTests(unittest.TestCase):
         qh.validate_plan(plan)
         ledger = merge_run_fixture(
             plan,
-            [("functional.json", self.handoff), *self.supporting],
+            [(name, rebind_capture_identity(handoff, plan["contract"]["target"]["deployment_identity"]))
+             for name, handoff in [("functional.json", self.handoff), *self.supporting]],
             self.triage,
         )
         scan = scan_fixture(plan)

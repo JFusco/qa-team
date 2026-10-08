@@ -21,3 +21,5 @@ node_modules
 !/graphify-out/labels/
 !/graphify-out/labels/**
 
+
+.venv/

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import qa_harness as qh
+from scripts.tests.unit.deployment_fixtures import deployment_identity
 from scripts.tests.unit.harness_browser_fixtures import (
     bootstrap_decision,
     bootstrap_observation,
@@ -100,6 +101,7 @@ def capture_index_fixture(case_id: str, suffix: str, *, phase: str = "initial") 
         "color_scheme": "light",
         "persona_id": "buyer",
         "git_sha": "a" * 40,
+        "deployment_identity": deployment_identity(),
         "captures": [
             {
                 "checkpoint_id": "observed-bug",
@@ -168,6 +170,7 @@ def materialize_capture_index_files(
         "persona_id": capture_index["persona_id"],
         "captured_at": "2026-09-04T16:00:00Z",
         "git_sha": capture_index["git_sha"],
+        "deployment_identity": capture_index["deployment_identity"],
         "locator": capture["locator"],
         "assertion": checkpoint["assertion"],
         "animations_disabled": True,
@@ -726,3 +729,19 @@ def triage_fixture() -> dict:
             }
         ],
     }
+
+
+def rebind_capture_identity(handoff: dict, identity: dict) -> dict:
+    """Author a fresh synthetic handoff against a changed fixture target."""
+    result = copy.deepcopy(handoff)
+    replacements = {}
+    for capture in result.get("capture_indexes", []):
+        previous = capture["content_digest"]
+        capture["deployment_identity"] = copy.deepcopy(identity)
+        capture["git_sha"] = identity.get("value") if identity.get("identifier_type") == "git-sha" else None
+        capture["content_digest"] = qh.document_digest({key: value for key, value in capture.items() if key != "content_digest"})
+        replacements[previous] = capture["content_digest"]
+    encoded = json.dumps(result)
+    for previous, current in replacements.items():
+        encoded = encoded.replace(previous, current)
+    return json.loads(encoded)

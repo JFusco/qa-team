@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..deployment import unverified_template
+
 from ..core import (
     CAPTURE_SCHEMA_VERSION,
     CHROMIUM_VERSION,
@@ -33,7 +35,8 @@ def _capture_index_template(run_id: str) -> dict[str, Any]:
         "timezone_id": "America/New_York",
         "color_scheme": "light",
         "persona_id": "default-user",
-        "git_sha": "0" * 40,
+        "git_sha": None,
+        "deployment_identity": unverified_template("https://staging.example.test/example"),
         "captures": [
             {
                 "checkpoint_id": "repro-start",

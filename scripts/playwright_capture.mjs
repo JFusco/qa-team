@@ -13,7 +13,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH = "0";
 const require = createRequire(import.meta.url);
 const PLAYWRIGHT_VERSION = "1.62.1";
 const CHROMIUM_VERSION = "151.0.7922.34";
-const CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2";
+const CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v3";
 const INDEX_NAMES = {
   initial: "capture-index.json",
   retest: "retest-capture-index.json",
@@ -232,7 +232,35 @@ function validateCheckpoint(step, pathValue) {
   return step;
 }
 
+function validateDeploymentIdentity(raw, targetUrl) {
+  const path = "$.deployment_identity";
+  const identity = expectObject(raw, path);
+  expectEnum(identity.status, `${path}.status`, ["verified", "unverified"]);
+  expectKeys(identity, path, ["schema_version", "status", "url", "observed_at", ...(identity.status === "verified" ? ["identifier_type", "value", "source"] : [])]);
+  if (identity.schema_version !== "qa-deployment-identity/v1" || identity.url !== targetUrl) {
+    throw new CaptureError("CAPTURE_SPEC_INVALID", "Deployment identity schema or URL does not match", path);
+  }
+  parseHttpUrl(identity.url, `${path}.url`);
+  if (typeof identity.observed_at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(identity.observed_at) || !Number.isFinite(Date.parse(identity.observed_at))) {
+    throw new CaptureError("CAPTURE_SPEC_INVALID", "Expected an observation timestamp with timezone", `${path}.observed_at`);
+  }
+  const [year, month, day] = identity.observed_at.slice(0, 10).split("-").map(Number);
+  if (day > new Date(Date.UTC(year, month, 0)).getUTCDate()) {
+    throw new CaptureError("CAPTURE_SPEC_INVALID", "Invalid observation date", `${path}.observed_at`);
+  }
+  if (identity.status === "verified") {
+    expectEnum(identity.identifier_type, `${path}.identifier_type`, ["git-sha", "build-id"]);
+    if (typeof identity.value !== "string" || (identity.identifier_type === "git-sha" ? !/^[0-9a-f]{40}$/.test(identity.value) || identity.value === "0".repeat(40) : !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,255}$/.test(identity.value))) {
+      throw new CaptureError("CAPTURE_SPEC_INVALID", "Expected an observed deployment identifier", `${path}.value`);
+    }
+    if (typeof identity.source !== "string" || !identity.source.trim()) {
+      throw new CaptureError("CAPTURE_SPEC_INVALID", "Expected the observation source", `${path}.source`);
+    }
+  }
+}
+
 async function validateSpec(raw) {
+  if (process.env.QA_HARNESS_READ_SCHEMA) throw new CaptureError("HISTORICAL_READ_ONLY", "Historical evidence cannot execute capture", "$");
   const spec = expectObject(raw, "$" );
   expectKeys(spec, "$", [
     "schema_version",
@@ -242,6 +270,7 @@ async function validateSpec(raw) {
     "browser_profile_id",
     "repro_spec_id",
     "git_sha",
+    "deployment_identity",
     "base_url",
     "allowed_origins",
     "browser",
@@ -257,8 +286,11 @@ async function validateSpec(raw) {
   expectStableId(spec.case_id, "$.case_id");
   expectStableId(spec.browser_profile_id, "$.browser_profile_id");
   expectStableId(spec.repro_spec_id, "$.repro_spec_id");
-  if (!/^[0-9a-f]{40}$/.test(spec.git_sha)) {
-    throw new CaptureError("CAPTURE_SPEC_INVALID", "expected a full lowercase Git SHA", "$.git_sha");
+  validateDeploymentIdentity(spec.deployment_identity, spec.base_url);
+  const identity = spec.deployment_identity;
+  const gitSha = identity.status === "verified" && identity.identifier_type === "git-sha" ? identity.value : null;
+  if (spec.git_sha !== gitSha) {
+    throw new CaptureError("CAPTURE_SPEC_INVALID", "Git SHA must match the observed deployment identity", "$.git_sha");
   }
   const baseUrl = parseHttpUrl(spec.base_url, "$.base_url");
   if (!Array.isArray(spec.allowed_origins) || spec.allowed_origins.length === 0) {
@@ -628,6 +660,7 @@ async function runCapture(chromium, expect, specPath, outputDir) {
           persona_id: spec.persona.persona_id,
           captured_at: new Date().toISOString(),
           git_sha: spec.git_sha,
+          deployment_identity: spec.deployment_identity,
           locator: step.locator,
           assertion: step.assertion,
           animations_disabled: true,
@@ -690,6 +723,7 @@ async function runCapture(chromium, expect, specPath, outputDir) {
     color_scheme: spec.browser.color_scheme,
     persona_id: spec.persona.persona_id,
     git_sha: spec.git_sha,
+          deployment_identity: spec.deployment_identity,
     captures,
     failure,
   };

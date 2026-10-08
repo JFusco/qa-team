@@ -57,12 +57,21 @@ class MemorySanitizationCacheTests(unittest.TestCase):
         prefixes = (
             "qaca", "qaconsole", "qacontext", "qaedge", "qaf", "qam",
             "qamap", "qamc", "qame", "qao", "qapi", "qapi-event",
-            "qavariant",
+            "qavariant", "qaxa",
         )
         for prefix in prefixes:
             with self.subTest(prefix=prefix):
                 security.reject_forbidden_memory_data(
                     {"protocol_id": f"{prefix}-v1-{luhn_payload}"}
+                )
+
+        security.reject_forbidden_memory_data(
+            {"result_id": f"call-1-qaxa-v1-{luhn_payload}"}
+        )
+        for malformed in ("call-0-qaxa", "call-1-other", "call-qaxa"):
+            with self.subTest(malformed=malformed), self.assertRaises(HarnessError):
+                security.reject_forbidden_memory_data(
+                    {"result_id": f"{malformed}-v1-{luhn_payload}"}
                 )
 
         with self.assertRaises(HarnessError) as caught:

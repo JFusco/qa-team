@@ -60,6 +60,7 @@ def _validate_scopes(contract: dict[str, Any], path: str) -> tuple[set[str], set
 
 
 def _validate_target(contract: dict[str, Any], path: str) -> tuple[dict[str, Any], str, set[str]]:
+    from ..archive import HISTORICAL_SCHEMA_VERSION
     target = expect_object(contract["target"], f"{path}.target")
     expect_keys(
         target,
@@ -71,7 +72,7 @@ def _validate_target(contract: dict[str, Any], path: str) -> tuple[dict[str, Any
             "build_ref",
             "git_sha",
             "allowed_origins",
-        },
+        } | (set() if HISTORICAL_SCHEMA_VERSION else {"deployment_identity"}),
     )
     base_url = expect_url(target["base_url"], f"{path}.target.base_url")
     expect_string(target["environment"], f"{path}.target.environment")
@@ -80,10 +81,14 @@ def _validate_target(contract: dict[str, Any], path: str) -> tuple[dict[str, Any
         f"{path}.target.environment_class",
         {"local", "development", "test", "staging", "production"},
     )
+    from ..deployment import validate_target_identity
     expect_string(target["build_ref"], f"{path}.target.build_ref")
-    git_sha = expect_string(target["git_sha"], f"{path}.target.git_sha")
-    if not GIT_SHA_RE.fullmatch(git_sha):
-        fail("git_sha must be a full lowercase commit SHA", f"{path}.target.git_sha")
+    if HISTORICAL_SCHEMA_VERSION:
+        git_sha = expect_string(target["git_sha"], f"{path}.target.git_sha")
+        if not GIT_SHA_RE.fullmatch(git_sha):
+            fail("git_sha must be a full lowercase commit SHA", f"{path}.target.git_sha")
+    else:
+        validate_target_identity(target, f"{path}.target")
     origins = expect_string_list(
         target["allowed_origins"], f"{path}.target.allowed_origins", nonempty=True
     )

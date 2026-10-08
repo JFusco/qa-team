@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..deployment import unverified_template
+
 from ..core import (
     CHROMIUM_VERSION,
     PLAYWRIGHT_VERSION,
@@ -51,7 +53,8 @@ def build_plan_template(run_id: str) -> dict[str, Any]:
                 "environment": "REPLACE_WITH_ENVIRONMENT_NAME",
                 "environment_class": "staging",
                 "build_ref": "REPLACE_WITH_BUILD_REF_OR_UNKNOWN",
-                "git_sha": "0" * 40,
+                "git_sha": None,
+                "deployment_identity": unverified_template("REPLACE_WITH_TARGET_URL"),
                 "allowed_origins": ["REPLACE_WITH_ALLOWED_ORIGIN"],
             },
             "browser_profiles": [

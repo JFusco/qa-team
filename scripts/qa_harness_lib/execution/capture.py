@@ -1,6 +1,9 @@
 """Playwright capture, evidence, and finding identity validation."""
 from __future__ import annotations
 
+from ..archive import HISTORICAL_SCHEMA_VERSION
+from ..deployment import validate_deployment_identity, deployment_git_sha
+
 import hashlib
 import ipaddress
 import json
@@ -50,8 +53,9 @@ class CaptureTargetBinding:
     """Exact build and origin authority for one capture phase."""
 
     phase: str
-    git_sha: str
+    git_sha: str | None
     allowed_origins: frozenset[str]
+    deployment_identity: dict[str, Any] | None = None
 
 
 def canonical_http_origin(value: str, path: str) -> str:
@@ -296,9 +300,14 @@ def _validate_capture_runtime(
     expect_string(index["timezone_id"], f"{path}.timezone_id")
     expect_enum(index["color_scheme"], f"{path}.color_scheme", {"light", "dark", "no-preference"})
     expect_stable_id(index["persona_id"], f"{path}.persona_id")
-    git_sha = expect_string(index["git_sha"], f"{path}.git_sha")
-    if not GIT_SHA_RE.fullmatch(git_sha):
-        fail("git_sha must be a full lowercase commit SHA", f"{path}.git_sha")
+    if HISTORICAL_SCHEMA_VERSION:
+        git_sha = expect_string(index["git_sha"], f"{path}.git_sha")
+        if not GIT_SHA_RE.fullmatch(git_sha):
+            fail("git_sha must be a full lowercase commit SHA", f"{path}.git_sha")
+    else:
+        identity = validate_deployment_identity(index["deployment_identity"], f"{path}.deployment_identity")
+        if index["git_sha"] != deployment_git_sha(identity):
+            fail("capture git_sha must match its observed deployment identity", f"{path}.git_sha")
     return phase, case_id, profile_id, repro_spec_id, status, index_os
 
 
@@ -320,7 +329,8 @@ def _resolve_capture_binding(
             for index, origin in enumerate(plan["contract"]["target"]["allowed_origins"])
         )
         return CaptureTargetBinding(
-            phase="initial", git_sha=plan["contract"]["target"]["git_sha"], allowed_origins=origins
+            phase="initial", git_sha=plan["contract"]["target"]["git_sha"], allowed_origins=origins,
+            deployment_identity=plan["contract"]["target"].get("deployment_identity")
         )
     if target_binding is None:
         fail("retest capture indexes require an explicit verified PR target binding", f"{path}.phase")
@@ -328,7 +338,7 @@ def _resolve_capture_binding(
         fail("expected a CaptureTargetBinding", f"{path}.target_binding")
     if target_binding.phase != "retest":
         fail("capture target binding phase does not match the index", f"{path}.target_binding.phase")
-    if not GIT_SHA_RE.fullmatch(target_binding.git_sha):
+    if not isinstance(target_binding.git_sha, str) or not GIT_SHA_RE.fullmatch(target_binding.git_sha):
         fail("capture target binding git_sha must be a full lowercase commit SHA", f"{path}.target_binding.git_sha")
     if not isinstance(target_binding.allowed_origins, frozenset) or not target_binding.allowed_origins:
         fail("capture target binding requires at least one allowed origin", f"{path}.target_binding.allowed_origins")
@@ -457,6 +467,8 @@ def _validate_capture_binding(
 ) -> None:
     if binding is None:
         return
+    if binding.deployment_identity is not None and index.get("deployment_identity") != binding.deployment_identity:
+        fail("capture deployment identity does not match the tested target observation", f"{path}.deployment_identity")
     if index["git_sha"] != binding.git_sha:
         fail("capture index git_sha does not match the tested target commit", f"{path}.git_sha")
     for capture_index, capture in enumerate(index["captures"]):
@@ -481,7 +493,7 @@ def validate_capture_index(
         "repro_spec_id", "status", "adapter", "playwright_version", "browser_engine",
         "browser_version", "os", "viewport", "device_scale_factor", "locale", "timezone_id",
         "color_scheme", "persona_id", "git_sha", "captures", "failure", "content_digest",
-    })
+    } | (set() if HISTORICAL_SCHEMA_VERSION else {"deployment_identity"}))
     phase, *_ = _validate_capture_runtime(index, path, expected_phase)
     binding = _resolve_capture_binding(phase, plan, target_binding, path)
     captures, checkpoint_ids, successful = _validate_capture_records(index["captures"], path)
@@ -566,7 +578,7 @@ def validate_capture_index_files(
                 "mask_count",
                 "sha256",
                 "local_integrity_verified",
-            },
+            } | (set() if HISTORICAL_SCHEMA_VERSION else {"deployment_identity"}),
         )
         expected_sidecar_values = {
             "schema_version": CAPTURE_SCHEMA_VERSION,
@@ -596,6 +608,8 @@ def validate_capture_index_files(
             "animations_disabled": True,
             "local_integrity_verified": True,
         }
+        if not HISTORICAL_SCHEMA_VERSION:
+            expected_sidecar_values["deployment_identity"] = index["deployment_identity"]
         for field, expected in expected_sidecar_values.items():
             if sidecar_obj[field] != expected:
                 fail("capture sidecar metadata does not match its index", f"{capture_path}.sidecar.{field}")

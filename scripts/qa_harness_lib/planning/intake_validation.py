@@ -144,13 +144,18 @@ def _validate_discovery_boundary(intake: dict[str, Any], path: str) -> dict[str,
         },
     )
     expect_string(boundary["objective"], f"{boundary_path}.objective")
+    from ..archive import HISTORICAL_SCHEMA_VERSION
+    from ..deployment import validate_deployment_identity
     target = expect_object(boundary["target"], f"{boundary_path}.target")
     expect_keys(
         target,
         f"{boundary_path}.target",
-        required={"base_url", "environment", "environment_class", "allowed_origins"},
+        required={"base_url", "environment", "environment_class", "allowed_origins"}
+        | (set() if HISTORICAL_SCHEMA_VERSION else {"deployment_identity"}),
     )
     base_url = expect_url(target["base_url"], f"{boundary_path}.target.base_url")
+    if not HISTORICAL_SCHEMA_VERSION:
+        validate_deployment_identity(target["deployment_identity"], f"{boundary_path}.target.deployment_identity", url=base_url)
     expect_string(target["environment"], f"{boundary_path}.target.environment")
     expect_enum(
         target["environment_class"],
