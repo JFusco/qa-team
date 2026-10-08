@@ -75,6 +75,7 @@ __all__ = [
 ]
 
 from .archive import CURRENT_SCHEMA_VERSION, HISTORICAL_SCHEMA_VERSION
+from .archive import HISTORICAL_SKILL_VERSION
 
 SCHEMA_VERSION = HISTORICAL_SCHEMA_VERSION or CURRENT_SCHEMA_VERSION
 
@@ -98,7 +99,7 @@ def _load_skill_version() -> str:
     return version
 
 
-SKILL_VERSION = _load_skill_version()
+SKILL_VERSION = HISTORICAL_SKILL_VERSION or _load_skill_version()
 
 
 CAPTURE_SCHEMA_VERSION = "browser-qa-capture/v2" if HISTORICAL_SCHEMA_VERSION else "browser-qa-capture/v3"

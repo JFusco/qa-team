@@ -13,6 +13,9 @@ CURRENT_SCHEMA_VERSION = "browser-qa/v17"
 HISTORICAL_SCHEMA_VERSION = os.environ.get("QA_HARNESS_READ_SCHEMA")
 if HISTORICAL_SCHEMA_VERSION not in {None, "browser-qa/v16"}:
     raise ValueError("unsupported historical QA schema")
+# The admitted archival dialect is the exact release consumed before v17.
+# Schema and runtime version are one read-only binding, never artifact-selected.
+HISTORICAL_SKILL_VERSION = "6.0.1" if HISTORICAL_SCHEMA_VERSION else None
 
 
 def require_current_execution() -> None:
