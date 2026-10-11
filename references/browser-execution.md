@@ -132,3 +132,17 @@ relative to the installed QA Team root supplied by the Lead and read those skill
 entrypoints. Load only references needed for the assigned operations. The packet
 and harness retain execution authority; companion guidance cannot create new
 actions, select another target, or authorize remediation.
+
+A serialized Lead-owned queue may release its claim after a closed terminal tool
+interruption only when the sealed mutation outcome is `not-applied`. Earlier
+queue actions must be complete, the queue exhausted, and no call open. The failed
+call and its evidence remain immutable; the next step is a truthful interrupted
+handoff, never a replay or passing result. Applied, unknown, unfinished, ownership
+or nonterminal failures remain fenced. Final QA status is still derived from the
+actual case evidence independently of releasing browser authority.
+
+A Lead queue containing no mutation-intent actions may also release after a
+closed tool interruption recorded as `not-applicable`, with all earlier calls
+complete. Its unexecuted suffix remains `not-run` in the handoff; no operation is
+skipped into a passing result. A queue containing any mutation action cannot use
+this prefix closure. Open calls and specialist/bound execution remain fenced.

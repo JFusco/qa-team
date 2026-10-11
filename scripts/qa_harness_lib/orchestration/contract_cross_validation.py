@@ -6,7 +6,7 @@ from typing import Any, Mapping
 from ..core import build_agent_identity, canonical_json, fail
 from ..planning.execution import build_assignment_execution_queue
 from .browser_bindings import validate_browser_binding_records
-from .queue_progress import project_execution_queue
+from .queue_progress import project_execution_queue, readonly_lead_interruption, terminal_interruption_not_applied
 
 
 _DEFERRED_RECOVERY_LANE_STATUSES = frozenset({"active", "fallback-pending"})
@@ -308,12 +308,16 @@ def _validate_execution_queue_authority(
             )
             for lineage in lineages.values()
         )
-        if released and (
+        if released and not readonly_lead_interruption(compiled_pairs, queue) and (
             len(compiled_pairs) != len(queue["actions"])
             or any(pair.get("after") is None for pair in compiled_pairs)
             or not compiled_pairs[-1]["before"]["execution_action"]["terminal"]
             or progress.retry_of_call_id is not None
-            or any((pair.get("after") or {}).get("status") != "completed" for pair in compiled_pairs)
+            or any(
+                (pair.get("after") or {}).get("status") != "completed"
+                and not (index == len(compiled_pairs) - 1 and terminal_interruption_not_applied(pair))
+                for index, pair in enumerate(compiled_pairs)
+            )
         ):
             fail(
                 "browser release requires a closed, exhausted canonical execution queue",

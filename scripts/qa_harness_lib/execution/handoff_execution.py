@@ -233,7 +233,7 @@ def validate_checkpoint_execution_projection(
 
     if proof is not None:
         expected_rows = list(proof_by_checkpoint.get((case_id, checkpoint_id), []))
-        if not expected_rows:
+        if not expected_rows and (rows or checkpoint_status != "not-run"):
             fail("checkpoint has no packet-compiled browser result proof", path)
         if canonical_json(rows) != canonical_json(expected_rows):
             fail(

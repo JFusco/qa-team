@@ -22,7 +22,7 @@ from ..core import (
 )
 from ..planning.execution import build_assignment_execution_queue
 from .browser import ELIGIBLE_ACCESS_INTERRUPTION_REASONS
-from .queue_progress import is_repeat_safe_interruption, project_execution_queue
+from .queue_progress import is_repeat_safe_interruption, project_execution_queue, readonly_lead_interruption
 
 __all__ = [
     "derive_handoff_execution_proof",
@@ -442,7 +442,7 @@ def derive_handoff_execution_proof(
     for pair in calls:
         _segment_for_call(pair["before"], lineage, path)
     calls = list(project_execution_queue(calls, queue, path).effective_calls)
-    if (
+    if not readonly_lead_interruption(calls, queue) and (
         len(calls) != len(queue["actions"])
         or [pair["before"]["execution_action"] for pair in calls]
         != queue["actions"]

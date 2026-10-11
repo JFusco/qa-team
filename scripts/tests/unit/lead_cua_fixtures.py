@@ -13,11 +13,16 @@ ASSIGNMENT_ID = "functional-a"
 CLAIM_ID = "claim-functional-a"
 
 
-def lead_context() -> tuple[dict, dict, dict]:
+def lead_context(*, readonly: bool = False) -> tuple[dict, dict, dict]:
     plan = plan_fixture(mode="off")
     plan["contract"]["completion_tier"] = "focused"
     plan["coverage"] = [plan["coverage"][0]]
     plan["agent_assignments"] = [plan["agent_assignments"][0]]
+    if readonly:
+        for workflow in plan["workflows"]:
+            for step in workflow["steps"]:
+                for operation in step["execution"]:
+                    operation["mutation"] = "none"
     refresh_plan_intake(plan)
     packet = qh.build_agent_packets(plan)["packets"][0]
     state = LeadTakeoverHandoffTests()._initial_state(plan, packet, lead_owned=True)
@@ -25,8 +30,8 @@ def lead_context() -> tuple[dict, dict, dict]:
     return plan, packet, qh.validate_orchestration_state(qh.seal_artifact(state))
 
 
-def materialize_lead_run(workspace: Path) -> tuple[Path, dict, dict]:
-    plan, packet, state = lead_context()
+def materialize_lead_run(workspace: Path, *, readonly: bool = False) -> tuple[Path, dict, dict]:
+    plan, packet, state = lead_context(readonly=readonly)
     run_dir = initialize_run_for_plan(workspace, plan)
     qh.atomic_write_json(run_dir / "intake.json", plan["contract"]["intake"])
     plan_path = workspace / "source-plan.json"

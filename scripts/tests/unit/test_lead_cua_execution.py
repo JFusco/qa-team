@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
 import tempfile
 import unittest
@@ -82,6 +83,109 @@ class LeadCuaExecutionTests(RunNextCliTestCase):
             execution = ledger["coverage"][0]["executions"][0]
             self.assertEqual("lead", execution["source_agent"])
             self.assertEqual("pass", ledger["coverage"][0]["disposition"])
+
+    def _interrupt_terminal(self, run_dir: Path, packet: dict, outcome: str, *, early: bool = False) -> tuple[dict, bytes]:
+        self._reserve_ready_assignments(run_dir)
+        evidence = passing_handoff("functional", "checkout.rapid-submit.desktop", "lead")
+        for _ in range(40):
+            action = self._run_next(run_dir)
+            reason = action["reason_code"]
+            state = qh.read_json(run_dir / "orchestration" / "state.json")
+            if reason.startswith("browser-attachment-lease"):
+                qh.atomic_write_json(Path(action["required_input"]["path"]),
+                                     attachment_lease_observation(state, ASSIGNMENT_ID))
+            elif reason == "browser-call-result-required":
+                compiled = action["execution_action"]
+                if compiled["terminal"] or (early and compiled["sequence"] == 2):
+                    before = state["browser_calls"][-1]["before"]
+                    result = {key: before[key] for key in ("call_id", "executor_agent_id", "executor_role", "executor")}
+                    result.update(status="interrupted", mutation_outcome=outcome,
+                                  observed={"predicate": compiled["expected"]["predicate"], "value": False if isinstance(compiled["expected"]["value"], bool) else "Tool interruption before observation"},
+                                  evidence_ids=["terminal-interruption-proof"], interruption_reason="tool-failure",
+                                  worker_responsive=True)
+                else:
+                    completed = takeover.LeadTakeoverHandoffTests()._complete_action(state, compiled, evidence)
+                    after = completed["browser_calls"][-1]["after"]
+                    result = {key: value for key, value in after.items() if key in {
+                        "call_id", "executor_agent_id", "executor_role", "executor", "status",
+                        "mutation_outcome", "observed", "evidence_ids", "accessibility",
+                    }}
+                qh.atomic_write_json(Path(action["required_input"]["path"]), result)
+                code, _, error = run_cli(*action["argv"][1:])
+                self.assertEqual(qh.EXIT_OK, code, error)
+                if compiled["terminal"] or (early and compiled["sequence"] == 2):
+                    state = qh.read_json(run_dir / "orchestration" / "state.json")
+                    return state, json.dumps(state["browser_calls"][-1], sort_keys=True).encode()
+                continue
+            code, _, error = run_cli(*action["argv"][1:])
+            self.assertEqual(qh.EXIT_OK, code, error)
+        self.fail("fixture did not reach its terminal interruption")
+
+    def test_terminal_not_applied_releases_claim_without_replay_or_evidence_rewrite(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            run_dir, _, packet = materialize_lead_run(Path(temporary))
+            state, original = self._interrupt_terminal(run_dir, packet, "not-applied")
+            count = len(state["browser_calls"])
+            for reason in ("release-request-required", "release-confirm-required"):
+                action = self._run_next(run_dir)
+                self.assertEqual(reason, action["reason_code"])
+                self.assertIsNone(action["execution_action"])
+                code, _, error = run_cli(*action["argv"][1:])
+                self.assertEqual(qh.EXIT_OK, code, error)
+            state = qh.read_json(run_dir / "orchestration" / "state.json")
+            self.assertEqual(count, len(state["browser_calls"]))
+            self.assertEqual(original, json.dumps(state["browser_calls"][-1], sort_keys=True).encode())
+            self.assertEqual("interrupted", state["browser_calls"][-1]["after"]["status"])
+            self.assertEqual("handoff-required", self._run_next(run_dir)["reason_code"])
+
+    def test_terminal_unknown_or_applied_mutation_remains_fenced(self) -> None:
+        for outcome in ("unknown", "applied"):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as temporary:
+                run_dir, _, packet = materialize_lead_run(Path(temporary))
+                self._interrupt_terminal(run_dir, packet, outcome)
+                state_path = run_dir / "orchestration" / "state.json"
+                original = state_path.read_bytes()
+                code, _, error = run_cli("run-next", "--run-dir", str(run_dir), "--evaluated-at", EVALUATED_AT)
+                self.assertEqual(qh.EXIT_VALIDATION, code, error)
+                self.assertEqual(original, state_path.read_bytes())
+
+    def test_readonly_interruption_releases_prefix_and_preserves_unrun_checkpoints(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            run_dir, plan, packet = materialize_lead_run(Path(temporary), readonly=True)
+            state, original = self._interrupt_terminal(run_dir, packet, "not-applicable", early=True)
+            self.assertLess(len(state["browser_calls"]), len(packet["execution_queue"]["actions"]))
+            for reason in ("release-request-required", "release-confirm-required"):
+                action = self._run_next(run_dir)
+                self.assertEqual(reason, action["reason_code"])
+                code, _, error = run_cli(*action["argv"][1:])
+                self.assertEqual(qh.EXIT_OK, code, error)
+            state = qh.read_json(run_dir / "orchestration" / "state.json")
+            self.assertEqual(original, json.dumps(state["browser_calls"][-1], sort_keys=True).encode())
+            self.assertEqual("handoff-required", self._run_next(run_dir)["reason_code"])
+            handoff = takeover.LeadTakeoverHandoffTests()._lead_handoff(plan, packet, state)
+            execution = handoff["executions"][0]
+            execution.update(status="blocked", blocked_reason="Read-only tool interruption; suffix was not executed.")
+            for checkpoint in execution["checkpoint_results"]:
+                checkpoint["status"] = "blocked" if checkpoint["action_results"] else "not-run"
+                checkpoint["reason"] = "Actual interruption" if checkpoint["action_results"] else "Unexecuted after interruption"
+                checkpoint["evidence_ids"] = sorted({eid for row in checkpoint["action_results"] for eid in row["evidence_ids"]})
+            execution["evidence"].append({"evidence_id":"terminal-interruption-proof", "kind":"ui", "summary":"Actual fixture interruption", "redaction_status":"reviewed-safe"})
+            qh.validate_handoff(handoff, plan, orchestration_state=state)
+            invented = copy.deepcopy(handoff)
+            unrun = next(row for row in invented["executions"][0]["checkpoint_results"] if row["status"] == "not-run")
+            unrun["status"] = "pass"
+            with self.assertRaises(qh.HarnessError):
+                qh.validate_handoff(invented, plan, orchestration_state=state)
+
+    def test_early_interruption_with_future_mutation_stays_fenced(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            run_dir, _, packet = materialize_lead_run(Path(temporary))
+            self._interrupt_terminal(run_dir, packet, "not-applicable", early=True)
+            state_path = run_dir / "orchestration" / "state.json"
+            original = state_path.read_bytes()
+            code, _, error = run_cli("run-next", "--run-dir", str(run_dir), "--evaluated-at", EVALUATED_AT)
+            self.assertEqual(qh.EXIT_VALIDATION, code, error)
+            self.assertEqual(original, state_path.read_bytes())
 
     def test_missing_expired_and_replayed_lease_cannot_start(self) -> None:
         plan, packet, state = claimed_context()
