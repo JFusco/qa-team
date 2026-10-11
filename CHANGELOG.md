@@ -1,3 +1,25 @@
+# Release 7.0.2
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 0 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **browser:** support exact in-app browser QA (#151) (`216f5c9`)
+
+## Other changes
+
+- None.
+
 # Release 7.0.1
 
 ## Summary
