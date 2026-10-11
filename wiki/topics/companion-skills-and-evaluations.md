@@ -33,3 +33,13 @@ The shared text/value observer distinguishes a successful empty value, confirmed
 The separate [observer deadline repair](../journal/2026-10-05-observer-deadline-evidence.md) records NEW-OBSERVER-001, actual JSONL module-boundary coverage and unchanged browser assertions. Five fresh repetitions of each affected local browser case do not override the two earlier failed hosted receipts or establish product/provider QA. Required hosted acceptance and exact released consumer adoption remain separate prerequisites.
 
 Native completion accepts an empty `text-equals` result only with the already validated `present: false` absence marker. Empty text without that marker and empty URL results retain their rejection rules. Canonical expected/observed comparison includes presence, so confirmed absence remains a mismatch against a nonempty text requirement or an empty-value expectation; a present empty-value control can match. The [live observation repair](../journal/2026-10-05-live-observation-results.md) records public CLI and disposable Chromium persistence coverage separately from the cancelled connected run.
+
+## Terminal Lead interruption closure
+
+[JFusco/qa-team#153](https://github.com/JFusco/qa-team/issues/153) repairs the
+canonical driver and matching state validator so a closed, exhausted Lead queue
+can release authority after a terminal tool interruption with sealed
+`mutation_outcome: not-applied`. The failed call remains interrupted and no
+browser action is replayed. Unknown/applied effects and unfinished queues remain
+blocked. Source tests exercise the public release handshake and immutable-call
+preservation; connected QA outcomes remain separate.

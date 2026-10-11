@@ -20,6 +20,20 @@ def is_repeat_safe_interruption(pair: Mapping[str, Any]) -> bool:
     )
 
 
+def terminal_interruption_not_applied(pair: Mapping[str, Any]) -> bool:
+    """A closed terminal Lead tool failure may release, never replay, authority."""
+    before, after = pair["before"], pair.get("after") or {}
+    return (
+        before.get("executor_role") == "lead"
+        and before.get("mutation_intent") is True
+        and before.get("execution_action", {}).get("terminal") is True
+        and after.get("status") == "interrupted"
+        and after.get("state_class") == "access-interruption"
+        and after.get("interruption_reason") == "tool-failure"
+        and after.get("mutation_outcome") == "not-applied"
+    )
+
+
 @dataclass(frozen=True)
 class QueueProgress:
     effective_calls: tuple[dict[str, Any], ...]

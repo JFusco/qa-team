@@ -9,7 +9,7 @@ from ..constants import SCHEMA_VERSION
 from ..core import build_agent_identity, fail
 from .attachment_lease import attachment_lease_covers_call, attachment_lease_input_path
 from .lanes import assignment_lane_authority_digest, is_pending_binding_recovery
-from .queue_progress import project_execution_queue
+from .queue_progress import project_execution_queue, terminal_interruption_not_applied
 from .run_next_contract import (
     build_run_next_action,
     command_argv,
@@ -591,7 +591,15 @@ def active_assignment_action(
             authorities=authorities,
             failed_pair=lineage_calls[-1],
         )
-    if latest == "accessibility-verified" and exhausted and not failed:
+    terminal_not_applied = (
+        failed
+        and lane["execution_mode"] == "lead-owned-degraded"
+        and segment["role"] == "lead"
+        and terminal_interruption_not_applied(lineage_calls[-1])
+    )
+    # Release authority after a known-safe terminal interruption. The failed
+    # call remains sealed and must be reported; this never emits a replay.
+    if latest == "accessibility-verified" and exhausted and (not failed or terminal_not_applied):
         command, argv = claim_command(
             run_dir,
             state,
