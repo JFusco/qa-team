@@ -7,7 +7,7 @@ from typing import Any
 
 from ..constants import SCHEMA_VERSION
 from ..core import build_agent_identity, fail
-from .attachment_lease import attachment_lease_input_path
+from .attachment_lease import attachment_lease_covers_call, attachment_lease_input_path
 from .lanes import assignment_lane_authority_digest, is_pending_binding_recovery
 from .queue_progress import project_execution_queue
 from .run_next_contract import (
@@ -630,7 +630,15 @@ def active_assignment_action(
             "orchestration-state:$.claim_history",
         )
     next_action = progress.next_action
-    if attachment_lease_status != "current":
+    renewal_required = attachment_lease_status == "expired" or (
+        attachment_lease is not None
+        and not attachment_lease_covers_call(
+            attachment_lease,
+            evaluated_at=evaluated_at,
+            timeout_ms=next_action["timeout_ms"],
+        )
+    )
+    if attachment_lease_status != "current" or renewal_required:
         input_path = attachment_lease_input_path(
             run_dir, state, lock["assignment_id"]
         )
@@ -648,7 +656,7 @@ def active_assignment_action(
             action_kind="input-required",
             reason_code=(
                 "browser-attachment-lease-renewal-required"
-                if attachment_lease_status == "expired"
+                if renewal_required
                 else "browser-attachment-lease-required"
             ),
             command=command,

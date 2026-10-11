@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from ..core import (
     expect_digest,
@@ -35,6 +36,16 @@ TAB_ID_SOURCES = {"provider-tab-id", "adapter-tab-id"}
 
 def validate_browser_identity(value: Any, path: str) -> dict[str, str]:
     identity = expect_object(value, path)
+    if identity.get("browser_family") == "iab":
+        expect_keys(identity, path, required={"browser_family", "codex_session_id"})
+        session_id = expect_string(identity["codex_session_id"], f"{path}.codex_session_id")
+        try:
+            canonical_session_id = str(UUID(session_id))
+        except ValueError:
+            fail("expected the adapter-reported Codex session UUID", f"{path}.codex_session_id")
+        if session_id != canonical_session_id:
+            fail("expected the canonical Codex session UUID", f"{path}.codex_session_id")
+        return {"browser_family": "iab", "codex_session_id": session_id}
     identity_key = "cdp_endpoint_id" if "cdp_endpoint_id" in identity else "extension_instance_id"
     expect_keys(identity, path, required={"browser_family", "profile_name", identity_key})
     return {
@@ -152,12 +163,17 @@ def validate_browser_resources(
         identity = validate_browser_identity(
             resource["browser_identity"], f"{item_path}.browser_identity"
         )
-        coordinate = (
-            identity["browser_family"],
-            identity["profile_name"],
-            identity.get("extension_instance_id", identity.get("cdp_endpoint_id")),
-            tab_id,
-        )
+        if identity["browser_family"] == "iab":
+            if resource["tab_id_source"] != "provider-tab-id":
+                fail("in-app resources require the adapter-reported provider tab ID", item_path)
+            coordinate = ("iab", identity["codex_session_id"], tab_id)
+        else:
+            coordinate = (
+                identity["browser_family"],
+                identity["profile_name"],
+                identity.get("extension_instance_id", identity.get("cdp_endpoint_id")),
+                tab_id,
+            )
         aliases: list[dict[str, str]] = []
         seen_agents: set[str] = set()
         for alias_index, raw_alias in enumerate(

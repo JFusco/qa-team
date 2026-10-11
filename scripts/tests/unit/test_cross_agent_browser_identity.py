@@ -18,6 +18,8 @@ from qa_harness_lib.orchestration import (
     validate_browser_resources,
     validate_orchestration_state,
 )
+from qa_harness_lib.orchestration.resources import validate_browser_identity
+from qa_harness_lib.orchestration.bootstrap import validate_attachment_verification
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture, refresh_plan_intake
 from scripts.tests.unit.harness_browser_fixtures import (
     LEASE_EVALUATED_AT,
@@ -39,16 +41,20 @@ IDENTITY = {
     "profile_name": "Joe",
     "extension_instance_id": "5e0c73cc-2c3d-43f2-951f-2fd504b4629e",
 }
+IAB_IDENTITY = {
+    "browser_family": "iab",
+    "codex_session_id": "01a12b00-ae33-7e52-95a5-66963f4eaacb",
+}
 
 
 class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
-    def resource(self) -> dict:
+    def resource(self, identity: dict | None = None) -> dict:
         return {
             "resource_id": "browser-a",
             "browser_id": "chrome-joe-5e0c73cc",
             "tab_id": "tab-01",
             "tab_id_source": "provider-tab-id",
-            "browser_identity": dict(IDENTITY),
+            "browser_identity": dict(identity or IDENTITY),
             "session_aliases": [
                 {"agent_id": "lead", "session_browser_id": "2"},
                 {"agent_id": "functional-a", "session_browser_id": "1"},
@@ -72,7 +78,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         value.update(overrides)
         return value
 
-    def initialize(self, workspace: Path) -> Path:
+    def initialize(self, workspace: Path, identity: dict | None = None) -> Path:
         plan = plan_fixture(mode="off")
         plan["contract"]["completion_tier"] = "focused"
         plan["coverage"] = [plan["coverage"][0]]
@@ -109,7 +115,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
             {
                 "lead_agent_id": "lead",
                 "lead": build_agent_identity("lead", "lead"),
-                "browser_resources": [self.resource()],
+                "browser_resources": [self.resource(identity)],
                 "assignments": [
                     {
                         "assignment_id": "functional-a",
@@ -156,7 +162,7 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
                             ),
                             "browser_resource_id": "browser-a",
                             "browser_id": "chrome-joe-5e0c73cc",
-                            "browser_identity": dict(IDENTITY),
+                            "browser_identity": dict(identity or IDENTITY),
                             "session_browser_id": "1",
                             "provider_tab_id": "tab-01",
                             "tab_id_source": "provider-tab-id",
@@ -290,6 +296,96 @@ class CrossAgentBrowserIdentityCliTests(unittest.TestCase):
         duplicate["authentication_state_id"] = "auth-b"
         with self.assertRaises(HarnessError):
             validate_browser_resources([self.resource(), duplicate])
+
+    def test_in_app_cli_binding_and_lease_use_the_real_session_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            run_dir = self.initialize(workspace, IAB_IDENTITY)
+            self.assertEqual(0, self.bind_alias(workspace, run_dir, browser_identity=IAB_IDENTITY)[0])
+            state_bytes = (run_dir / "orchestration/state.json").read_bytes()
+            different_session = {**IAB_IDENTITY, "codex_session_id": "01a12b00-ae33-7e52-95a5-66963f4eaacc"}
+            code, _, errors = self.bind_alias(workspace, run_dir, browser_identity=different_session)
+            self.assertEqual(3, code)
+            self.assertIn("different browser instance", errors[0]["error"]["message"])
+            self.assertEqual(state_bytes, (run_dir / "orchestration/state.json").read_bytes())
+            for event_type in ("claim-requested", "claim-granted", "claim-accepted"):
+                code, _, errors = run_cli(
+                    "browser-claim-event", "--run-dir", str(run_dir), "--event-type", event_type,
+                    "--assignment-id", "functional-a", "--claim-id", "claim-iab",
+                )
+                self.assertEqual(0, code, errors)
+            state = json.loads((run_dir / "orchestration/state.json").read_text())
+            lease_input = attachment_lease_input_path(run_dir, state, "functional-a")
+            observation = attachment_lease_observation(state, "functional-a")
+            observation["attachment_verification"]["readable_probe"]["method"] = "dom-snapshot"
+            atomic_write_json(lease_input, observation)
+            code, _, errors = run_cli(
+                "browser-attachment-lease", "--run-dir", str(run_dir), "--input", str(lease_input),
+                "--evaluated-at", LEASE_EVALUATED_AT,
+            )
+            self.assertEqual(0, code, errors)
+            packet = json.loads((run_dir / "packets/functional-a/packet.json").read_text())
+            code, output, errors = run_cli(
+                "browser-call-start", "--run-dir", str(run_dir),
+                "--action-id", packet["execution_queue"]["actions"][0]["action_id"],
+                "--evaluated-at", LEASE_EVALUATED_AT,
+            )
+            self.assertEqual(0, code, errors)
+            before = json.loads(Path(output[0]["before_sidecar"]).read_text())
+            state = json.loads((run_dir / "orchestration/state.json").read_text())
+            self.assertEqual(IAB_IDENTITY, state["browser_resources"][0]["browser_identity"])
+            self.assertTrue(before["attachment_lease_digest"].startswith("sha256:"))
+            self.assertEqual("tab-01", before["tab_id"])
+
+    def test_in_app_identity_rejects_missing_mixed_or_noncanonical_session(self) -> None:
+        for identity in (
+            {"browser_family": "iab"},
+            {**IAB_IDENTITY, "profile_name": "fabricated-profile"},
+            {**IAB_IDENTITY, "extension_instance_id": "fabricated-extension"},
+            {**IAB_IDENTITY, "cdp_endpoint_id": "fabricated-endpoint"},
+            {**IAB_IDENTITY, "codex_session_id": "2"},
+            {**IAB_IDENTITY, "codex_session_id": IAB_IDENTITY["codex_session_id"].upper()},
+            {**IAB_IDENTITY, "browser_family": "chrome"},
+        ):
+            with self.subTest(identity=identity), self.assertRaises(HarnessError):
+                validate_browser_identity(identity, "browser_identity")
+
+    def test_in_app_resources_fence_session_tab_and_provider_coordinates(self) -> None:
+        first = self.resource(IAB_IDENTITY)
+        second = copy.deepcopy(first)
+        second.update(resource_id="browser-b", authentication_state_id="auth-b")
+        second["session_aliases"] = [{"agent_id": "lead", "session_browser_id": "3"}]
+        with self.assertRaises(HarnessError):
+            validate_browser_resources([copy.deepcopy(first), copy.deepcopy(second)])
+        second["browser_identity"]["codex_session_id"] = "01a12b00-ae33-7e52-95a5-66963f4eaacc"
+        self.assertEqual(2, len(validate_browser_resources([first, second])))
+        fallback = self.resource(IAB_IDENTITY)
+        fallback["tab_id_source"] = "adapter-tab-id"
+        with self.assertRaises(HarnessError):
+            validate_browser_resources([fallback])
+
+    def test_cdp_identity_and_adapter_tab_fallback_remain_unchanged(self) -> None:
+        identity = {"browser_family": "chromium", "profile_name": "qa-operations", "cdp_endpoint_id": "endpoint-one"}
+        resource = self.resource(identity)
+        resource["tab_id_source"] = "adapter-tab-id"
+        validated = validate_browser_resources([resource])["browser-a"]
+        self.assertEqual(identity, validated["browser_identity"])
+        self.assertEqual("adapter-tab-id", validated["tab_id_source"])
+
+    def test_dom_snapshot_attachment_is_specific_to_a_readable_in_app_probe(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            state = json.loads((self.initialize(Path(temporary), IAB_IDENTITY) / "orchestration/state.json").read_text())
+            attachment = copy.deepcopy(state["browser_bootstrap"]["allocations"][0]["attachment_verification"])
+            attachment["readable_probe"]["method"] = "dom-snapshot"
+            validate_attachment_verification(attachment, "attachment", specialist_agent_id="functional-a", allowed_methods={"get-tab"})
+            invalid = [
+                {**attachment, "browser_identity": IDENTITY},
+                {**attachment, "readable_probe": {"method":"dom-snapshot", "status":"unreadable", "mutation":"none"}},
+                {**attachment, "readable_probe": {"method":"dom-snapshot", "status":"readable", "mutation":"update"}},
+            ]
+            for candidate in invalid:
+                with self.subTest(candidate=candidate), self.assertRaises(HarnessError):
+                    validate_attachment_verification(candidate, "attachment", specialist_agent_id="functional-a", allowed_methods={"get-tab"})
 
     def test_v12_resource_rejects_missing_partial_or_empty_browser_identity(self) -> None:
         candidates = []

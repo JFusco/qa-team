@@ -24,6 +24,7 @@ from .aliases import bind_browser_session_alias
 from .attachment_lease import (
     append_browser_attachment_lease,
     attachment_lease_status,
+    attachment_lease_covers_call,
 )
 from .browser_completion import complete_browser_call
 from .bootstrap import (
@@ -578,6 +579,15 @@ def start_browser_call(
             "browser call requires a current exact attachment lease",
             "attachment_leases",
             details={"status": lease_status},
+        )
+    if not attachment_lease_covers_call(
+        attachment_lease,
+        evaluated_at=evaluated_at,
+        timeout_ms=queued["timeout_ms"],
+    ):
+        fail(
+            "browser call timeout exceeds remaining attachment lease; renew first",
+            "attachment_leases",
         )
     call_sequence = len(lineage_calls) + 1 if progress.retry_of_call_id else queued["sequence"]
     call_id = f"call-{call_sequence}-{queued['action_id']}"

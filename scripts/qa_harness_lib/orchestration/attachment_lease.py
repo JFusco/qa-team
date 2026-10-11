@@ -38,6 +38,7 @@ __all__ = [
     "ATTACHMENT_LEASE_SECONDS",
     "attachment_lease_input_path",
     "attachment_lease_status",
+    "attachment_lease_covers_call",
     "append_browser_attachment_lease",
     "next_attachment_lease_sequence",
     "validate_attachment_leases",
@@ -373,6 +374,17 @@ def attachment_lease_status(
     if instant < _timestamp_value(lease["issued_at"]):
         fail("browser call evaluation precedes its attachment attestation", "evaluated_at")
     return ("expired", lease) if instant >= _timestamp_value(lease["expires_at"]) else ("current", lease)
+
+
+def attachment_lease_covers_call(
+    lease: Mapping[str, Any], *, evaluated_at: str, timeout_ms: int
+) -> bool:
+    """Require the entire declared call timeout to fit in the validated lease."""
+
+    return (
+        _timestamp_value(lease["expires_at"]) - _timestamp_value(evaluated_at)
+        >= timeout_ms / 1000
+    )
 
 
 def next_attachment_lease_sequence(
