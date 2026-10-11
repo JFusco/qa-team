@@ -43,3 +43,8 @@ can release authority after a terminal tool interruption with sealed
 browser action is replayed. Unknown/applied effects and unfinished queues remain
 blocked. Source tests exercise the public release handshake and immutable-call
 preservation; connected QA outcomes remain separate.
+
+The same repair closes interrupted mutation-free Lead queues at their actual
+executed prefix. Persisted interruption evidence remains blocked and missing
+checkpoints stay not-run. It refuses queues with any planned mutation and never
+converts an unexecuted step to a passing checkpoint.

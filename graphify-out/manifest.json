@@ -260,8 +260,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/lineage.py": {
-    "mtime": 1791725890.9912295,
-    "ast_hash": "27a6edb2540b3671607d7bc3e6fa97a1",
+    "mtime": 1791734348.9867482,
+    "ast_hash": "0b113e879b4b5b44fdbf0e0b5c4ab69f",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/persistence.py": {
@@ -815,8 +815,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/execution/handoff_execution.py": {
-    "mtime": 1791725890.9455245,
-    "ast_hash": "48f2499b90fa0311eb6c61005da42251",
+    "mtime": 1791734296.7172105,
+    "ast_hash": "17c9923efee48151d0d5e2d447ea669f",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/execution/ledger_checkpoints.py": {
@@ -1005,8 +1005,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/run_next_execution.py": {
-    "mtime": 1791732695.8887956,
-    "ast_hash": "ac3a2c4dab94630fe380afa1557f932f",
+    "mtime": 1791735407.1507983,
+    "ast_hash": "0a381e4763ffba6b36153ebe33328c6a",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/run_next_learning.py": {
@@ -1220,8 +1220,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/contract_cross_validation.py": {
-    "mtime": 1791732695.9343958,
-    "ast_hash": "afd10e77129b1bccf1b7eddb71a60046",
+    "mtime": 1791734296.7157874,
+    "ast_hash": "0404bad6f06c84282237d40c159d6953",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/lanes.py": {
@@ -1570,8 +1570,8 @@
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/orchestration/queue_progress.py": {
-    "mtime": 1791732695.8379304,
-    "ast_hash": "77067db441dc5df4624026955b7355dc",
+    "mtime": 1791734296.7125754,
+    "ast_hash": "6733e049d5ae8e3ea946de3947f612cd",
     "semantic_hash": ""
   },
   "scripts/tests/unit/lead_mid_queue_fixtures.py": {
@@ -1595,13 +1595,13 @@
     "semantic_hash": ""
   },
   "scripts/tests/unit/lead_cua_fixtures.py": {
-    "mtime": 1791725891.1022356,
-    "ast_hash": "0cc448cf1a6d6ebadf4ec2f20f5ac6ec",
+    "mtime": 1791734296.718496,
+    "ast_hash": "2c1c9369e458f51c51c617d922658c4b",
     "semantic_hash": ""
   },
   "scripts/tests/unit/test_lead_cua_execution.py": {
-    "mtime": 1791732629.9893909,
-    "ast_hash": "ab90144649dacc8d524f7ff3e9106fa2",
+    "mtime": 1791734396.1187694,
+    "ast_hash": "85e042aae9f7c812495711b9b3254dbe",
     "semantic_hash": ""
   },
   "scripts/qa_harness_lib/tickets/jira_attachment_api.py": {

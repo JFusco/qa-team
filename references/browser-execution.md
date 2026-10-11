@@ -140,3 +140,9 @@ call and its evidence remain immutable; the next step is a truthful interrupted
 handoff, never a replay or passing result. Applied, unknown, unfinished, ownership
 or nonterminal failures remain fenced. Final QA status is still derived from the
 actual case evidence independently of releasing browser authority.
+
+A Lead queue containing no mutation-intent actions may also release after a
+closed tool interruption recorded as `not-applicable`, with all earlier calls
+complete. Its unexecuted suffix remains `not-run` in the handoff; no operation is
+skipped into a passing result. A queue containing any mutation action cannot use
+this prefix closure. Open calls and specialist/bound execution remain fenced.

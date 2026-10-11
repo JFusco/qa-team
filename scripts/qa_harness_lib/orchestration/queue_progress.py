@@ -34,6 +34,21 @@ def terminal_interruption_not_applied(pair: Mapping[str, Any]) -> bool:
     )
 
 
+def readonly_lead_interruption(calls: list[dict[str, Any]], queue: Mapping[str, Any]) -> bool:
+    """Release an interrupted nonmutating queue, preserving its unrun suffix."""
+    if not calls or any(action["mutation_intent"] for action in queue["actions"]):
+        return False
+    before, after = calls[-1]["before"], calls[-1].get("after") or {}
+    return (
+        before.get("executor_role") == "lead"
+        and after.get("status") == "interrupted"
+        and after.get("state_class") == "access-interruption"
+        and after.get("interruption_reason") == "tool-failure"
+        and after.get("mutation_outcome") == "not-applicable"
+        and all((pair.get("after") or {}).get("status") == "completed" for pair in calls[:-1])
+    )
+
+
 @dataclass(frozen=True)
 class QueueProgress:
     effective_calls: tuple[dict[str, Any], ...]
