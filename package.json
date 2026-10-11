@@ -1,6 +1,6 @@
 {
   "name": "qa-team",
-  "version": "7.0.2",
+  "version": "7.0.3",
   "private": true,
   "description": "A reusable Codex skill for evidence-backed browser QA orchestration.",
   "type": "commonjs",

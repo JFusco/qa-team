@@ -1,3 +1,25 @@
+# Release 7.0.3
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 0 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **browser:** close safe interrupted queues (#154) (`70bdc6c`)
+
+## Other changes
+
+- None.
+
 # Release 7.0.2
 
 ## Summary
