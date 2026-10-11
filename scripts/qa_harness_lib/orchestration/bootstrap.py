@@ -130,8 +130,13 @@ def validate_attachment_verification(
         f"{path}.readable_probe",
         required={"method", "status", "mutation"},
     )
+    probe_method = (
+        "dom-snapshot"
+        if attachment["browser_identity"]["browser_family"] == "iab" and probe.get("method") == "dom-snapshot"
+        else "accessibility-tree"
+    )
     if probe != {
-        "method": "accessibility-tree",
+        "method": probe_method,
         "status": "readable",
         "mutation": "none",
     }:

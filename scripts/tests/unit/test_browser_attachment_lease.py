@@ -430,6 +430,27 @@ class BrowserAttachmentLeaseTests(unittest.TestCase):
                 (run_dir / "packets" / ASSIGNMENT_ID / "packet.json").read_text()
             )
             action = packet["execution_queue"]["actions"][0]
+            before_bytes = (run_dir / "orchestration" / "state.json").read_bytes()
+            code, output, errors = run_cli(
+                "run-next", "--run-dir", str(run_dir),
+                "--evaluated-at", "2026-09-10T14:14:59Z",
+                "--assignment-id", ASSIGNMENT_ID,
+            )
+            self.assertEqual(qh.EXIT_OK, code, errors)
+            self.assertEqual(
+                "browser-attachment-lease-renewal-required",
+                single_run_next_action(output)["reason_code"],
+            )
+            code, _, errors = run_cli(
+                "browser-call-start", "--run-dir", str(run_dir),
+                "--action-id", action["action_id"],
+                "--evaluated-at", "2026-09-10T14:14:59Z",
+            )
+            self.assertEqual(qh.EXIT_VALIDATION, code, errors)
+            self.assertEqual(
+                before_bytes,
+                (run_dir / "orchestration" / "state.json").read_bytes(),
+            )
             code, output, errors = run_cli(
                 "browser-call-start", "--run-dir", str(run_dir),
                 "--action-id", action["action_id"],
