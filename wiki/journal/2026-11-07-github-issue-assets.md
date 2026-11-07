@@ -1,6 +1,8 @@
 ---
 title: Requested GitHub issue assets
 topics: [companion-skills-and-evaluations]
+issue: 'https://github.com/jfusco/qa-team/issues/156'
+issues: ['https://github.com/jfusco/qa-team/issues/156']
 ---
 
 # Requested GitHub issue assets
