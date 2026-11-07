@@ -1,3 +1,25 @@
+# Release 7.1.0
+
+## Summary
+
+This release contains 0 breaking changes, 1 feature, 0 fixes, and 0 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- **github-issues:** attach requested assets (`c5d8761`)
+
+## Fixes
+
+- None.
+
+## Other changes
+
+- None.
+
 # Release 7.0.3
 
 ## Summary
