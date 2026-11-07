@@ -195,9 +195,9 @@ class SkillPackageValidationTests(unittest.TestCase):
         self.assertIn("frontmatter must contain exactly name and description", extra_errors)
         self.assertTrue(any("nested frontmatter" in error for error in nested_errors))
 
-    def test_ticket_creator_packages_exclude_orchestrator_and_attachment_modules(self) -> None:
+    def test_ticket_creator_packages_exclude_orchestrator_modules(self) -> None:
         repository = Path(__file__).resolve().parents[3]
-        forbidden_fragments = ("attachment", "screenshot", "handoff", "cec")
+        forbidden_fragments = ("handoff", "cec")
         forbidden_content = ("qa team", "verndale", "qa_run", "finding_key", "handoff")
 
         for name in ("github-issue-creator",):

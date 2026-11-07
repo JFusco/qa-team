@@ -1,6 +1,6 @@
 ---
 name: github-issue-creator
-description: Draft or file deterministic, labeled GitHub issues and verify the saved result. Use for direct GitHub issue requests or an explicitly authorized exact issue payload from any calling workflow; ordinary requests require no external workflow artifact.
+description: Draft or file deterministic, labeled GitHub issues, attach explicitly requested files or media to new or existing issues, and verify saved content. Use for direct GitHub issue requests or an explicitly authorized exact issue payload from any calling workflow; ordinary requests require no external workflow artifact.
 ---
 
 # GitHub Issue Creator
@@ -29,6 +29,28 @@ dependency on that workflow or its artifacts.
   restrictions from rejected credentials and repository permissions using
   [authentication troubleshooting](references/authentication.md) before requesting
   reauthentication. Do not create a branch or any other downstream artifact.
+
+## Resolve requested assets
+
+An explicit request to attach/upload named files authorizes those uploads and the
+minimal issue-body edit needed to link or embed them. Issue creation alone does
+not authorize uploads. A draft-only request permits local preparation only: a
+browser uploads files immediately, even before an issue is submitted.
+
+When files, screenshots, plans, logs, or other assets are requested, read
+[asset uploads](references/assets.md) before selecting tooling. Preflight every
+file and establish a supported route before any remote write. For an existing
+issue, resolve and read that exact issue; skip creation and label normalization.
+Preserve its full Markdown/HTML, tables, code, task lists, links, metadata and
+history. An attachment request does not authorize rewriting the issue to the
+five-section template, posting comments, or changing other fields.
+
+For a new issue, prefer creating and verifying the five-section issue first,
+then attaching each asset to that known URL. Explicit create-and-attach authority
+covers this sequence without another approval pause. If no supported upload route
+is available, preserve a downloadable local artifact and the complete draft;
+ask only whether the user wants issue-only creation when that separate outcome
+has not already been authorized. Do not silently omit required assets.
 
 ## Complete the deterministic draft
 
@@ -75,7 +97,10 @@ labels.
 
 For an exact caller-supplied payload, preserve its repository, `title`,
 `body_markdown`, ordered labels, and tracking key exactly.
-Do not reformat, enrich, normalize, or repair it. Ask the caller for a replacement
+Do not reformat, enrich, normalize, or repair it. Uploads and substitutions in
+an immutable body require the caller to explicitly allow those exact attachment
+changes or supply a revised payload; an upload request does not override a
+separate exact-byte constraint. Ask the caller for a replacement
 payload when a required change would alter those governed values.
 
 ## Search and reconcile before creation
@@ -110,19 +135,39 @@ authorized bytes. Remove a temporary body file created by this skill after a
 terminal verified, partial, or failed result; never delete a caller-owned file and
 do not leave issue content in a shared temp directory indefinitely.
 
+## Attach and reconcile
+
+Use the supported native CLI for eligible media or the authenticated browser
+file picker for other supported files. Follow the reference's local preflight,
+receipt, duplicate checks, and saved-link/download verification. Append asset
+content within Additional Notes on new issues without introducing another
+level-two heading. Preserve existing issue content byte for byte. Keep exact
+caller payloads governed as above.
+
+Track issue creation and each file separately. A nonzero CLI exit can accompany
+a successful upload and saved issue; retain every known URL and receipt. Never
+repeat an uncertain create or upload. Reconcile known identities, saved body,
+returned asset URLs and downloaded hashes before deciding whether anything
+remains unsent. A missing body link does not prove that bytes never uploaded.
+
 ## Read back and report
 
-Read the saved issue from GitHub and verify its canonical URL, title, body, open
-state, and exact requested label set.
+Read the saved issue from GitHub and verify its canonical URL, title, body and
+exact requested label set. Newly created issues must be open. For attachments on
+existing issues, verify that the original state and metadata were preserved,
+including when the issue was already closed.
 
 Return the URL and a concise verification result. A known issue with incomplete
 or mismatched verification is `partial`: return its URL or ID and the exact
 failure. A provider failure with no known identity reports the original error and
 remaining uncertainty without claiming success.
 
-Issue creation authority is narrow. This skill does not upload attachments. It
-also does not authorize comments, assignment, closure, reopening, label
-administration, branches, commits, pull requests, fixes, merges, deployments, or
-releases. When a request requires an unsupported operation, do not silently omit
-it; report the boundary and ask whether the user wants the supported issue-only
-operation.
+For requested assets, also report per-file uploaded/linked/download-verified,
+partial, uncertain, unsupported, or rejected status and retained local paths.
+Check the actual rendered issue when possible; saved Markdown and matching bytes
+do not prove that an image or video renders. State any unverified step plainly.
+
+Authority remains narrow: comments, assignment, closure, reopening, label
+administration, branches, commits, pull requests, fixes, merges, deployments,
+releases, repository asset commits, and alternate hosting require their own
+user authorization. Never substitute those operations for a requested upload.

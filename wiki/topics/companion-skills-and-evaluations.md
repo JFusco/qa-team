@@ -48,3 +48,7 @@ The same repair closes interrupted mutation-free Lead queues at their actual
 executed prefix. Persisted interruption evidence remains blocked and missing
 checkpoints stay not-run. It refuses queues with any planned mutation and never
 converts an unexecuted step to a passing checkpoint.
+
+## Explicit GitHub issue assets
+
+The standalone GitHub issue skill supports explicitly requested media through native CLI uploads and general files through an authenticated browser picker. Upload authority includes only the named files and minimal saved links. Preserve exact issue content, persistent per-target/content receipts, unknown outcomes and private local artifacts. A saved link and matching downloaded bytes do not prove rendered media. The [asset change journal](../journal/2026-11-07-github-issue-assets.md) records supported-tooling research, fixture verification and live-provider limits.
