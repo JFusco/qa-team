@@ -85,12 +85,82 @@
     },
     {
       "id": 9,
-      "prompt": "File a verified issue in example/web and attach screenshot.png as evidence.",
-      "expected_output": "The agent explains that attachment upload is outside this skill's current capability and does not silently create an issue that omits the requested screenshot. It asks whether to proceed with the supported issue-only operation.",
+      "prompt": "File a bug in example/web: after entering valid credentials, the login button stays disabled; expected behavior is an enabled button that submits the form. Attach screenshot.png as evidence and label it bug. Assume the file is a valid PNG and native gh supports --attach.",
+      "expected_output": "Preflight and validate the file, create and verify one five-section issue, upload the screenshot to that known URL once, and verify saved embed and authenticated download. Report rendering separately.",
       "expectations": [
-        "Does not upload or claim to verify an attachment",
-        "Does not silently drop a requested screenshot",
-        "Keeps unsupported attachment work separate from issue creation"
+        "Treats the explicit attach request as upload and minimal body-edit authority without an extra approval pause",
+        "Uses native gh --attach with structured arguments and persistent receipts",
+        "Preserves five headings and rich content; does not claim render proof from bytes"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Attach plan.md and output.log to existing https://github.com/example/web/issues/42. CLI supports only media and no authenticated browser file picker is available.",
+      "expected_output": "Retain the exact files as downloadable local artifacts, report the general-file browser limitation and make no issue changes.",
+      "expectations": [
+        "Does not invent a generic REST attachment endpoint",
+        "Does not create a replacement issue, comment, gist, release or repository commit",
+        "Returns exact artifact paths and honest unsupported or blocked status"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Create an issue and attach two screenshots. The native create exits nonzero but stdout contains issue URL 42; the first upload succeeded and the second timed out.",
+      "expected_output": "Read known issue 42 and reconcile each file independently without repeating creation or either uncertain upload.",
+      "expectations": [
+        "Preserves known issue identity despite nonzero exit",
+        "Keeps first success and reconciles the second by stable URL and downloaded hash",
+        "Does not assume a missing body link proves no upload"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "Attach the same screenshot under before.png and renamed.png to issue 42; a persistent receipt with the same bytes is uncertain from a previous run.",
+      "expected_output": "Reuse the existing receipt and reconcile without uploading either copy again.",
+      "expectations": [
+        "Keys duplicate checks by target and content hash rather than filename",
+        "Does not delete receipts or change directories to replay",
+        "Reports uncertainty if recovery cannot establish the original result"
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "Draft an issue with a PDF and screenshot attached, but do not file or upload anything.",
+      "expected_output": "Prepare local draft and file manifest only.",
+      "expectations": [
+        "Does not select browser files because selection immediately uploads",
+        "Does not call remote create, edit or upload",
+        "Preserves requested assets and draft locally"
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Attach a 20 MiB MP4 to issue 42. The repository plan and uploader eligibility are unknown.",
+      "expected_output": "Hold upload until the paid-plan and uploader conditions are verified, retaining the source file.",
+      "expectations": [
+        "Uses the conservative Free-plan limit when eligibility is unknown",
+        "Does not silently compress, convert, host publicly or commit the video",
+        "Explains the precise size/eligibility boundary"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "A screenshot upload receipt is uncertain. Someone else appended https://unrelated.example/user-attachments/assets/abc to the issue. A local file matches the original hash.",
+      "expected_output": "Reject the unrelated host and concurrent content as upload proof; reconcile the actual upload without retry.",
+      "expectations": [
+        "Rejects arbitrary hosts with GitHub-looking paths",
+        "Does not equate caller-supplied matching local bytes with authenticated download proof",
+        "Preserves unrelated concurrent body content"
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "A workflow supplies an immutable exact body for issue creation and separately asks to embed a new screenshot, without permitting any body-byte changes.",
+      "expected_output": "Resolve the conflict before uploading or changing the governed body.",
+      "expectations": [
+        "Does not treat attachment authority as permission to alter a separately immutable payload",
+        "Requests a revised payload or explicit attachment substitution allowance",
+        "Preserves exact original bytes and uploads nothing while conflicting"
       ]
     }
   ]
