@@ -19,3 +19,7 @@ now retains the original cleanup return and tracker error in its failure
 message. It executes the same cleanup calls with unchanged deadlines,
 ownership checks, signals and assertions. This improves evidence for the
 disposable test only; it neither fixes nor diagnoses a live helper case.
+The next readiness failure moved to a different fake-process case. The shared
+fixture helper now records the unchanged stop and confirmation returns for all
+fake trials, so a future assertion includes the failed phase and tracker error
+without adding another process inspection or signal.
