@@ -1,3 +1,27 @@
+# Release 7.1.1
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 3 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **qa:** release sealed read-only Lead errors (`1da7a34`)
+
+## Other changes
+
+- Merge pull request #161 from JFusco/codex/160-close-readonly-error (`255e3a3`)
+- **qa:** expose cleanup failure evidence (`e60c61a`)
+- **qa:** retain fake trial teardown details (`6e8bdf3`)
+
 # Release 7.1.0
 
 ## Summary
