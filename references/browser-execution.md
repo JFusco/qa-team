@@ -146,3 +146,9 @@ closed tool interruption recorded as `not-applicable`, with all earlier calls
 complete. Its unexecuted suffix remains `not-run` in the handoff; no operation is
 skipped into a passing result. A queue containing any mutation action cannot use
 this prefix closure. Open calls and specialist/bound execution remain fenced.
+
+A sealed read-only `error` with `state_class: access-interruption`,
+`interruption_reason: tool-failure` and `mutation_outcome: not-applicable`
+uses the same incomplete prefix closure. Preserve its original `error` status
+and evidence. Closure releases authority for a truthful interrupted handoff;
+it does not retry the failed action, execute the unrun suffix, or pass a case.

@@ -15,6 +15,8 @@ This wiki is the durable project record for decisions, executed plans, and subst
 
 - [Standalone Jira formatter pin](./topics/jira-formatter-pin.md) — independent skill discovery, vendored source and protected consumer harnesses.
 
+- [Read-only Lead failure closure](./topics/readonly-lead-closure.md) — preserve sealed failures while releasing safe incomplete queues.
+
 ## Start here
 
 - [Wiki mechanics](./MECHANICS.md) — authoring, plan capture, validation, and automation.
