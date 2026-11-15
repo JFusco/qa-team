@@ -12,3 +12,10 @@ Only the terminal-status predicate changed. Ownership, no-open-call, prior compl
 The baseline reproduced the error-specific fence; 35 focused tests and 748 unit tests (3 skipped) passed the prototype. Normal repository and hosted checks govern delivery. This record does not claim CEC-154 acceptance or a successful live closure.
 
 Issue: [JFusco/qa-team 160](https://github.com/JFusco/qa-team/issues/160).
+
+The first hosted readiness run on PR 161 failed an existing Linux detached-child
+cleanup assertion without including the result or tracker diagnosis. The test
+now retains the original cleanup return and tracker error in its failure
+message. It executes the same cleanup calls with unchanged deadlines,
+ownership checks, signals and assertions. This improves evidence for the
+disposable test only; it neither fixes nor diagnoses a live helper case.

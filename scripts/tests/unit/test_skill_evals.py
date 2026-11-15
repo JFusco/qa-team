@@ -182,10 +182,23 @@ class SkillEvaluationTests(unittest.TestCase):
             "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=environment); "
             "print(json.dumps({'child_pid':child.pid}),flush=True)"
         )
-        result, trace = self.run_fake(code, timeout=8)
+        cleanup_observations = []
+
+        def observed_cleanup(process, group, tracker, fingerprint=None):
+            confirmed = confirm_trial_cleanup(process, group, tracker, fingerprint)
+            cleanup_observations.append({
+                "confirmed": confirmed,
+                "tracker_confirmed": tracker.confirmed,
+                "tracker_error": tracker._error,
+            })
+            return confirmed
+
+        with patch("scripts.run_skill_evals.confirm_trial_cleanup", side_effect=observed_cleanup):
+            result, trace = self.run_fake(code, timeout=8)
         child_pid = next(json.loads(line)["child_pid"] for line in trace.splitlines() if line.startswith('{'))
-        self.assertEqual("finished", result["status"])
-        self.assertEqual("complete", result["process_cleanup"])
+        context = {"result": result, "cleanup_observations": cleanup_observations}
+        self.assertEqual("finished", result["status"], context)
+        self.assertEqual("complete", result["process_cleanup"], context)
         self.assertIsNone(_process_record(child_pid))
 
     def _require_working_seatbelt(self):

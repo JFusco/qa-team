@@ -1,7 +1,7 @@
-# Graph Report - qa-team-cec154-safe-error-proposal  (2026-11-14)
+# Graph Report - qa-team  (2026-11-14)
 
 ## Corpus Check
-- 365 files · ~339,861 words
+- 365 files · ~339,896 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
@@ -10,7 +10,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0343c2a1`
+- Built from commit: `1da7a341`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
