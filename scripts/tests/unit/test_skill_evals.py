@@ -15,6 +15,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from scripts import run_skill_evals as eval_runner
 from scripts.run_skill_evals import (
     SKILLS, FingerprintCleanupError, ProcessIdentity, ProcessRecord, SandboxFingerprint,
     _bounded_pid_list, _create_git_object_probe, _fingerprint_decisions,
@@ -134,14 +135,34 @@ class SkillEvaluationTests(unittest.TestCase):
     def run_fake(self, code, timeout=3, max_tools=2):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            result = run_process([sys.executable, "-u", "-c", code], "prompt", path, path, timeout, max_tools)
+            cleanup_observations = []
+            original_stop = eval_runner.stop_process
+            original_cleanup = eval_runner.confirm_trial_cleanup
+
+            def observed_stop(process, group=None):
+                confirmed = original_stop(process, group)
+                cleanup_observations.append({"phase": "stop", "confirmed": confirmed, "exit_code": process.returncode})
+                return confirmed
+
+            def observed_cleanup(process, group, tracker, fingerprint=None):
+                confirmed = original_cleanup(process, group, tracker, fingerprint)
+                cleanup_observations.append({
+                    "phase": "confirm", "confirmed": confirmed,
+                    "tracker_confirmed": tracker.confirmed, "tracker_error": tracker._error,
+                })
+                return confirmed
+
+            with patch("scripts.run_skill_evals.stop_process", side_effect=observed_stop), \
+                    patch("scripts.run_skill_evals.confirm_trial_cleanup", side_effect=observed_cleanup):
+                result = run_process([sys.executable, "-u", "-c", code], "prompt", path, path, timeout, max_tools)
+            result["cleanup_observations"] = cleanup_observations
             return result, (path / "events.jsonl").read_text()
 
     def test_bounded_runtime_preserves_events_and_usage(self):
         events = [{"type": "item.started", "item": {"type": "command_execution", "id": "one"}}, {"type": "turn.completed", "usage": {"input_tokens": 42}}]
         code = "import sys; sys.stdin.read(); " + "; ".join(f"print({json.dumps(json.dumps(event))})" for event in events)
         result, trace = self.run_fake(code)
-        self.assertEqual("finished", result["status"])
+        self.assertEqual("finished", result["status"], result)
         self.assertEqual(1, result["tool_calls"])
         self.assertEqual(42, result["usage"]["input_tokens"])
         self.assertIn("turn.completed", trace)
@@ -184,8 +205,8 @@ class SkillEvaluationTests(unittest.TestCase):
         )
         result, trace = self.run_fake(code, timeout=8)
         child_pid = next(json.loads(line)["child_pid"] for line in trace.splitlines() if line.startswith('{'))
-        self.assertEqual("finished", result["status"])
-        self.assertEqual("complete", result["process_cleanup"])
+        self.assertEqual("finished", result["status"], result)
+        self.assertEqual("complete", result["process_cleanup"], result)
         self.assertIsNone(_process_record(child_pid))
 
     def _require_working_seatbelt(self):
