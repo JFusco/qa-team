@@ -1,5 +1,7 @@
 ---
 topics: [companion-skills-and-evaluations]
+issue: 'https://github.com/jfusco/qa-team/issues/153'
+issues: ['https://github.com/jfusco/qa-team/issues/153']
 ---
 
 # Preserve terminal interrupted evidence while releasing safe authority

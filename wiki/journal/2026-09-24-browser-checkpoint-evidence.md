@@ -1,8 +1,8 @@
 ---
 topics: [native-browser-observation]
 plans: [2026-09-24-require-browser-checkpoint-evidence-before-sealing-0a28348bfc.md]
-issues: ["https://github.com/jfusco/qa-team/issues/94"]
-issue: "https://github.com/jfusco/qa-team/issues/94"
+issues: ['https://github.com/jfusco/qa-team/issues/94']
+issue: 'https://github.com/jfusco/qa-team/issues/94'
 ---
 
 # Reject empty checkpoint evidence before sealing

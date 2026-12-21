@@ -1,8 +1,8 @@
 ---
 topics: [native-browser-observation, qa-team-architecture]
 plans: [2026-09-23-preserve-typed-browser-scope-and-evidence-100539616c.md]
-issues: ["https://github.com/jfusco/qa-team/issues/86"]
-issue: "https://github.com/jfusco/qa-team/issues/86"
+issues: ['https://github.com/jfusco/qa-team/issues/86']
+issue: 'https://github.com/jfusco/qa-team/issues/86'
 ---
 
 # Browser scope and evidence boundaries

@@ -2,8 +2,8 @@
 date: "2026-09-22"
 topics:
   - qa-team-architecture
-issue: "https://github.com/jfusco/qa-team/issues/83"
-issues: ["https://github.com/jfusco/qa-team/issues/83"]
+issue: 'https://github.com/jfusco/qa-team/issues/83'
+issues: ['https://github.com/jfusco/qa-team/issues/83']
 ---
 # Sol and Luna model policy
 

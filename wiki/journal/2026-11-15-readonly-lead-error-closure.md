@@ -1,6 +1,8 @@
 ---
 title: Preserve sealed read-only errors during incomplete closure
 topics: [readonly-lead-closure]
+issue: 'https://github.com/jfusco/qa-team/issues/160'
+issues: ['https://github.com/jfusco/qa-team/issues/160']
 ---
 
 # Preserve sealed read-only errors during incomplete closure

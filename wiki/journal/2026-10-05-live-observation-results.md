@@ -3,6 +3,8 @@ title: Record absent assertions and safe development diagnostics
 date: 2026-10-05
 topics: [companion-skills-and-evaluations]
 plans: [2026-10-05-record-live-observation-results-56042ca955.md]
+issue: 'https://github.com/jfusco/qa-team/issues/136'
+issues: ['https://github.com/jfusco/qa-team/issues/136']
 ---
 
 # Record absent assertions and safe development diagnostics
