@@ -1,6 +1,8 @@
 ---
 topics: [deployment-identity]
 plans: [2026-10-08-preserve-qa-team-archival-runtime-identity-8ffa00ca4d.md]
+issue: 'https://github.com/jfusco/qa-team/issues/147'
+issues: ['https://github.com/jfusco/qa-team/issues/147']
 ---
 
 # Preserve the archival runtime version

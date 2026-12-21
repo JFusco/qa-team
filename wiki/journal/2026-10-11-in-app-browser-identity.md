@@ -1,6 +1,8 @@
 ---
 title: Add the real Codex in-app browser identity
 topics: [companion-skills-and-evaluations]
+issue: 'https://github.com/jfusco/qa-team/issues/150'
+issues: ['https://github.com/jfusco/qa-team/issues/150']
 ---
 
 # Add the real Codex in-app browser identity

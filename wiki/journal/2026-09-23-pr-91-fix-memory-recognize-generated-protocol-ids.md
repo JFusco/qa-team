@@ -1,7 +1,7 @@
 ---
 pr: "https://github.com/jfusco/qa-team/pull/91"
-issue: "https://github.com/jfusco/qa-team/issues/90"
-issues: ["https://github.com/jfusco/qa-team/issues/90"]
+issue: 'https://github.com/jfusco/qa-team/issues/90'
+issues: ['https://github.com/jfusco/qa-team/issues/90']
 topics: []
 plans: []
 draft: github-reconciliation

@@ -2,9 +2,9 @@
 date: 2026-09-25
 topics: [graph-wiki-subsystem]
 plans: [2026-09-26-reduce-actions-usage-and-recover-wiki-synchronization-a7e32708e7.md]
-issue: "https://github.com/jfusco/qa-team/issues/96"
+issue: 'https://github.com/jfusco/qa-team/issues/96'
 pr: https://github.com/JFusco/qa-team/pull/97
-issues: ["https://github.com/jfusco/qa-team/issues/96"]
+issues: ['https://github.com/jfusco/qa-team/issues/96']
 ---
 # Reduce Actions work and add wiki recovery
 
