@@ -97,7 +97,15 @@ def _requests(plan: dict[str, Any], handoffs: Any) -> list[dict[str, Any]]:
     assignments = {row["agent_id"]: row for row in plan["agent_assignments"]}
     for filename, handoff in handoffs:
         source_id = handoff.get("execution_authority", {}).get("assignment_id", handoff["source"]["agent_id"])
-        for request in handoff.get("referrals", []):
+        if not handoff.get("referrals"):
+            continue
+        from ..planning.referral_contract import validate_referrals
+        evidence_by_case: dict[str, set[str]] = {}
+        for execution in handoff["executions"]:
+            evidence_by_case.setdefault(execution["case_id"], set()).update(
+                item["evidence_id"] for item in execution["evidence"]
+            )
+        for request in validate_referrals(handoff, plan, evidence_by_case):
             request_id = digest("referral", {
                 "run_id": plan["run_id"], "source_assignment_id": source_id,
                 "role": request["requested_role"], "case_ids": sorted(request["case_ids"]),

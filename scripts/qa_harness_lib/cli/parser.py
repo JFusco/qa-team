@@ -464,7 +464,7 @@ def _add_orchestration_parsers(sub: Any) -> None:
     fallback_parser.add_argument("--expected-lane-revision", type=int)
     fallback_parser.add_argument("--expected-lane-digest")
     sub.add_parser("model-policy", help="show current role models and bounded escalation policy")
-    retry_parser = sub.add_parser("model-retry", help="validate a stopped model attempt and seal its one authorized retry")
+    retry_parser = sub.add_parser("model-retry", help="record a stopped managed attempt without granting execution authority")
     retry_parser.add_argument("--input", type=Path, required=True)
     retry_parser.add_argument("--out", type=Path, required=True)
     escalation_parser = sub.add_parser(

@@ -5,7 +5,7 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from ..planning.model_policy import validate_source_runtime
+from ..planning.model_policy import model_for_role, validate_source_runtime
 
 from ..core import (
     EXIT_VALIDATION,
@@ -310,7 +310,6 @@ def validate_fix_handoff(value: Any, plan: dict[str, Any], remediation_plan: dic
         required={"agent_id", "model", "reasoning_effort", "roles"},
         optional={"runtime"},
     )
-    validate_source_runtime(source, f"{path}.source")
     expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if source["roles"] != ["fixer"]:
         fail("fix handoff source roles must contain only fixer", f"{path}.source.roles")
@@ -319,6 +318,7 @@ def validate_fix_handoff(value: Any, plan: dict[str, Any], remediation_plan: dic
             "fixer assignments require gpt-6-sol with medium reasoning",
             f"{path}.source",
         )
+    validate_source_runtime(source, f"{path}.source", model_for_role("fixer"))
     attempt = expect_int(handoff["attempt"], f"{path}.attempt", minimum=1)
     if attempt > cluster["max_fix_attempts"]:
         fail("fix attempt exceeds the authorized maximum", f"{path}.attempt")

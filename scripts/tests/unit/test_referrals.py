@@ -34,12 +34,112 @@ class ReferralTests(unittest.TestCase):
 
     def test_contract_rejects_scope_and_evidence_expansion(self):
         plan, handoff, _, evidence = self.source()
-        validate_referrals(handoff, plan, {evidence})
+        validate_referrals(handoff, plan, {handoff["executions"][0]["case_id"]: {evidence}})
         for field, value in [('evidence_ids', ['unrelated-evidence']), ('case_ids', ['unrelated-case']), ('requested_role', 'functional')]:
             invalid = copy.deepcopy(handoff)
             invalid['referrals'][0][field] = value
             with self.assertRaises(HarnessError):
-                validate_referrals(invalid, plan, {evidence})
+                validate_referrals(invalid, plan, {handoff["executions"][0]["case_id"]: {evidence}})
+
+    def test_case_evidence_cannot_be_borrowed_or_repaired_by_deduplication(self):
+        plan, handoff, _, evidence = self.source()
+        assignment = plan["agent_assignments"][0]
+        case = assignment["case_ids"][0]
+        assignment["case_ids"].append("second")
+        groups = {case: {evidence}, "second": {"second-ui"}, "other": {"other-ui"}}
+        request = handoff["referrals"][0]
+        for cases, cited in (([case], ["second-ui"]), ([case], [evidence, "other-ui"]),
+                             ([case, "second"], [evidence]), ([case, "second"], ["second-ui"])):
+            request.update(case_ids=cases, evidence_ids=cited)
+            with self.assertRaises(HarnessError):
+                validate_referrals(handoff, plan, groups)
+        request.update(case_ids=[case, "second"], evidence_ids=[evidence, "second-ui"])
+        validate_referrals(handoff, plan, groups)
+        handoff["referrals"] = [dict(request, evidence_ids=[key]) for key in request["evidence_ids"]]
+        with self.assertRaises(HarnessError):
+            validate_referrals(handoff, plan, groups)
+
+    def test_bad_referral_fails_before_receipt_and_lead_acceptance(self):
+        from qa_harness_lib.execution.handoff_receipts import build_handoff_validation_receipt
+        from qa_harness_lib.execution.handoff import validate_handoff
+        plan, handoff, accepted, _ = self.source()
+        build_handoff_validation_receipt(plan, handoff)
+        for key in ("ev-a-cleanup", "other-ui"):
+            handoff["referrals"] = [handoff["referrals"][0], dict(handoff["referrals"][0], evidence_ids=[key])]
+            with self.assertRaises(HarnessError):
+                build_handoff_validation_receipt(plan, handoff)
+            with self.assertRaises(HarnessError):
+                validate_handoff(handoff, plan)
+            with self.assertRaises(HarnessError):
+                _requests(plan, accepted)
+
+    def test_two_case_referrals_are_checked_before_receipt_acceptance_and_reconciliation(self):
+        from qa_harness_lib.execution.handoff_receipts import build_handoff_validation_receipt
+        from qa_harness_lib.execution.ledger import load_handoffs
+        from qa_harness_lib.planning.routing import build_agent_packets
+        from scripts.tests.unit.harness_result_fixtures import passing_handoff
+        from scripts.tests.unit.test_model_routing_contract import ModelRoutingContractTests
+
+        plan = ModelRoutingContractTests._coalesced_plan()
+        assignment = plan["agent_assignments"][0]
+        first_case, second_case = assignment["case_ids"]
+        packet = next(
+            item for item in build_agent_packets(plan)["packets"]
+            if item["assignment_id"] == assignment["agent_id"]
+        )
+        handoff = passing_handoff("functional", first_case, "first")
+        second = passing_handoff("functional", second_case, "second")
+        handoff["executions"].extend(second["executions"])
+        handoff["capture_indexes"].extend(second["capture_indexes"])
+        handoff["source"]["agent_id"] = assignment["agent_id"]
+        handoff["packet_digest"] = packet["content_digest"]
+        lineage = packet["attempt_lineage_id"]
+        handoff["attempt_lineage_id"] = lineage
+        first_evidence, second_evidence = [
+            execution["evidence"][0]["evidence_id"] for execution in handoff["executions"]
+        ]
+        request = {
+            "requested_role": "ux-accessibility", "reason_code": "accessibility-review",
+            "case_ids": [first_case, second_case], "evidence_ids": [first_evidence, second_evidence],
+        }
+        handoff["referrals"] = [request]
+        receipt = build_handoff_validation_receipt(plan, handoff)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = initialize_run_layout(root, plan["run_id"])["run_dir"]
+            initialize_run_learning(root, run, plan["run_id"], as_of=AT, requested_mode="off")
+            handoff_path = run / "handoffs" / "functional.json"
+            atomic_write_json(run / "packets" / packet["assignment_id"] / "packet.json", packet)
+            atomic_write_json(
+                run / "orchestration" / "handoff-validations" / f"{lineage}.specialist.json", receipt,
+            )
+            missing_case = dict(request, evidence_ids=[first_evidence])
+            for scenario, referrals in (
+                ("cross-case evidence", [dict(request, case_ids=[first_case], evidence_ids=[second_evidence])]),
+                ("missing case evidence", [missing_case]),
+                ("complementary requests", [missing_case, dict(request, evidence_ids=[second_evidence])]),
+            ):
+                with self.subTest(scenario=scenario):
+                    invalid = dict(handoff, referrals=referrals)
+                    with self.assertRaisesRegex(HarnessError, "referral evidence"):
+                        build_handoff_validation_receipt(plan, invalid)
+                    atomic_write_json(handoff_path, invalid)
+                    with self.assertRaisesRegex(HarnessError, "referral evidence"):
+                        load_handoffs(handoff_path.parent, plan)
+                    supplied = AcceptedHandoffs([(handoff_path.name, invalid)], {lineage: receipt})
+                    with self.assertRaisesRegex(HarnessError, "referral evidence"):
+                        reconcile_referrals(run, plan, supplied, evaluated_at=AT)
+                    self.assertEqual([run], list(run.parent.iterdir()))
+
+            atomic_write_json(handoff_path, handoff)
+            accepted = load_handoffs(handoff_path.parent, plan)
+            summary = reconcile_referrals(run, plan, accepted, evaluated_at=AT)
+            self.assertEqual(1, summary["pending"])
+            child = Path(summary["entries"][0]["child_run_dir"])
+            context = read_json(child / "plan.json")["referral_context"]
+            self.assertCountEqual(request["case_ids"], context["case_ids"])
+            self.assertCountEqual(request["evidence_ids"], context["evidence_ids"])
 
     def test_duplicate_request_is_one_child_and_retry_preserves_observations(self):
         plan, handoff, accepted, _ = self.source()

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..planning.model_policy import validate_source_runtime
+from ..planning.model_policy import model_for_role, validate_source_runtime
 
 from ..core import (
     CHECKPOINT_STATUS_VALUES,
@@ -130,7 +130,6 @@ def _prepare_handoff(
         required={"agent_id", "model", "reasoning_effort", "roles"},
         optional={"runtime"},
     )
-    validate_source_runtime(source, f"{path}.source")
     source_agent_id = expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if orchestration_state is not None and orchestration_state["run_id"] != handoff["run_id"]:
         fail(
@@ -205,6 +204,7 @@ def _prepare_handoff(
             "handoff source reasoning effort is unsupported by its model",
             f"{path}.source.reasoning_effort",
         )
+    validate_source_runtime(source, f"{path}.source", assignment if planned_executor else model_for_role("lead"))
     assigned_case_ids = set(intake_projection["case_ids"])
     cleanup_inventory_required = terminal_authority is not None and any(
         action["mutation_intent"]
@@ -254,12 +254,13 @@ def _prepare_handoff(
 
 def _validate_executions(
     handoff: dict[str, Any], plan: dict[str, Any], path: str, context: dict[str, Any]
-) -> tuple[dict[str, dict[str, Any]], set[str], list[dict[str, Any]]]:
+) -> tuple[dict[str, dict[str, Any]], set[str], list[dict[str, Any]], dict[str, set[str]]]:
     execution_proof = context["execution_proof"]
     proof_by_checkpoint, proof_case_ids = execution_proof_index(execution_proof)
     executions = expect_list(handoff["executions"], f"{path}.executions")
     attempt_ids: set[str] = set()
     evidence_ids: set[str] = set()
+    evidence_by_case: dict[str, set[str]] = {}
     attempts_by_id: dict[str, dict[str, Any]] = {}
     execution_case_ids: set[str] = set()
     cms_traces: list[dict[str, Any]] = []
@@ -350,6 +351,7 @@ def _validate_executions(
             evidence_ids,
         )
 
+        evidence_by_case.setdefault(execution_case_id, set()).update(execution_evidence_ids)
         planned_case = context["coverage_by_id"][execution_case_id]
         planned_checkpoints = planned_case["checkpoints"]
         checkpoint_results = expect_list(
@@ -474,7 +476,7 @@ def _validate_executions(
     validate_execution_case_projection(
         execution_proof, execution_case_ids, proof_case_ids, path
     )
-    return attempts_by_id, evidence_ids, cms_traces
+    return attempts_by_id, evidence_ids, cms_traces, evidence_by_case
 
 def _validate_findings(
     handoff: dict[str, Any], plan: dict[str, Any], path: str,
@@ -720,7 +722,7 @@ def validate_handoff(
     handoff, context = _prepare_handoff(
         value, plan, path, validated_orchestration
     )
-    attempts, evidence_ids, cms_traces = _validate_executions(handoff, plan, path, context)
+    attempts, evidence_ids, cms_traces, evidence_by_case = _validate_executions(handoff, plan, path, context)
     cleanup = validate_cleanup(handoff["cleanup"], f"{path}.cleanup", used_evidence_ids=evidence_ids)
     cleanup_artifact_id = context["cleanup_artifact_id"]
     if cleanup["status"] == "not-required" and context["cleanup_inventory_required"]:
@@ -742,7 +744,7 @@ def validate_handoff(
     validate_cms_cleanup(cms_traces, cleanup, path)
     _validate_findings(handoff, plan, path, context, attempts, evidence_ids)
     from ..planning.referral_contract import validate_referrals
-    validate_referrals(handoff, plan, evidence_ids)
+    validate_referrals(handoff, plan, evidence_by_case)
     if has_secret(handoff):
         fail(
             "handoff contains a secret-like value; redact the source artifact and validate again",

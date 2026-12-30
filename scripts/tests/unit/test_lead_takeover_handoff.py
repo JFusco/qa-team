@@ -95,6 +95,9 @@ class LeadTakeoverHandoffTests(
         self, plan: dict, packet: dict, *, lead_owned: bool = False
     ) -> dict:
         resource = self.resource()
+        for alias in resource["session_aliases"]:
+            if alias["agent_id"] == "functional-a":
+                alias["agent_id"] = packet["assignment_id"]
         if lead_owned:
             resource["session_aliases"] = [
                 alias
@@ -406,9 +409,22 @@ class LeadTakeoverHandoffTests(
         packet = qh.build_agent_packets(plan)["packets"][0]
         orchestration_state = self._orchestration_state(plan, packet)
         handoff = self._lead_handoff(plan, packet, orchestration_state)
+        execution = handoff["executions"][0]
+        handoff["referrals"] = [{
+            "requested_role": "ux-accessibility",
+            "reason_code": "accessibility-review",
+            "case_ids": [execution["case_id"]],
+            "evidence_ids": [execution["evidence"][0]["evidence_id"]],
+        }]
         receipt = qh.build_handoff_validation_receipt(
             plan, handoff, orchestration_state=orchestration_state
         )
+        cleanup_referral = copy.deepcopy(handoff)
+        cleanup_referral["referrals"][0]["evidence_ids"] = ["ev-lead-cleanup"]
+        with self.assertRaisesRegex(qh.HarnessError, "referral evidence"):
+            qh.build_handoff_validation_receipt(
+                plan, cleanup_referral, orchestration_state=orchestration_state
+            )
         lineage_id = packet["attempt_lineage_id"]
         with self.assertRaises(qh.HarnessError) as missing_state:
             qh.merge_run(
@@ -577,7 +593,14 @@ class LeadTakeoverHandoffTests(
         for model, effort in (("unreported", "unreported"), ("host-reported-model", "high")):
             with self.subTest(model=model):
                 handoff = self._lead_handoff(plan, packet, state)
+                from scripts.qa_harness_lib.planning.model_policy import model_for_role
                 handoff["source"].update(model=model, reasoning_effort=effort)
+                handoff["source"]["runtime"] = {
+                    "requested": model_for_role("functional"), "observed": None, "evidence_source": "unreported",
+                }
+                with self.assertRaises(qh.HarnessError):
+                    qh.build_handoff_validation_receipt(plan, handoff, orchestration_state=state)
+                handoff["source"]["runtime"]["requested"] = model_for_role("lead")
                 receipt = qh.build_handoff_validation_receipt(plan, handoff, orchestration_state=state)
                 ledger = qh.merge_run(
                     plan, [("lead.json", handoff)], None,
@@ -693,6 +716,46 @@ class LeadTakeoverHandoffTests(
             missing_inventory.exception.message,
         )
         self.assertEqual("$.cleanup.artifacts", missing_inventory.exception.path)
+
+    def test_escalated_specialist_packet_to_ledger(self):
+        from scripts.tests.unit.test_memory_cli import initialize_run_for_plan, run_cli, write_json
+        from scripts.tests.unit.test_model_routing_contract import ModelRoutingContractTests
+        from qa_harness_lib.planning.model_policy import model_for_role
+        from qa_harness_lib.execution.ledger_sources import validate_ledger_sources
+        plan = plan_fixture(mode="off")
+        plan["contract"]["completion_tier"] = "focused"
+        plan["coverage"] = plan["coverage"][:1]
+        plan["agent_assignments"] = plan["agent_assignments"][:1]
+        refresh_plan_intake(plan)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = initialize_run_for_plan(Path(tmp), plan)
+            qh.atomic_write_json(root / "intake.json", plan["contract"]["intake"])
+            path = write_json(root / "plan.json", plan)
+            event = write_json(root / "rejection.json", ModelRoutingContractTests.rejection_event())
+            for args in [
+                ("model-capability-escalate", "--input", str(event), "--plan", str(path), "--out", str(path)),
+                ("agent-packets", "--plan", str(path)),
+                ("run-next", "--evaluated-at", "2026-09-10T15:30:00Z"),
+            ]:
+                code, _, errors = run_cli(*args, "--run-dir", str(root))
+                self.assertEqual(0, code, errors)
+            plan = json.loads(path.read_text())
+            packet = json.loads((root / "packets/functional-sol/packet.json").read_text())
+            self.assertEqual([packet], qh.build_agent_packets(plan)["packets"])
+        handoff = self._ordinary_handoff(packet)
+        handoff["source"].update(agent_id="functional-sol", **model_for_role("lead"))
+        handoff["source"]["runtime"] = {
+            "requested": model_for_role("lead"), "observed": None, "evidence_source": "unreported",
+        }
+        state = self._specialist_orchestration_state(plan, packet, handoff)
+        receipt = qh.build_handoff_validation_receipt(plan, handoff, orchestration_state=state)
+        ledger = qh.merge_run(plan, [("sol.json", handoff)], None,
+                              {packet["attempt_lineage_id"]: receipt}, orchestration_state=state)
+        qh.validate_ledger(ledger, plan)
+        sources = copy.deepcopy(ledger["sources"])
+        sources[0]["runtime"]["requested"] = model_for_role("functional")
+        with self.assertRaises(qh.HarnessError):
+            validate_ledger_sources(sources, {"functional-sol": plan["agent_assignments"][0]}, "ledger")
 
     def test_ordinary_handoff_binds_latest_segment_tip_and_cleanup_identity(self) -> None:
         plan = plan_fixture(mode="off")

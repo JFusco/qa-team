@@ -196,3 +196,7 @@ The release preflight accepts a recognized breaking footer only when its convent
 ## Lead-only CUA compatibility
 
 Fresh assignments in a run configured with `parallel_browser_execution: off` can use the normal Lead claim and five-minute attachment lease without a durable binding. Eligibility excludes live specialist allocations and prior binding, claim, or execution history; specialist takeover and already-bound paths retain their existing requirements. Readiness, exact-tab identity, origins, permissions, queue ordering, evidence, and release gates remain enforced. See [Minimal Lead-only CUA support](../journal/2026-09-15-minimal-lead-only-cua-support.md) and [JFusco/qa-team#77](https://github.com/JFusco/qa-team/issues/77).
+
+## Bind referrals and requests to execution authority
+
+Each referral needs execution evidence from every requested case. Optional model requests must match the resolved specialist, authorized Lead takeover, Fixer or independent retest. The existing model defaults stay in effect. [Decision and verification](../journal/2026-12-30-handoff-authority.md).

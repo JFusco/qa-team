@@ -134,6 +134,13 @@ class HarnessRemediationTests(unittest.TestCase):
             "patch_digest": "sha256:" + "b" * 64,
             "blockers": [],
         }
+        from scripts.qa_harness_lib.planning.model_policy import model_for_role
+        wrong_fix = copy.deepcopy(fix_handoff)
+        wrong_fix["source"]["runtime"] = {
+            "requested": model_for_role("retest"), "observed": None, "evidence_source": "unreported",
+        }
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_fix_handoff(wrong_fix, plan, remediation)
         qh.validate_fix_handoff(fix_handoff, plan, remediation)
         fix_handoffs = [("checkout-submit-idempotency.json", fix_handoff)]
         commit_results = {
@@ -273,6 +280,14 @@ class HarnessRemediationTests(unittest.TestCase):
             pr_results,
             artifacts_root=retest_artifacts_root,
         )
+        wrong_retest = copy.deepcopy(retest)
+        wrong_retest["source"]["runtime"] = {
+            "requested": model_for_role("fixer"), "observed": None, "evidence_source": "unreported",
+        }
+        with self.assertRaises(qh.HarnessError):
+            qh.validate_retest_handoff(
+                wrong_retest, plan, remediation, pr_manifest, pr_results, artifacts_root=retest_artifacts_root,
+            )
         self_retest = copy.deepcopy(retest)
         self_retest["source"]["agent_id"] = "fixer-checkout"
         with self.assertRaises(qh.HarnessError):

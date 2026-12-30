@@ -5,7 +5,7 @@ import ipaddress
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from ..planning.model_policy import validate_source_runtime
+from ..planning.model_policy import model_for_role, validate_source_runtime
 from urllib.parse import urlsplit
 
 from ..execution.capture import (
@@ -163,7 +163,6 @@ def validate_retest_handoff(
         required={"agent_id", "model", "reasoning_effort", "roles"},
         optional={"runtime"},
     )
-    validate_source_runtime(source, f"{path}.source")
     expect_stable_id(source["agent_id"], f"{path}.source.agent_id")
     if source["roles"] != ["independent-retest"]:
         fail(
@@ -177,6 +176,7 @@ def validate_retest_handoff(
         )
     if source["agent_id"] == pr_entry["fixer_agent_id"]:
         fail("independent retest agent must differ from the Fixer", f"{path}.source.agent_id")
+    validate_source_runtime(source, f"{path}.source", model_for_role("retest"))
     expect_stable_id(handoff["attempt_id"], f"{path}.attempt_id")
     observed_at = expect_string(handoff["observed_at"], f"{path}.observed_at")
     if not RFC3339_RE.fullmatch(observed_at):
