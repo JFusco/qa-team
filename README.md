@@ -301,6 +301,10 @@ python3 "$QA_SKILL_DIR/scripts/qa_harness.py" certify-cms \
 
 See [the harness contract](references/harness-contract.md) for artifact schemas, phase commands, ticket gates, stable identity rules, and exit codes.
 
+## Offline handoff comparison
+
+From the source checkout run `python3 -B -m scripts.benchmarks.handoffs --offline` to reproduce the [full and compact draft comparison](scripts/benchmarks/README.md). Production uses full handoffs. The comparison requires no provider, ticket credentials or live QA run.
+
 ## Contribute and validate
 
 Repository checks require Python 3.13 or newer, Node.js 24.14 or newer, and the pnpm version declared in `package.json`. Quality runs once on Python 3.13; the release workflow uses the same version. CI stays pinned to that minor version instead of following a floating latest release.
