@@ -1,3 +1,25 @@
+# Release 7.1.3
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 1 other change.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **qa:** bind referrals and model requests (`29a5cca`)
+
+## Other changes
+
+- Merge pull request #166 from JFusco/codex/165-handoff-authority (`7c09d54`)
+
 # Release 7.1.2
 
 ## Summary
