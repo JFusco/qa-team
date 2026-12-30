@@ -292,6 +292,21 @@ class RealExecutionSimplificationTests(unittest.TestCase):
                         "findings": [] if passed else [assertion_finding(case, attempt_id, evidence_ids, expected, observed)],
                         "cleanup": {"status": "not-required", "evidence": [], "artifacts": [], "notes": "Read-only assertion."},
                     }
+                    if label in ("#status", "#ready"):
+                        from scripts.benchmarks.drafts import snapshot, fake_answer, reconstruct
+                        from scripts.benchmarks.paired import encode
+                        with tempfile.TemporaryDirectory() as scratch:
+                            frozen = snapshot(Path(scratch), "chromium", plan, [("lead.json", handoff)], state)
+                            references = frozen.references
+                            for compact in (False, True):
+                                _, _, _, rebuilt = reconstruct(
+                                    frozen, fake_answer(frozen, compact), compact,
+                                    references=references if compact else None,
+                                )
+                                projected = rebuilt[0][1]
+                                self.assertEqual(encode(handoff), encode(projected))
+                                self.assertEqual(status, projected["executions"][0]["status"])
+                                qh.build_handoff_validation_receipt(plan, projected, orchestration_state=state)
                     path = Path(submit["required_input"]["path"])
                     qh.atomic_write_json(path, handoff)
                     self.cli(*submit["argv"][1:])

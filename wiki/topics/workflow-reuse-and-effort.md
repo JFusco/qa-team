@@ -65,3 +65,7 @@ Storage-state shape and an authenticated observing tab do not establish authenti
 A connected QA Operations pilot produced two eligible records for one workflow: a larger reviewed browser-derived record and a smaller requirement-derived record. Together they exceeded the mapper's 24 KiB result cap, and the previous lowest-rank eviction could remove the smaller record before discovering that the remaining larger record could not fit by itself. The valid catalog then yielded an empty pre-planning recipe index.
 
 Byte-cap enforcement now checks whether a record can fit as the sole match. An individually oversized record is omitted before records that fit; when every selected record fits alone, ordinary relevance order still wins and the lowest-ranked record is omitted as before. The cap, native seals, scope, freshness, current-evidence requirement and omission diagnostics are unchanged. The connected reproduction retains one usable workflow and reports the other as omitted.
+
+## Compare full and compact handoff drafts
+
+Five synthetic fixtures reconstructed exactly through specialist receipts, Lead acceptance, ledger and finalization. Draft bytes decreased. Fake tokens tied and live savings remain unknown. Keep full production handoffs. [Decision and verification](../journal/2026-12-30-compact-handoff-comparison.md).
