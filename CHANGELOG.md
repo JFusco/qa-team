@@ -1,3 +1,25 @@
+# Release 7.2.0
+
+## Summary
+
+This release contains 0 breaking changes, 1 feature, 0 fixes, and 1 other change.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- **qa:** trial smaller handoff drafts (`89e877f`)
+
+## Fixes
+
+- None.
+
+## Other changes
+
+- Merge pull request #168 from JFusco/codex/167-compact-handoffs (`041a435`)
+
 # Release 7.1.3
 
 ## Summary
