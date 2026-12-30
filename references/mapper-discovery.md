@@ -43,3 +43,33 @@ Native apply validates the exact draft authority, derives a result only from con
 A started attempt without a sealed receipt requires operator reconciliation and never repeats automatically. Saved observations alone do not prove completed discovery or cleanup. A completed receipt is reused without attachment. Cancellation attempts teardown; an unproven teardown remains pending and prevents acceptance. A blocked draft or exhausted probe stops with QA not-run; it creates no accepted result or final report.
 
 `plan-required` exposes a separate native-prefilled template. Its existence does not complete author input. The Lead supplies the remaining plan responsibilities in `plan-input.json` and preserves accepted discovery and workflows exactly. Later setup must retain the sealed endpoint/tab and may not widen discovery origins or change selected browser/persona/backend.
+
+## Assertion contract
+
+Each assertion checks exactly its named condition. Use `visible` with true for
+`assert-visible` and `hidden` with true for `assert-hidden`. For `assert-enabled`,
+`enabled` accepts either boolean. False checks a disabled control. For
+`assert-text` and `assert-value`, repeat the same nonblank string in
+`parameters.value` and `expected.value` with `text-equals` and `value-equals`
+respectively. An empty observed string is a real value. Only a confirmed missing
+target has `present: false`. Never author that flag. Supply `exact` for label and
+text targets. Native operations default it to true.
+
+For `assert-url` use `url-equals` with the same authorized URL. A root-relative
+target uses the contract base origin. A root-relative expectation uses the
+resolved target origin. The compiled action and observation include that
+origin, path, query and fragment. Use encoded URLs without user information,
+ambiguous path segments or protocol-relative addresses. Navigation and click
+may have distinct postconditions, including counts.
+
+The five-field author draft excludes round and authority digest. The worker
+adds both from the current receipt. Local strict Ajv checks validate the v17
+author shape. Python enforces equality and authority at runtime. The external
+worker and live structured-output provider need separate verification.
+
+Current v17 runs retain exact observations in the ledger and execution proof.
+A variant group containing a query or fragment in an absolute URL assertion
+result, or present blank text, cannot become an observed workflow in v3 memory.
+Other eligible groups and safe authored recipes remain available. Old recipes
+stay readable and removable. Use fresh authoring or targeted discovery for an
+incompatible recipe. The v16 reader preserves its original learning outcomes.

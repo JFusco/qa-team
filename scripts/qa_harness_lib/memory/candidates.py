@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 from itertools import combinations
 from typing import Any, Mapping, Sequence
 
+from urllib.parse import urlsplit
+
+from ..archive import HISTORICAL_SCHEMA_VERSION
 from ..core import (
     FINAL_COVERAGE_VALUES,
     canonical_json,
@@ -218,11 +221,44 @@ def _workflow_candidates(
     return output
 
 
-def _observed_workflow_candidates(
-    plan: dict[str, Any], ledger: Mapping[str, Any], _observed_at: str,
-    authority: dict[str, str],
-) -> list[dict[str, Any]]:
-    output = []
+def _fits_observed_memory(plan, reachability):
+    """Do not change v3 storage rules or strip values from proof."""
+    from .effects import _assignment_for_case, _execution_queue
+
+    actions = {}
+    for checkpoint in reachability:
+        for row in checkpoint["action_results"]:
+            observed = row["observed"]
+            if (observed["predicate"] == "text-equals" and "present" not in observed
+                    and not observed["value"].strip()):
+                return False
+            if observed["predicate"] != "url-equals":
+                continue
+            value = observed["value"]
+            if not value.lower().startswith(("http://", "https://")) or not ("?" in value or "#" in value):
+                continue
+            # Navigation and click may also project url-equals. Identify the
+            # actual assertion from the same queue that produced its ID.
+            case_id = checkpoint["case_id"]
+            if case_id not in actions:
+                queue = _execution_queue(plan, _assignment_for_case(plan, case_id), case_id)
+                actions[case_id] = {
+                    a["action_id"] for a in (queue or {}).get("actions", [])
+                    if a["action"] == "assert-url" and a["case_id"] == case_id
+                }
+            if row["action_id"] not in actions[case_id]:
+                continue
+            try:
+                url = urlsplit(value)
+            except ValueError:
+                fail("invalid absolute URL observation", "observed.value")
+            # Credential-bearing observations still go through the memory safety check.
+            if url.hostname and url.username is None and (url.query or url.fragment):
+                return False
+    return True
+
+
+def _observed_groups(plan, ledger):
     for workflow in plan.get("workflows", []):
         workflow_id = workflow["workflow_id"]
         workflow_cases = [
@@ -237,59 +273,71 @@ def _observed_workflow_candidates(
             reachability = _checkpoint_reachability(ledger, cases)
             if not reachability:
                 continue
-            observed_at = _latest_relevant_time(
-                ledger.get("coverage", []), set(cases)
-            )
-            output.append(_make_candidate(
-                run_id=plan["run_id"], kind="workflow",
-                subject_key=digest(
-                    "qavariant",
-                    {
-                        "workflow_id": workflow_id,
-                        "variants": variant_key,
-                        "source": "browser-observation",
-                    },
-                ),
-                payload={
-                    "workflow": workflow,
-                    "checkpoint_reachability": reachability,
-                    "case_variants": [
-                        {
-                            "case_id": case["case_id"],
-                            "variants": case["variants"],
-                        }
-                        for case in sorted(group, key=lambda item: item["case_id"])
-                    ],
+            if HISTORICAL_SCHEMA_VERSION is None and not _fits_observed_memory(plan, reachability):
+                continue
+            yield workflow, variant_key, group, cases, reachability
+
+
+def _observed_workflow_candidates(
+    plan: dict[str, Any], ledger: Mapping[str, Any], _observed_at: str,
+    authority: dict[str, str],
+) -> list[dict[str, Any]]:
+    output = []
+    for workflow, variant_key, group, cases, reachability in _observed_groups(plan, ledger):
+        workflow_id = workflow["workflow_id"]
+        observed_at = _latest_relevant_time(
+            ledger.get("coverage", []), set(cases)
+        )
+        output.append(_make_candidate(
+            run_id=plan["run_id"], kind="workflow",
+            subject_key=digest(
+                "qavariant",
+                {
+                    "workflow_id": workflow_id,
+                    "variants": variant_key,
+                    "source": "browser-observation",
                 },
-                selectors=record_selectors(
-                    "workflow", workflow_ids=[workflow_id], case_ids=list(cases),
-                    scope_ids=[case["scope_id"] for case in group],
-                    module_ids=[
-                        case["module_id"] for case in group if case.get("module_id")
-                    ],
-                    browser_profiles=[
-                        case["variants"]["browser_profile"] for case in group
-                    ],
-                    personas=[case["variants"]["persona"] for case in group],
-                    checkpoint_ids=[
-                        item["checkpoint_id"] for item in reachability
-                    ],
-                    action_ids=[
-                        item["workflow_step_id"] for item in reachability
-                    ],
-                ),
-                observed_at=observed_at, authority=authority,
-                evidence_ids=[
-                    evidence
-                    for item in reachability
-                    for evidence in item["evidence_ids"]
+            ),
+            payload={
+                "workflow": workflow,
+                "checkpoint_reachability": reachability,
+                "case_variants": [
+                    {
+                        "case_id": case["case_id"],
+                        "variants": case["variants"],
+                    }
+                    for case in sorted(group, key=lambda item: item["case_id"])
                 ],
-                confidence="medium", status="candidate", eligible=True,
-                promotion_basis="browser-observed-workflow",
-                reason=(
-                    "browser-observed checkpoint reachability requires explicit review"
-                ),
-            ))
+            },
+            selectors=record_selectors(
+                "workflow", workflow_ids=[workflow_id], case_ids=list(cases),
+                scope_ids=[case["scope_id"] for case in group],
+                module_ids=[
+                    case["module_id"] for case in group if case.get("module_id")
+                ],
+                browser_profiles=[
+                    case["variants"]["browser_profile"] for case in group
+                ],
+                personas=[case["variants"]["persona"] for case in group],
+                checkpoint_ids=[
+                    item["checkpoint_id"] for item in reachability
+                ],
+                action_ids=[
+                    item["workflow_step_id"] for item in reachability
+                ],
+            ),
+            observed_at=observed_at, authority=authority,
+            evidence_ids=[
+                evidence
+                for item in reachability
+                for evidence in item["evidence_ids"]
+            ],
+            confidence="medium", status="candidate", eligible=True,
+            promotion_basis="browser-observed-workflow",
+            reason=(
+                "browser-observed checkpoint reachability requires explicit review"
+            ),
+        ))
     return output
 
 
@@ -333,6 +381,9 @@ def has_browser_observed_workflow_candidate(
 ) -> bool:
     """Use the candidate reducer's exact reachability predicate."""
 
+    if HISTORICAL_SCHEMA_VERSION is None:
+        return next(_observed_groups(plan, ledger), None) is not None
+    # The frozen v16 summary used aggregate reachability before projection.
     cases = {
         case["case_id"]: case
         for case in plan.get("coverage", [])

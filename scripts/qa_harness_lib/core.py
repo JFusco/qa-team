@@ -415,8 +415,9 @@ def expect_enum(value: Any, path: str, choices: set[str]) -> str:
     return string
 
 
-def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
-    """Validate one canonical expected or observed browser predicate/value."""
+def validate_action_observation(value: Any, path: str, *, stored: bool = False) -> dict[str, Any]:
+    """Keep archived and stored checkpoint strings on the original contract."""
+    from .archive import HISTORICAL_SCHEMA_VERSION
     observation = expect_object(value, path)
     expect_keys(observation, path, required={"predicate", "value"}, optional={"present"})
     predicate = expect_enum(
@@ -445,7 +446,7 @@ def validate_action_observation(value: Any, path: str) -> dict[str, Any]:
     elif predicate == "count-equals":
         expect_int(observed, f"{path}.value", minimum=0)
     elif predicate == "value-equals" or (
-        predicate == "text-equals" and observation.get("present") is False
+        predicate == "text-equals" and (observation.get("present") is False or (not stored and not HISTORICAL_SCHEMA_VERSION))
     ):
         expect_string(observed, f"{path}.value", nonempty=False)
     else:

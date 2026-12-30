@@ -212,6 +212,7 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
         fail("browser backend differs from sealed plan", "browser_backend")
     adapter = make_browser_host(backend)
     attached = False
+    terminal_mismatch = None
     reported_host_failure = None
     try:
         for _ in range(budget):
@@ -225,6 +226,11 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
                 if existing_lane["binding_id"] is not None and existing_lane["worker_ref_digest"] != host_worker_digest(adapter, snapshot.state):
                     emit({"ok": False, "status": "blocked", "reason": "prior-host-binding-requires-reconciliation", "completed_actions": completed, "next_action": action})
                     return 0
+            if terminal_mismatch is not None and action["reason_code"] not in {
+                "release-request-required", "browser-binding-revocation-required", "release-confirm-required",
+            }:
+                emit(terminal_mismatch)
+                return 0
             if action["reason_code"] in {
                 "claim-request-required", "claim-grant-required", "claim-accept-required",
                 "release-request-required", "release-confirm-required",
@@ -233,7 +239,7 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
                 if action['reason_code'] == 'release-confirm-required':
                     # A completed lane is no longer selectable by the reducer.
                     # Return its actual release instead of requesting it again.
-                    emit({'ok': True, 'status': 'released', 'assignment_id': args.assignment_id,
+                    emit(terminal_mismatch or {'ok': True, 'status': 'released', 'assignment_id': args.assignment_id,
                           'completed_actions': completed})
                     return 0
                 continue
@@ -302,9 +308,15 @@ def execute_browser_queue(args: Any, emit: Any, *, invoke: Any, complete: Any) -
             ), lambda _: None)
             completed += 1
             if canonical_json(observed["observed"]) != canonical_json(execution["expected"]):
-                emit({"ok": True, "status": "expectation-mismatch", "completed_actions": completed, "evidence_path": str(evidence_path)})
-                return 0
-        emit({"ok": True, "status": "yield", "completed_actions": completed})
+                mismatch = {"ok": True, "status": "expectation-mismatch", "completed_actions": completed,
+                            "evidence_path": str(evidence_path)}
+                if not execution["terminal"]:
+                    emit(mismatch)
+                    return 0
+                # Only this host can revoke its binding. Finish the normal release
+                # before exit, without executing another browser action.
+                terminal_mismatch = mismatch
+        emit(terminal_mismatch or {"ok": True, "status": "yield", "completed_actions": completed})
     except HostFailure as error:
         reported_host_failure = str(error)
         emit({"ok": False, "status": "blocked", "reason": str(error), "completed_actions": completed})

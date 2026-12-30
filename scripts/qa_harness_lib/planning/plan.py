@@ -17,6 +17,7 @@ from ..core import (
 )
 from .intake import validate_plan_intake
 from .agents import validate_agent_assignments, validate_model_capability_blocks
+from .assertions import check_urls
 from .cases import validate_coverage, validate_workflows
 from .contract import validate_contract
 
@@ -238,6 +239,7 @@ def validate_plan(value: Any, path: str = "$") -> dict[str, Any]:
     blocks = validate_model_capability_blocks(plan, path)
     contract = validate_contract(plan, blocks, path)
     workflows = validate_workflows(plan, contract["discovery_evidence_ids"], path)
+    check_urls(workflows.values(), plan["contract"]["target"])
     cases = validate_coverage(plan, contract, workflows, path)
     validate_agent_assignments(
         plan,

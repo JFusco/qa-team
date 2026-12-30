@@ -134,7 +134,7 @@ def _validate_workflow(payload: dict[str, Any], path: str) -> None:
         steps_by_id[step_id] = item
         expect_excerpt(item["action"], f"{item_path}.action")
         expect_excerpt(item["expected_state"], f"{item_path}.expected_state")
-        validate_step_execution(item["execution"], f"{item_path}.execution")
+        validate_step_execution(item["execution"], f"{item_path}.execution", stored=True)
         _validate_source(item["source"], f"{item_path}.source")
     if (entry | terminal) - step_ids:
         fail("workflow entry/terminal IDs must reference steps", f"{path}.workflow")
@@ -147,6 +147,7 @@ def _validate_workflow(payload: dict[str, Any], path: str) -> None:
             case_id=item["case_id"],
             checkpoint_id=item["checkpoint_id"],
             checkpoint_status=item["status"],
+            stored=True,
             action_results=item["action_results"],
             evidence_ids=item["evidence_ids"],
             source_kind=steps_by_id[item["workflow_step_id"]]["source"]["kind"],

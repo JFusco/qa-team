@@ -28,3 +28,7 @@ The separate [reasons repair](../journal/2026-10-04-mapper-draft-reasons.md) add
 The nested author schema binds text/value assertions to a required string `parameters.value`, observed-link activation to a string `parameters.destination`, and the other managed read-only actions to empty parameters. Native guards continue to enforce supported targets, supplied sources and exact observed authorized links. Both assertion parameters and expected predicates retain the supplied expected value; observations never replace that expectation. Value assertions compare the control's actual value rather than its displayed option label.
 
 The [assertion parameter correction](../journal/2026-10-05-mapper-assertion-parameters.md) addresses [JFusco/qa-team#131](https://github.com/JFusco/qa-team/issues/131). The stopped v5.0.1 portfolio draft remains unchanged. Local contract and controlled native tests establish parameter binding, accepted result/template propagation and denial before continuation; release and live evidence remain separate.
+
+## Browser assertions enforce the named check
+
+An assertion can release a misleading result when it checks visibility instead of the requested text. The v17 planner and sealed action validator now enforce the same predicate, polarity and value. URL checks resolve the authorized origin before compilation. [Decision and verification](../journal/2026-12-30-assertion-semantics.md).

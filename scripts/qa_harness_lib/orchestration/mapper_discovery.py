@@ -9,10 +9,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
+from ..archive import HISTORICAL_SCHEMA_VERSION
 from ..core import (SCHEMA_VERSION, document_digest, expect_int, expect_keys,
                     expect_list, expect_object, expect_string, expect_string_list,
                     fail, has_secret, seal_artifact, verify_artifact_seal)
 from ..planning.intake import blocking_intake_questions
+from ..planning.assertions import check_urls
 from ..planning.cases import validate_workflows
 from ..memory.security import validate_timestamp
 
@@ -46,7 +48,11 @@ def physical_path(run_dir: Path, relative: Path | str) -> Path:
 
 def read_native(run_dir: Path, relative: Path | str) -> dict[str, Any]:
     from .mapper_execution import read_mapper_authority
-    return expect_object(read_mapper_authority(physical_path(run_dir, relative)), str(relative))
+    relative = Path(relative)
+    value = expect_object(read_mapper_authority(physical_path(run_dir, relative)), str(relative))
+    if HISTORICAL_SCHEMA_VERSION is None and relative.name == "draft.json" and relative.parent.parent == ROOT / "rounds":
+        expect_int(value.get("round"), "mapper-draft.round", minimum=1)
+    return value
 
 
 def write_native(run_dir: Path, relative: Path | str, value: Any) -> bool:
@@ -352,6 +358,7 @@ def load_stop(run_dir: Path) -> dict | None:
 
 def validate_read_only_workflows(workflows: list[dict], resource: dict, observations: list[dict], packet: dict) -> None:
     validate_workflows({"workflows": workflows}, {row["evidence_id"] for row in observations}, "mapper-draft")
+    check_urls(workflows, {"base_url": resource["target_url"], "allowed_origins": resource["allowed_origins"]})
     sources = {(row["kind"], row["reference"]) for row in packet["discovery_boundary"]["requirement_sources"]}
     destinations = allowed_destinations(resource, observations)
     links = [link for row in observations for link in row.get("links", []) if not link["url_parts_removed"]]

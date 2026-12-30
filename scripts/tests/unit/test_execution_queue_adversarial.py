@@ -33,6 +33,8 @@ from scripts.tests.unit.harness_browser_fixtures import (
 )
 from scripts.tests.unit.harness_execution_fixtures import reserve_ready_assignment
 from scripts.tests.unit.harness_plan_fixtures import plan_fixture
+from scripts.tests.unit.harness_result_fixtures import checkpoint_result_fixture
+from scripts.tests.unit.test_memory_retrieval import memory_record
 from scripts.tests.unit.test_orchestration_knowledge_gate import initial_state
 
 
@@ -238,6 +240,39 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
             )
         self.assertEqual("after.evidence_ids", caught.exception.path)
 
+    def test_stored_workflow_checkpoint_distinguishes_blank_text_from_absence(self) -> None:
+        from qa_harness_lib.memory.records import validate_memory_record
+
+        plan = plan_fixture(mode="off")
+        case = plan["coverage"][0]
+        for value, absent in (("", False), ("   ", False), ("", True)):
+            with self.subTest(value=value, absent=absent):
+                observed = {"predicate": "text-equals", "value": value}
+                if absent:
+                    observed["present"] = False
+                record = memory_record("workflow", plan)
+                observation = record["observations"][0]
+                payload = observation["payload"]
+                checkpoint = checkpoint_result_fixture(
+                    case_id=case["case_id"], checkpoint_id="open", sequence=2,
+                    status="fail", observed=observed, evidence_ids=["text-read"],
+                )
+                payload["checkpoint_reachability"] = [{
+                    **checkpoint, "case_id": case["case_id"], "attempt_id": "attempt-text",
+                    "workflow_step_id": payload["workflow"]["steps"][0]["step_id"],
+                    "source": {"kind": "browser-observation", "reference": "text-read"},
+                }]
+                payload["case_variants"] = [{"case_id": case["case_id"], "variants": case["variants"]}]
+                observation["payload_digest"] = qh.document_digest(payload)
+                record["observations"] = [qh.seal_artifact(observation)]
+                record = qh.seal_artifact(record)
+                if absent:
+                    self.assertEqual(record, validate_memory_record(record))
+                else:
+                    with self.assertRaises(qh.HarnessError) as caught:
+                        validate_memory_record(record)
+                    self.assertTrue(caught.exception.path.endswith(".action_results[0].observed.value"))
+
     def test_readiness_keeps_empty_evidence_for_success_and_interruption(self) -> None:
         plan, packet, state = _plan_packet_state()
         completed = _finish_readiness(state, plan, packet)
@@ -303,7 +338,7 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
         ):
             qh.validate_plan(substitute)
 
-    def test_only_value_equals_accepts_an_empty_string_observation(self) -> None:
+    def test_text_and_value_accept_empty_observations(self) -> None:
         self.assertEqual(
             {"predicate": "value-equals", "value": ""},
             qh.validate_action_observation(
@@ -311,7 +346,10 @@ class ExecutionQueueAdversarialTests(unittest.TestCase):
                 "observed:$",
             ),
         )
-        for predicate in ("url-equals", "text-equals"):
+        for text in ("", "   "):
+            item = {"predicate":"text-equals", "value":text}
+            self.assertEqual(qh.validate_action_observation(item, "observed:$"), item)
+        for predicate in ("url-equals",):
             with self.subTest(predicate=predicate):
                 with self.assertRaisesRegex(qh.HarnessError, "string must not be empty"):
                     qh.validate_action_observation(
