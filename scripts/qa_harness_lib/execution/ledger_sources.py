@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..planning.model_policy import validate_source_runtime
+from ..planning.model_policy import model_for_role, validate_source_runtime
 
 from ..core import (
     expect_digest,
@@ -50,7 +50,6 @@ def validate_ledger_sources(
                 "execution_proof",
             },
         )
-        validate_source_runtime(source, source_path)
         expect_string(source["file"], f"{source_path}.file")
         agent_id = expect_stable_id(source["agent_id"], f"{source_path}.agent_id")
         assignment_id = expect_stable_id(
@@ -82,6 +81,7 @@ def validate_ledger_sources(
             if takeover["assignment_id"] != assignment_id:
                 fail("Lead takeover authority names a different assignment", source_path)
             validate_lead_runtime_provenance(source, source_path)
+        validate_source_runtime(source, source_path, assignment if takeover is None else model_for_role("lead"))
         proof = expect_object(source["validation"], f"{source_path}.validation")
         expect_keys(
             proof,

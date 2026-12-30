@@ -126,6 +126,8 @@ def escalate_delegated_model_rejection(
         )
     if any(item["agent_id"] == escalation_agent_id for item in current["agent_assignments"]):
         fail("escalation_agent_id is already in use", "model-rejection:$.escalation_agent_id")
+    if any(item["agent_id"] == escalation_agent_id for item in current.get("model_capability_blocks", [])):
+        fail("cannot reuse a rejected executor identity", "model-rejection:$.escalation_agent_id")
     if any(item["block_id"] == block_id for item in current.get("model_capability_blocks", [])):
         fail("model capability block already exists", "model-rejection:$.block_id")
 

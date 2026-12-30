@@ -119,6 +119,26 @@ class ModelRoutingContractTests(unittest.TestCase):
         with self.assertRaises(qh.HarnessError):
             qh.escalate_delegated_model_rejection(plan_fixture(mode="off"), browser_failure)
 
+    def test_refuse_published_or_bound_inventory_without_writing(self):
+        from scripts.tests.unit.test_memory_cli import initialize_run_for_plan
+        for relative in ("packets/old/packet.json", "packets/index.json", "orchestration/setup.json",
+                         "orchestration/browser-bootstrap.json", "orchestration/bootstrap-observation.json",
+                         "learning/selection.json", "learning/plan-query.json", "learning/plan-results.json",
+                         "learning/plan-impact.json", "learning/reuse-input.json", "learning/reuse-receipt.json"):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as tmp:
+                plan = plan_fixture(mode="off")
+                root = initialize_run_for_plan(Path(tmp), plan)
+                path = write_json(root / "plan.json", plan)
+                event = write_json(root / "event.json", self.rejection_event())
+                (root / relative).parent.mkdir(exist_ok=True, parents=True)
+                write_json(root / relative, {})
+                before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+                code, _, _ = run_cli("model-capability-escalate", "--run-dir", str(root),
+                                     "--input", str(event), "--plan", str(path), "--out", str(path))
+                self.assertNotEqual(0, code)
+                self.assertEqual(before, {p: p.read_bytes() for p in before})
+                self.assertFalse((root / "orchestration/model-capability-blocks").exists())
+
     def test_cli_records_transition_before_orchestration_and_requires_new_packets(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
@@ -138,6 +158,26 @@ class ModelRoutingContractTests(unittest.TestCase):
                 )[0],
             )
             run_dir = workspace / ".qa" / "runs" / plan["run_id"]
+            intake_path = run_dir / "intake.json"
+            self.assertFalse(intake_path.exists())
+            self.assertFalse((run_dir / "plan.json").exists())
+            before = {path: path.read_bytes() for path in workspace.rglob("*") if path.is_file()}
+            code, _, errors = run_cli(
+                "model-capability-escalate", "--plan", str(plan_path),
+                "--run-dir", str(run_dir), "--input", str(event_path),
+                "--out", str(intake_path),
+            )
+            self.assertEqual(qh.EXIT_VALIDATION, code, errors)
+            self.assertIn("reserved for run intake", errors[-1]["error"]["message"])
+            # CLI telemetry may add an immutable diagnostic span on rejection.
+            telemetry = run_dir / "telemetry"
+            self.assertEqual(before, {
+                path: path.read_bytes()
+                for path in workspace.rglob("*")
+                if path.is_file() and (path in before or telemetry not in path.parents)
+            })
+            self.assertFalse((run_dir / "orchestration" / "model-capability-blocks").exists())
+
             output_path = run_dir / "plan.sol.json"
             code, output, errors = run_cli(
                 "model-capability-escalate",

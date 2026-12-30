@@ -1,6 +1,7 @@
 """Stable-run and browser-orchestration CLI handlers."""
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Callable
 
 from ..constants import SCHEMA_VERSION
@@ -109,15 +110,7 @@ def _require_plan_run(plan: dict[str, Any], run_id: str) -> None:
         )
 
 
-def agent_packets(args: Any, emit: Emit) -> int:
-    """Write only isolated specialist packets into a validated stable run."""
-
-    run_dir, run_id = validated_run_dir(args.run_dir)
-    from ..memory.reuse import prepare_reuse_plan, persist_reuse_receipt
-    original = read_json(args.plan)
-    expanded, reuse_receipt = prepare_reuse_plan(run_dir, original)
-    plan = compile_plan_assignments(expanded)
-    _require_plan_run(plan, run_id)
+def _check_packet_inputs(run_dir: Path, plan: dict[str, Any]) -> None:
     session = load_run_learning_session(run_dir)
     if session["effective_mode"] != "off":
         load_plan_mapper_memory_recall(run_dir, plan["contract"]["intake"])
@@ -134,6 +127,18 @@ def agent_packets(args: Any, emit: Emit) -> int:
             run_dir, mapper["packet"], mapper["source_intake"]
         )
         validate_mapper_plan_result(plan, execution["result"])
+
+
+def agent_packets(args: Any, emit: Emit) -> int:
+    """Write only isolated specialist packets into a validated stable run."""
+
+    run_dir, run_id = validated_run_dir(args.run_dir)
+    from ..memory.reuse import prepare_reuse_plan, persist_reuse_receipt
+    original = read_json(args.plan)
+    expanded, reuse_receipt = prepare_reuse_plan(run_dir, original)
+    plan = compile_plan_assignments(expanded)
+    _require_plan_run(plan, run_id)
+    _check_packet_inputs(run_dir, plan)
     canonical_plan = run_dir / "plan.json"
     if canonical_plan.is_symlink():
         fail("canonical run plan must not be a symlink", str(canonical_plan))
@@ -416,6 +421,40 @@ def schedule_ready(args: Any, emit: Emit) -> int:
     return EXIT_OK
 
 
+def _check_unpublished_assignment(run_dir: Path, plan: dict[str, Any], output: Path) -> None:
+    """Never supersede an assignment after materializing its consumers."""
+    canonical = run_dir / "plan.json"
+    intake = run_dir / "intake.json"
+    packets = run_dir / "packets"
+    learning = run_dir / "learning"
+    orchestration = run_dir / "orchestration"
+    conflicts = [
+        orchestration / "state.json", orchestration / "setup.json",
+        _bootstrap_path(run_dir), _bootstrap_observation_path(run_dir),
+        *(learning / f"{name}.json" for name in (
+            "plan-query", "plan-results", "selection", "plan-impact", "reuse-input", "reuse-receipt",
+        )),
+    ]
+    for parent in (packets, learning, orchestration, orchestration / "model-capability-blocks"):
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            fail("unsafe run inventory", str(parent))
+    if (packets.exists() and any(packets.iterdir())) or any(p.exists() or p.is_symlink() for p in conflicts):
+        fail("assignment already published, preserve this run and start fresh authorized preparation", str(run_dir))
+    if canonical.is_symlink() or output.is_symlink():
+        fail("plan paths cannot be symlinks", str(output))
+    if output.resolve() == intake:
+        fail("output path is reserved for run intake", str(intake))
+    if canonical.exists() and (output.resolve() != canonical or read_json(canonical) != plan):
+        fail("transition must update the exact canonical assignment", str(canonical))
+    if output.exists() and (not output.is_file() or read_json(output) != plan):
+        fail("transition cannot overwrite an unrelated artifact", str(output))
+    if run_dir in output.resolve().parents and output.resolve().parent != run_dir:
+        fail("write the transitioned plan at the run root", str(output))
+    from ..orchestration.run_next_authority import read_regular
+    if intake.is_symlink() or (intake.exists() and read_regular(intake) != plan["contract"]["intake"]):
+        fail("transition requires matching run intake", str(intake))
+
+
 def model_capability_escalate(args: Any, emit: Emit) -> int:
     """Atomically record a pre-execution Luna rejection and authorized Sol retry."""
 
@@ -428,7 +467,10 @@ def model_capability_escalate(args: Any, emit: Emit) -> int:
         )
     plan = validate_plan(read_json(args.plan), "plan:$")
     _require_plan_run(plan, run_id)
+    _check_unpublished_assignment(run_dir, plan, Path(args.out))
     updated, block = escalate_delegated_model_rejection(plan, read_json(args.input))
+    _check_packet_inputs(run_dir, updated)
+    build_agent_packets(updated)
     record = seal_artifact(
         {
             "schema_version": SCHEMA_VERSION,
@@ -440,6 +482,18 @@ def model_capability_escalate(args: Any, emit: Emit) -> int:
         }
     )
     record_path = run_dir / "orchestration" / "model-capability-blocks" / f"{block['block_id']}.json"
+    if record_path.parent.exists():
+        for previous in record_path.parent.iterdir():
+            if previous == record_path:
+                continue
+            if previous.is_symlink() or not previous.is_file():
+                fail("unsafe capability transition inventory", str(previous))
+            stored = read_json(previous)
+            verify_artifact_seal(stored, str(previous))
+            if stored.get("capability_block") not in plan.get("model_capability_blocks", []):
+                fail("plan omits a prior capability transition", str(previous))
+    if record_path.is_symlink():
+        fail("transition record cannot be a symlink", str(record_path))
     if record_path.exists() and canonical_json(read_json(record_path)) != canonical_json(record):
         fail("model capability transition record is immutable", str(record_path))
     atomic_write_json(record_path, record)

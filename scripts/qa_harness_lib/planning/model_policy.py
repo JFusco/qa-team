@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..archive import HISTORICAL_SCHEMA_VERSION
 from ..core import (
     ESCALATION_MODEL, ESCALATION_REASONING_EFFORT, ROUTINE_MODEL,
     ROUTINE_REASONING_EFFORT, SPECIALIST_ROLE_VALUES, expect_bool, expect_enum,
@@ -21,6 +22,8 @@ RETRY_REASONS = {"model-unavailable", "model-not-supported", "insufficient-resul
 
 
 def model_for_role(role: str) -> dict[str, str]:
+    if role == "independent-retest":
+        role = "retest"
     expect_enum(role, "model-policy.role", {*SPECIALIST_ROLE_VALUES, "mapper", "lead", "fixer", "retest", "regression-author"})
     strong = role in {"lead", "fixer", "regression-author"}
     return {
@@ -29,12 +32,25 @@ def model_for_role(role: str) -> dict[str, str]:
     }
 
 
+def _routes(role: str) -> dict[str, str]:
+    if role == "mapper":
+        return dict.fromkeys(sorted(RETRY_REASONS), "model-retry")
+    if role in SPECIALIST_ROLE_VALUES:
+        return {reason: "model-retry" if reason == "insufficient-results" else "model-capability-escalate"
+                for reason in sorted(RETRY_REASONS)}
+    return {}
+
+
 def build_model_policy() -> dict[str, Any]:
+    roles = sorted({*SPECIALIST_ROLE_VALUES, "mapper", "lead", "fixer", "retest", "regression-author"})
     return {
         "schema_version": POLICY_VERSION,
-        "roles": {role: model_for_role(role) for role in sorted({*SPECIALIST_ROLE_VALUES, "mapper", "lead", "fixer", "retest", "regression-author"})},
+        "roles": {role: model_for_role(role) for role in roles},
         "escalation": {
             "max_retries_per_assignment": 1,
+            "routes": {role: _routes(role) for role in roles},
+            "receiving_roles": {"retest": "independent-retest"},
+            "managed_receipt_authorizes_execution": False,
             "target": model_for_role("lead"),
             "reasons": sorted(RETRY_REASONS),
             "requires_current_project_authorization": True,
@@ -94,6 +110,8 @@ def build_model_retry(value: Any) -> dict[str, Any]:
     if not expect_bool(source["original_attempt_stopped"], f"{path}.original_attempt_stopped"):
         fail("stop the original attempt before retrying", path)
     expect_enum(source["reason"], f"{path}.reason", RETRY_REASONS)
+    if _routes(source["role"]).get(source["reason"]) != "model-retry":
+        fail("managed retry record is unavailable for this role and reason", path)
     evidence = expect_list(source["evidence"], f"{path}.evidence", nonempty=True)
     for index, item in enumerate(evidence):
         expect_string(item, f"{path}.evidence[{index}]")
@@ -116,10 +134,14 @@ def build_model_retry(value: Any) -> dict[str, Any]:
     })
 
 
-def validate_source_runtime(source: dict[str, Any], path: str) -> None:
+def validate_source_runtime(source: dict[str, Any], path: str, expected: dict[str, Any]) -> None:
     if "runtime" not in source:
         return  # Source model/effort alone are declarations, not runtime observations.
     runtime = validate_model_runtime(source["runtime"], f"{path}.runtime")
+    if HISTORICAL_SCHEMA_VERSION is None and runtime["requested"] != {
+        field: expected[field] for field in ("model", "reasoning_effort")
+    }:
+        fail("runtime request differs from the authorized executor", f"{path}.runtime.requested")
     observed = runtime["observed"]
     if observed is not None and any(observed[field] is not None and observed[field] != source[field] for field in ("model", "reasoning_effort")):
         fail("runtime observation differs from the reported source", f"{path}.runtime")

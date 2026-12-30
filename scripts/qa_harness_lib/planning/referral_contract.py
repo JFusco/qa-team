@@ -1,6 +1,7 @@
 """Typed, source-execution-bound specialist requests."""
 from __future__ import annotations
 from typing import Any
+from ..archive import HISTORICAL_SCHEMA_VERSION
 from ..core import expect_digest, expect_enum, expect_id_list, expect_keys, expect_list, expect_object, expect_stable_id, expect_string, fail
 
 REASON_ROLES = {
@@ -9,7 +10,7 @@ REASON_ROLES = {
 }
 
 
-def validate_referrals(handoff: dict[str, Any], plan: dict[str, Any], evidence_ids: set[str]) -> list[dict[str, Any]]:
+def validate_referrals(handoff: dict[str, Any], plan: dict[str, Any], evidence_by_case: dict[str, set[str]]) -> list[dict[str, Any]]:
     """A referral can request a new expert, but cannot add operations or authority."""
     rows = expect_list(handoff.get("referrals", []), "handoff.referrals")
     source_id = handoff.get("execution_authority", {}).get("assignment_id", handoff["source"]["agent_id"])
@@ -27,7 +28,12 @@ def validate_referrals(handoff: dict[str, Any], plan: dict[str, Any], evidence_i
         if not set(case_ids).issubset(source["case_ids"]):
             fail("referral cases must belong to its source assignment", "referral.case_ids")
         cited = expect_id_list(row["evidence_ids"], "referral.evidence_ids", nonempty=True)
-        if not set(cited).issubset(evidence_ids):
+        groups = [evidence_by_case.get(case, set()) for case in case_ids]
+        if HISTORICAL_SCHEMA_VERSION is not None:
+            groups = list(evidence_by_case.values())
+        elif any(group.isdisjoint(cited) for group in groups):
+            fail("referral evidence must support every requested case", "referral.evidence_ids")
+        if not set(cited).issubset(set().union(*groups)):
             fail("referral evidence must belong to its validated source execution", "referral.evidence_ids")
         validated.append(row)
     return validated
