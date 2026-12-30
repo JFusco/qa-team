@@ -1,3 +1,27 @@
+# Release 7.1.2
+
+## Summary
+
+This release contains 0 breaking changes, 0 features, 1 fix, and 3 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- None.
+
+## Fixes
+
+- **qa:** enforce browser assertion semantics (`7a29959`)
+
+## Other changes
+
+- Merge pull request #139 from JFusco/bot/wiki-maintenance (`089d179`)
+- Merge pull request #164 from JFusco/codex/163-assertion-semantics (`0552a6d`)
+- **wiki:** weekly maintenance [skip release] (`1fec740`)
+
 # Release 7.1.1
 
 ## Summary
