@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..constants import REQUIRED_EVIDENCE_VALUES, SCHEMA_VERSION
+from ..archive import HISTORICAL_SCHEMA_VERSION
+from .assertions import resolve_url, validate_assertion
 from .companions import DIAGNOSTIC_ACTIONS
 from ..core import (
     canonical_json,
@@ -151,7 +153,7 @@ def _validate_parameters(action: str, value: Any, path: str) -> dict[str, Any]:
 
 
 def _validate_expected(action: str, value: Any, path: str) -> dict[str, Any]:
-    expected = validate_action_observation(value, path)
+    expected = validate_action_observation(value, path, stored=True)
     if action in DIAGNOSTIC_ACTIONS and expected["predicate"] != "diagnostic-status":
         fail("diagnostic actions require diagnostic-status", path)
     if action in SESSION_ACTIONS and expected["predicate"] != "session-status":
@@ -164,7 +166,7 @@ def _validate_expected(action: str, value: Any, path: str) -> dict[str, Any]:
     return expected
 
 
-def validate_step_execution(value: Any, path: str) -> dict[str, Any]:
+def validate_step_execution(value: Any, path: str, *, stored: bool = False) -> dict[str, Any]:
     """Validate one plan-owned list of typed operations."""
 
     rows = expect_list(value, path, nonempty=True)
@@ -190,6 +192,8 @@ def validate_step_execution(value: Any, path: str) -> dict[str, Any]:
             fail("browser action cannot use this target kind", f"{item_path}.target.kind")
         _validate_parameters(action, item["parameters"], f"{item_path}.parameters")
         _validate_expected(action, item["expected"], f"{item_path}.expected")
+        if not stored:
+            validate_assertion(item, item_path)
         expect_enum(item["mutation"], f"{item_path}.mutation", MUTATION_KINDS)
         if action in DIAGNOSTIC_ACTIONS | SESSION_ACTIONS and item["mutation"] != "none":
             fail("diagnostics and session recovery cannot authorize application mutations", item_path)
@@ -242,6 +246,11 @@ def _build_action(
         "required_evidence": sorted(set(case["required_evidence"])),
         "terminal": terminal,
     }
+    if not HISTORICAL_SCHEMA_VERSION and operation["action"] == "assert-url":
+        url = resolve_url(operation, "execution.assert-url", plan["contract"]["target"])
+        payload["target"]["value"] = url
+        payload["expected"]["value"] = url
+    validate_assertion(payload, "execution")
     payload["action_id"] = digest("qaxa", payload)
     return seal_artifact(payload)
 
@@ -352,6 +361,7 @@ def validate_execution_action(value: Any, path: str = "execution-action:$") -> d
         fail("browser action cannot use this target kind", f"{path}.target.kind")
     _validate_parameters(browser_action, action["parameters"], f"{path}.parameters")
     _validate_expected(browser_action, action["expected"], f"{path}.expected")
+    validate_assertion(action, path, compiled=True)
     mutation = expect_enum(action["mutation"], f"{path}.mutation", MUTATION_KINDS)
     expected_kind = "accessibility-readiness" if browser_action == "accessibility-readiness" else (
         "mutating" if mutation != "none" else "read-only"

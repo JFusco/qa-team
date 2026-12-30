@@ -87,7 +87,7 @@ class MapperDiscoveryTests(unittest.TestCase):
 
     def test_author_schema_binds_actions_to_native_parameter_shapes(self):
         # Failure: an advertised complete draft omits or mismatches native parameters.
-        schema_path = Path(__file__).resolve().parents[3] / "scripts/schemas/mapper-draft.v16.json"
+        schema_path = Path(__file__).resolve().parents[3] / "scripts/schemas/mapper-draft.v17.json"
         schema = json.loads(schema_path.read_text())
         execution = schema["properties"]["workflows"]["items"]["properties"]["steps"]["items"]["properties"]["execution"]["items"]
         branches = execution.get("anyOf", [execution])
@@ -116,7 +116,32 @@ class MapperDiscoveryTests(unittest.TestCase):
         operation = workflows[0]["steps"][0]["execution"][0]
         operation.update(action="assert-value", target={"kind": "test-id", "value": "learning-authority"},
                          parameters={"value": "read-write"}, expected={"predicate": "value-equals", "value": "read-write"})
-        submit_draft(self.run, workflows)
+        from scripts.tests.unit.test_assertion_contract import validate_author
+        author = dict(disposition="complete", operations=[], workflows=workflows,
+                      reasons=["Controlled native host fixture discovery."], unknowns=[])
+        self.assertEqual(validate_author([author, dict(author, round=1), dict(author, authority_digest="forged")]),
+                         [True, False, False])
+        receipt = read_native(self.run, round_path(1) / "receipt.json")
+        path = round_path(1) / "draft.json"
+        authority = {"round": 1, "authority_digest": qh.document_digest(receipt)}
+        for label, enrichment, error in (
+            ("missing-authority", {"round": 1}, "missing"),
+            ("missing-round", {"authority_digest": authority["authority_digest"]}, "expected an integer"),
+            ("stale-authority", {**authority, "authority_digest": qh.document_digest("stale")}, "stale Mapper draft"),
+            ("wrong-round", {**authority, "round": 2}, "stale Mapper draft"),
+            ("boolean-round", {**authority, "round": True}, "expected an integer"),
+            ("floating-point-round", {**authority, "round": 1.0}, "expected an integer"),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                run = Path(directory).resolve() / ".qa" / "runs" / self.run.name
+                shutil.copytree(self.run, run)
+                write_native(run, path, {**author, **enrichment})
+                with self.assertRaisesRegex(qh.HarnessError, error):
+                    apply_mapper_draft(SimpleNamespace(run_dir=run, round=1, input=run / path), lambda _: None)
+                self.assertFalse((run / "mapper-result.json").exists())
+                self.assertFalse((run / round_path(2)).exists())
+        write_native(self.run, path, {**author, **authority})
+        apply_mapper_draft(SimpleNamespace(run_dir=self.run, round=1, input=self.run/path), lambda _: None)
         result = read_native(self.run, "mapper-result.json")
         self.assertEqual(result["workflows"], workflows)
         context = packet_context(self.run)

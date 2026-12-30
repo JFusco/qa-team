@@ -245,7 +245,7 @@ def validate_mapper_memory_probe_results(
                 f"{item_path}.observed_at",
             )
         observed = validate_action_observation(
-            row["observed"], f"{item_path}.observed"
+            row["observed"], f"{item_path}.observed", stored=True
         )
         if observed["predicate"] != probe["expected"]["predicate"]:
             fail(

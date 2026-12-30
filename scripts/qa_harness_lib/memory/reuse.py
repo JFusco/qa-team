@@ -10,7 +10,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from ..archive import HISTORICAL_SCHEMA_VERSION
+from ..planning.execution import validate_step_execution
+from ..planning.assertions import check_urls, url_origin_and_route
 from ..core import (
+    HarnessError,
     canonical_json, document_digest, expect_keys, expect_list, expect_object,
     expect_string, fail, read_json, seal_artifact, verify_artifact_seal,
 )
@@ -55,8 +59,14 @@ def materialize_reuse_catalog(run_dir: Path, session: dict, intake: dict, result
         _persist_immutable(run_dir, [(CATALOG_PATH, build_reuse_catalog(session, intake, results))])
 
 
+def _with_url_path(value: str, path: str) -> str:
+    path_end = len(value.split("#", 1)[0].split("?", 1)[0])
+    path_start = path_end - len(urlsplit(value).path)
+    return value[:path_start] + path + value[path_end:]
+
+
 def _route_bind(step: dict, bindings: list, allowed_origins: list[str]) -> None:
-    """Bind exact path parameters; never rewrite selectors, assertions or effects."""
+    """Bind exact URL paths while preserving their query and fragment."""
     seen = set()
     destinations = set()
     for binding in bindings:
@@ -75,18 +85,28 @@ def _route_bind(step: dict, bindings: list, allowed_origins: list[str]) -> None:
         for operation in step["execution"]:
             if operation["target"]["kind"] != "url":
                 continue
-            target = urlsplit(operation["target"]["value"])
-            if target.path != old:
-                continue
-            if target.netloc and f"{target.scheme}://{target.netloc}" not in allowed_origins:
-                fail("reused URL is outside current allowed origins", "route-binding")
             before = operation["target"]["value"]
-            after = urlunsplit((target.scheme, target.netloc, new, target.query, target.fragment))
+            target = urlsplit(before)
+            is_current_assertion = operation.get("action") == "assert-url" and HISTORICAL_SCHEMA_VERSION is None
+            if (target.path or ("/" if is_current_assertion else "")) != old:
+                continue
+            if is_current_assertion:
+                if "?" in new or "#" in new:
+                    fail("route binding requires a plain absolute path", "route-binding")
+                origin, _ = url_origin_and_route(before, "route-binding")
+                if origin and origin not in {url_origin_and_route(value, "route-binding")[0] for value in allowed_origins}:
+                    fail("reused URL is outside current allowed origins", "route-binding")
+                after = _with_url_path(before, new)
+                operation["expected"]["value"] = _with_url_path(operation["expected"]["value"], new)
+            else:
+                if target.netloc and f"{target.scheme}://{target.netloc}" not in allowed_origins:
+                    fail("reused URL is outside current allowed origins", "route-binding")
+                after = urlunsplit((target.scheme, target.netloc, new, target.query, target.fragment))
+                if operation["expected"]["predicate"] == "url-equals" and operation["expected"]["value"] == before:
+                    operation["expected"]["value"] = after
             operation["target"]["value"] = after
             step["action"] = step["action"].replace(before, after)
             step["expected_state"] = step["expected_state"].replace(before, after)
-            if operation["expected"]["predicate"] == "url-equals" and operation["expected"]["value"] == before:
-                operation["expected"]["value"] = after
             count += 1
         if not count:
             fail("route binding does not match a typed URL target", "route-binding")
@@ -122,6 +142,15 @@ def compile_reuse_input(value: dict, session: dict, results: dict) -> tuple[dict
                 reason = "expired"
             elif any(boundary[key] not in record["selectors"][field] for key, field in (("browser_profile_id", "browser_profiles"), ("persona_id", "personas"))):
                 reason = "incompatible-persona-or-browser"
+        if reason is None and record is not None and HISTORICAL_SCHEMA_VERSION is None:
+            payload = record.get("aggregate_payload") or record["observations"][-1]["payload"]
+            selected = [s for s in payload["workflow"]["steps"] if not step or s["step_id"] == ref["step_id"]]
+            try:
+                for current in selected:
+                    validate_step_execution(current["execution"], "recalled.execution")
+                check_urls([{"steps": selected}], boundary["target"])
+            except HarnessError:
+                reason = "incompatible-execution"
         row = {"memory_id": ref["memory_id"], "record_digest": ref["record_digest"], "kind": "segment" if step else "workflow", "target_workflow_id": workflow_id, "source_step_id": ref.get("step_id"), "route_bindings": ref.get("route_bindings", []), "status": "fallback" if reason else "compiled", "reason": reason}
         decisions.append(row)
         if reason:
@@ -143,6 +172,7 @@ def compile_reuse_input(value: dict, session: dict, results: dict) -> tuple[dict
                 fail("shared step requires its remembered prerequisites in the current workflow", "reuse-reference")
             result = candidates[0]
             _route_bind(result, ref.get("route_bindings", []), boundary["target"]["allowed_origins"])
+            check_urls([{"steps": [result]}], boundary["target"])
             result["source"] = deepcopy(source)
             row["step_ids"] = [result["step_id"]]
         else:

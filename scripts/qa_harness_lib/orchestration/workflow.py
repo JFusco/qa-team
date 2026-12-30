@@ -565,6 +565,9 @@ def start_browser_call(
     if progress.next_action is None:
         fail("assignment execution queue is already exhausted", "action_id")
     expected_action = progress.next_action
+    if queued["action"] == "assert-url":
+        from ..planning.assertions import resolve_url
+        resolve_url(queued, "browser-call.assert-url", resource)
     if queued != expected_action:
         fail(
             "browser action is not the next packet-compiled action",

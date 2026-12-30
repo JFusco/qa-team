@@ -122,7 +122,7 @@ def validate_execution_evidence(
 
 
 def validate_action_result_projection(
-    value: Any, path: str = "action-result-projection:$"
+    value: Any, path: str = "action-result-projection:$", *, stored: bool = False
 ) -> dict[str, Any]:
     """Validate one lossless projection of a persisted compiled-action result."""
 
@@ -155,7 +155,7 @@ def validate_action_result_projection(
         f"{path}.expectation_outcome",
         EXPECTATION_OUTCOMES,
     )
-    validate_action_observation(row["observed"], f"{path}.observed")
+    validate_action_observation(row["observed"], f"{path}.observed", stored=stored)
     evidence_ids = expect_id_list(row["evidence_ids"], f"{path}.evidence_ids")
     if evidence_ids != sorted(evidence_ids):
         fail("action-result evidence IDs must be sorted", f"{path}.evidence_ids")
@@ -189,11 +189,12 @@ def validate_checkpoint_execution_projection(
     evidence_ids: list[str],
     source_kind: str,
     path: str,
+    stored: bool = False,
 ) -> list[dict[str, Any]]:
     """Require a checkpoint to equal its ordered persisted browser results."""
 
     rows = [
-        validate_action_result_projection(item, f"{path}.action_results[{index}]")
+        validate_action_result_projection(item, f"{path}.action_results[{index}]", stored=stored)
         for index, item in enumerate(
             expect_list(
                 action_results,

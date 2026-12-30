@@ -45,7 +45,9 @@ const {chromium} = require('@playwright/test');
       <p>read-write</p><a href="/policies">Review policies</a><a href="/project">Open project</a><a href="/policies" onclick="event.preventDefault()">Broken policies</a>
       <a href="/project?token=ghp_123456789012345678901234567890">Query project</a>
       <a href="/other" aria-label="Duplicate">Duplicate</a><a href="/other">Duplicate</a>
-      <p id="count">0</p><p id="status">Pending</p>
+      <p id="count">0</p><p id="status">Pending</p><p id="blank"></p><pre id="spaces">   </pre><p id="ready">Ready</p>
+      <button id="disabled-control" disabled>Unavailable</button><input id="empty-control" value="">
+      <p>Distinct locator sample</p>
       <script>if(location.pathname==='/hmr'){
         console.log('[HMR] connected');console.log('[Fast Refresh] rebuilding');
         console.log('[Fast Refresh] done in 123ms');

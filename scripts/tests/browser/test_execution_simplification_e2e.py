@@ -1,5 +1,6 @@
 """Real Lead CDP fallback: compiled intent through executed browser proof and report."""
 from __future__ import annotations
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
@@ -20,7 +21,7 @@ def now():
 def fixture_plan(connection):
     plan = plan_fixture(mode='off')
     plan['contract']['target']['base_url'] = connection['origin']
-    plan['contract']['target']['allowed_origins'] = [connection['origin']]
+    plan['contract']['target']['allowed_origins'] = connection.get('origins', [connection['origin']])
     plan['contract']['completion_tier'] = 'focused'
     plan['contract']['objective'] = 'Verify the local Name input is visible.'
     plan['contract']['scope'][0]['critical'] = False
@@ -44,6 +45,31 @@ def fixture_plan(connection):
     refresh_plan_intake(plan)
     del plan['agent_assignments']
     return compile_plan_assignments(plan)
+
+
+def assertion_finding(case, attempt_id, evidence_ids, expected, observed):
+    return {
+        "candidate_id": "finding-assertion-mismatch", "case_ids": [case["case_id"]],
+        "identity": {
+            "scope_id": case["scope_id"], "module_id": case["module_id"], "workflow_id": case["workflow_id"],
+            "route_pattern": "/", "state_id": "fixture-page",
+            "action_id": case["checkpoints"][0]["workflow_step_id"],
+            "failure_code": "assertion-mismatch", "expected_invariant_id": case["expected_invariants"][0],
+        },
+        "title": "Fixture observation differs from the requirement",
+        "description": "The terminal browser assertion recorded a different observation.",
+        "preconditions": ["Open the controlled fixture page."],
+        "steps": [{"step": 1, "action": "Read the state at the authored assertion target."}],
+        "actual": repr(observed), "expected": repr(expected),
+        "attempt_ids": [attempt_id], "observed_attempt_ids": [attempt_id],
+        "reproduction_mode": "deterministic", "impact": "The authored requirement is unsatisfied.",
+        "severity_proposed": "low", "confidence": "confirmed",
+        "anchor": {"kind": "requirement", "reference": "fixture-assertion"},
+        "affected_variants": [case["variants"]], "evidence_ids": evidence_ids,
+        "sensitivity": {"classification": "none", "redaction_review": "passed", "public_safe": True},
+        "acceptance_criteria": [{"criterion_id": "assertion-matches", "outcome": "The observation matches the requirement."}],
+        "cleanup": "not-required",
+    }
 
 
 class RealExecutionSimplificationTests(unittest.TestCase):
@@ -90,7 +116,7 @@ class RealExecutionSimplificationTests(unittest.TestCase):
         aid = assignment['agent_id']
         setup = {
             'lead_agent_id':'lead', 'lead':qh.build_agent_identity('lead','lead'), 'parallel_browser_execution':'auto',
-            'browser_resources':[{'resource_id':'browser-live','browser_id':'playwright-cdp','tab_id':connection['target_id'], 'tab_id_source':'adapter-tab-id','browser_identity':connection['browser_identity'], 'session_aliases':[{'agent_id':'lead','session_browser_id':'live-cdp'}], 'authentication_state_id':'auth-local', 'allowed_origins':[connection['origin']], 'capture_capability':'unavailable'}],
+            'browser_resources':[{'resource_id':'browser-live','browser_id':'playwright-cdp','tab_id':connection['target_id'], 'tab_id_source':'adapter-tab-id','browser_identity':connection['browser_identity'], 'session_aliases':[{'agent_id':'lead','session_browser_id':'live-cdp'}], 'authentication_state_id':'auth-local', 'allowed_origins':connection.get('origins', [connection['origin']]), 'capture_capability':'unavailable'}],
             'assignments':[{'assignment_id':aid, **{key:assignment[key] for key in ('title','roster_slot','task_label')},'role':'functional','browser_resource_id':'browser-live','authentication_state_id':'auth-local','mutation_keys':[],'namespace_keys':['qa-fixture'],'depends_on_assignment_ids':[],'execution_wave':0}],
         }
         qh.atomic_write_json(run / 'orchestration/setup.json', setup)
@@ -162,6 +188,119 @@ class RealExecutionSimplificationTests(unittest.TestCase):
             self.assertTrue(all(row['open_call_id'] is None and row['binding_id'] is None for row in final_state['assignment_lanes']))
             latest = {row['resource_id']:row for row in final_state['claim_history']}
             self.assertTrue(all(row['event_type'] == 'release-confirmed' for row in latest.values()))
+
+    def test_terminal_assertion_evidence(self):
+        # Expected observations are independent of the compiled actions.
+        with BrowserFixture() as connection:
+            origin = connection["origin"]
+            other = "https://qa.example.test"
+            connection["origins"] = [origin, other]
+            trials = []
+            for selector, value, absent, passed in (
+                ("#blank", "", False, False), ("#spaces", "   ", False, False),
+                ("#absent", "", True, False), ("#status", "Pending", False, False), ("#ready", "Ready", False, True),
+            ):
+                observed = {"predicate": "text-equals", "value": value}
+                if absent:
+                    observed["present"] = False
+                trials.append((selector, "assert-text", {"kind": "css", "value": selector},
+                               {"predicate": "text-equals", "value": "Ready"}, observed, passed))
+            absolute = origin + "/"
+            for label, target, expected, passed in (
+                ("other-origin", other + "/", "/", False),
+                ("absolute-relative", absolute, "/", True),
+                ("relative-relative", "/", "/", True),
+                ("absolute-absolute", absolute, absolute, True),
+            ):
+                trials.append((label, "assert-url", {"kind": "url", "value": target},
+                               {"predicate": "url-equals", "value": expected},
+                               {"predicate": "url-equals", "value": absolute}, passed))
+            disabled = {"predicate": "enabled", "value": False}
+            trials.append(("disabled", "assert-enabled", {"kind": "css", "value": "#disabled-control"},
+                           disabled, disabled, True))
+            for exact in (True, False):
+                trials.append(("exact" if exact else "substring", "assert-visible",
+                               {"kind": "text", "value": "Distinct locator", "exact": exact},
+                               {"predicate": "visible", "value": True}, {"predicate": "visible", "value": not exact}, not exact))
+            for selector, absent in (("#empty-control", False), ("#absent-control", True)):
+                observed = {"predicate": "value-equals", "value": ""}
+                if absent:
+                    observed["present"] = False
+                trials.append((selector, "assert-value", {"kind": "css", "value": selector},
+                               {"predicate": "value-equals", "value": "Ready"}, observed, False))
+
+            for label, name, target, expected, observed, passed in trials:
+                with self.subTest(trial=label), tempfile.TemporaryDirectory() as tmp:
+                    workflow = fixture_plan(connection)["workflows"][0]
+                    workflow["steps"][0]["execution"][0].update(
+                        action=name, target=target, expected=expected, timeout_ms=400,
+                        parameters={"value": expected["value"]} if name in {"assert-text", "assert-value"} else {},
+                    )
+                    reuse = {}
+                    if label == "absolute-relative":
+                        recalled = deepcopy(workflow)
+                        operation = recalled["steps"][0]["execution"][0]
+                        operation["target"]["value"] = origin + "/previous"
+                        operation["expected"]["value"] = "/previous"
+                        reuse = dict(reuse_kind="segment", recalled_workflow=recalled,
+                                     route_bindings=[{"from": "/previous", "to": "/"}])
+                    plan, run, aid = self.prepare_run(Path(tmp), connection, workflow_override=workflow, **reuse)
+                    result = self.cli("execute-browser-queue","--run-dir",run,"--assignment-id",aid,
+                                      "--cdp-endpoint",connection["endpoint"],"--max-actions","32")[-1]
+                    self.assertEqual("released" if passed else "expectation-mismatch", result["status"], result)
+                    self.assertEqual(2, result["completed_actions"])
+                    state = qh.read_json(run/"orchestration/state.json")
+                    self.assertIsNone(state["assignment_lanes"][0]["open_call_id"])
+                    self.assertEqual(2, len(state["browser_calls"]))
+                    after = state["browser_calls"][-1]["after"]
+                    self.assertEqual("release-confirmed", state["claim_history"][-1]["event_type"])
+                    self.assertEqual("completed", after["status"])
+                    self.assertEqual(observed, after["observed"])
+                    outcome = "matched" if passed else "mismatched"
+                    self.assertEqual(outcome, after["expectation_outcome"])
+                    evidence_ids = after["evidence_ids"]
+                    evidence_id, = evidence_ids
+                    host = qh.read_json(run / "observations/host" / f"{evidence_id}.json")
+                    self.assertEqual(connection["target_id"], host["target_id"])
+                    self.assertEqual(observed, host["observed"])
+                    batch = self.cli("run-next","--run-dir",run,"--evaluated-at",now())[0]
+                    submit, = batch["actions"]
+                    self.assertEqual("handoff-required", submit["reason_code"])
+                    packet = qh.read_json(run/"packets"/aid/"packet.json")
+                    lineage = dict(attempt_lineage_id=packet["attempt_lineage_id"], assignment_id=aid, source_agent_id="lead")
+                    terminal = qh.validate_handoff_terminal_segment(state, **lineage)
+                    proof = qh.derive_handoff_execution_proof(state, plan, **lineage)
+                    row, = [row for row in proof["action_results"] if row["checkpoint_id"] == "open"]
+                    self.assertEqual(observed, row["observed"])
+                    self.assertEqual(outcome, row["expectation_outcome"])
+                    case = plan["coverage"][0]
+                    status = "pass" if passed else "fail"
+                    attempt_id = "fixture-assertion-attempt"
+                    handoff = {
+                        "schema_version": qh.SCHEMA_VERSION, "kind": "handoff", "run_id": plan["run_id"],
+                        "packet_digest": packet["content_digest"], "attempt_lineage_id": packet["attempt_lineage_id"],
+                        "source": {"agent_id": "lead", "model": "gpt-6-sol", "reasoning_effort": "medium", "roles": ["functional"]},
+                        "execution_authority": terminal,
+                        "executions": [{
+                            "attempt_id": attempt_id, "case_id": case["case_id"], "status": status,
+                            "observed_at": now(), "segment_id": terminal["segment_id"], **case["variants"],
+                            "evidence": [{"evidence_id": evidence_id, "kind": "ui", "summary": "Pinned Chromium assertion observation.",
+                                          "redaction_status": "reviewed-safe"}],
+                            "checkpoint_results": [{"checkpoint_id": "open", "status": status,
+                                                    "action_results": [row], "evidence_ids": evidence_ids}],
+                        }],
+                        "findings": [] if passed else [assertion_finding(case, attempt_id, evidence_ids, expected, observed)],
+                        "cleanup": {"status": "not-required", "evidence": [], "artifacts": [], "notes": "Read-only assertion."},
+                    }
+                    path = Path(submit["required_input"]["path"])
+                    qh.atomic_write_json(path, handoff)
+                    self.cli(*submit["argv"][1:])
+                    receipt = qh.read_json(run / "orchestration/handoff-validations" / f"{packet['attempt_lineage_id']}.specialist.json")
+                    self.assertEqual(qh.document_digest(handoff), receipt["handoff_digest"])
+                    submitted, = qh.read_json(path)["executions"][0]["checkpoint_results"][0]["action_results"]
+                    self.assertEqual(observed, submitted["observed"])
+                    self.assertEqual(outcome, submitted["expectation_outcome"])
+                    self.assertEqual(state["browser_calls"], qh.read_json(run / "orchestration/state.json")["browser_calls"])
 
     def test_budget_teardown_cannot_be_resumed_by_another_process(self):
         with BrowserFixture() as connection, tempfile.TemporaryDirectory() as tmp:
