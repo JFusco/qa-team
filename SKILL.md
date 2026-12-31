@@ -51,6 +51,8 @@ Every browser operation uses the current packet, owner, origin, permission, revi
 
 ## Evidence, safety, and learning
 
+For `handoff-required` on a single functional case with one Luna High specialist, prefer [compact handoff authoring](references/harness-contract.md#compact-handoff-authoring). The harness restores recorded action results before the normal receipt check. Keep full handoffs for other assignments, Lead takeovers, multi-role runs and fallback. Never retry a browser mutation to fill a draft.
+
 Specialists return structured case outcomes, findings, evidence references, blockers, cleanup results, and referrals. Completion is accepted only after validation. Keep stable finding identity, source lineage, reproduction steps, actual/expected behavior, severity, and reviewed-safe evidence. Record omitted or blocked coverage with a reason. Never turn missing access or an unknown requirement into a pass.
 Before accepting a handoff, reconcile its notes and checkpoint observations with its structured findings. A defect mentioned only in prose is an incomplete handoff, not a zero-finding pass; return it for correction before finalization.
 

@@ -102,6 +102,7 @@ from ..core import result_file_lock
 from ..tickets.ticket_action import build_ticket_action, verify_fix_source_base
 from ..tickets.summary import record_ticket_result
 from ..tickets.tracking import validate_ticket_results, validate_tracker_scan, validate_triage
+from .compact_handoff import compact_handoff
 from .memory_commands import MEMORY_COMMANDS
 from .performance_commands import PERFORMANCE_COMMANDS
 from .mapper_commands import validate_mapper_result_command
@@ -948,6 +949,7 @@ COMMANDS = {
     "browser-call-after": persist_browser_call,
     "record-observation": _record_observation,
     "reconcile-observations": _reconcile_observations,
+    "compact-handoff": compact_handoff,
     "validate": _validate,
     "mapper-packet": _mapper_packet,
     "bind-intake": _bind_intake,
