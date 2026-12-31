@@ -305,6 +305,8 @@ See [the harness contract](references/harness-contract.md) for artifact schemas,
 
 From the source checkout run `python3 -B -m scripts.benchmarks.handoffs --offline` to reproduce the [full and compact draft comparison](scripts/benchmarks/README.md). Production uses full handoffs. The comparison requires no provider, ticket credentials or live QA run.
 
+Run `python3 -B -m scripts.benchmarks.effort --offline` for the [scripted functional effort comparison](scripts/benchmarks/README.md#functional-effort-comparison). Both arms use full drafts. Production retains Luna High and live results remain unmeasured.
+
 ## Contribute and validate
 
 Repository checks require Python 3.13 or newer, Node.js 24.14 or newer, and the pnpm version declared in `package.json`. Quality runs once on Python 3.13; the release workflow uses the same version. CI stays pinned to that minor version instead of following a floating latest release.

@@ -29,3 +29,23 @@ Use the separate token and elapsed-time paired estimates in each cohort. The int
 `--live` performs an admission check and exits 2 with zero calls. This checkout has no provider transport that can enforce the required pre-dispatch controls. There is no environment switch to enable it. A future trial requires separate written approval for the dataset, exact requested settings, provider and client version, harness revision, seed, warm-ups, calls including repairs, deadlines, bytes, tokens and spend. Require enforceable reservations before every dispatch, process-tree termination, bounded streamed output, denied tools, independently verified settings and cumulative event semantics. Never send private browser evidence. Never infer observed effort, tokens or cost from a request or draft size.
 
 Stop the command or revert the benchmark and tests to roll back. Retain reviewed aggregate reports. Do not edit QA artifacts or replay browser actions.
+
+## Functional effort comparison
+
+Run `python3 -B -m scripts.benchmarks.effort --offline` from the same checkout. Both arms request `gpt-6-luna` and require full drafts with ordered observations. Only the requested effort differs. This is a scripted dry run. The settings describe the simulated workload, with no authority to spend or run live calls.
+
+The evaluator selects a read-only heading observation from the frozen functional fixture and adds six synthetic preview display readings. They cover an incorrect amount, an exact match, a zero amount, unavailable text, an unspecified product rule and a blank display. The original order submission is excluded. The projected rows have experiment-only identities. The evaluator scores both arms directly with the shared finding matcher and a private case key. No native handoff, dispatch grant or production seal is created for an experiment answer.
+
+The `qa-functional-effort/v1` JSON report includes source fingerprints for the benchmark and harness, fixed input digests, settings, the schedule, fake observations, error categories and paired metrics. Baseline is High and candidate is Medium. Seed 169 schedules one warm-up and twelve measured pairs, two per case in opposite orders. See the matched comparison rules above. The report omits raw answers and events. Actual provider identity, effort, usage and latency remain unknown. A missing or conflicting effort observation prevents attribution. Do not reroute to a substitute.
+
+### Fake report example
+
+A historical local scripted run used twelve complete pairs, zero exclusions, no scored errors and zero provider calls. Each synthetic arm recorded 1,100 tokens per answer. The median paired token difference and both confidence bounds were zero. The example measured a median paired difference of −729 ns and local p90 values of 91,250 ns for High and 91,583 ns for Medium. These timings measure local scripting and scoring. They vary on each invocation and cannot compare actual model speeds. The token gate failed. Retain High.
+
+These identifiers apply only to that historical run.
+
+- Dataset digest `55613ef4e48fbbfcc26564ae9525e8a4aea3b0024ce2529e5863e9c5ce07586a`
+- Harness revision `fe0e733ca24f6075211060955c68d264a2a1805037d1ef3e03cff25aea83be14`
+- Benchmark revision `a1d40f4396f0ab0db0e077abbe1018ee8811f8e1cd22e8fe037c3c87704a1d2f`
+
+Use `--live` only to inspect the denied admission check. It exits 2 before dispatch. The separate approval and supervision requirements above still apply. Stop the evaluator or revert the isolated effort files to roll back. No production policy change is needed.
