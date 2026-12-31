@@ -69,3 +69,7 @@ Byte-cap enforcement now checks whether a record can fit as the sole match. An i
 ## Compare full and compact handoff drafts
 
 Five synthetic fixtures reconstructed exactly through specialist receipts, Lead acceptance, ledger and finalization. Draft bytes decreased. Fake tokens tied and live savings remain unknown. Keep full production handoffs. [Decision and verification](../journal/2026-12-30-compact-handoff-comparison.md).
+
+## Compare functional reasoning effort offline
+
+The read-only effort simulation keeps full drafts in both arms and varies the requested Luna effort. Twelve synthetic pairs tied on tokens. Keep Luna High in production. [Decision and verification](../journal/2026-12-30-functional-effort-trial.md).
