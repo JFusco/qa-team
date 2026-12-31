@@ -134,6 +134,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_orchestration_parsers(sub)
 
+    compact = sub.add_parser("compact-handoff", help="bind or expand a Luna High specialist draft")
+    compact.add_argument("--run-dir", type=Path, required=True)
+    compact.add_argument("--assignment-id", required=True)
+    compact.add_argument("--input", type=Path)
     validate_parser = sub.add_parser("validate", help="validate one contract artifact")
     validate_parser.add_argument(
         "--kind",

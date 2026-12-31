@@ -73,3 +73,7 @@ Five synthetic fixtures reconstructed exactly through specialist receipts, Lead 
 ## Compare functional reasoning effort offline
 
 The read-only effort simulation keeps full drafts in both arms and varies the requested Luna effort. Twelve synthetic pairs tied on tokens. Keep Luna High in production. [Decision and verification](../journal/2026-12-30-functional-effort-trial.md).
+
+## Compact functional handoffs
+
+[Issue 171](https://github.com/JFusco/qa-team/issues/171) limits compact authoring to a single functional case assigned to one Luna High specialist. The [handoff decision](../journal/2026-12-31-compact-functional-handoffs.md) records the referral boundary. Only recorded action rows are reconstructed. Judgment, references, cleanup and findings remain the specialist’s responsibility. Normal validation and receipt issuance follow expansion.

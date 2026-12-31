@@ -140,6 +140,32 @@ Open questions omit only affected scopes, roles, or cases; scope-only blocked-wo
      --input "$QA_RUN_DIR/captures/$CASE_ID/initial/capture-index.json"
    ```
 
+### Compact handoff authoring
+
+Use this authoring shortcut at `handoff-required` for one released Luna High functional specialist covering a single case in a single-assignment plan. Start by obtaining the current binding.
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" compact-handoff \
+  --run-dir "$QA_RUN_DIR" --assignment-id "$AGENT_ID"
+```
+
+Save a private JSON draft outside the canonical `handoffs/` directory, for example at `$QA_RUN_DIR/compact-draft.json`. Use exactly three top-level keys.
+
+- Set `version` to `compact/v1` and copy the returned `binding` for this draft. It identifies the packet and the released execution proof.
+- Set `handoff` to the ordinary handoff object described below. Omit `action_results` from every checkpoint. Keep the status, reasons and evidence IDs, actual observations in findings, capture indexes, source, lineage and cleanup. Explicitly supply `referrals` with evidence for each referred case. Use an empty array only after confirming no referral is needed.
+
+```bash
+python3 "$QA_SKILL_DIR/scripts/qa_harness.py" compact-handoff \
+  --run-dir "$QA_RUN_DIR" --assignment-id "$AGENT_ID" \
+  --input "$QA_RUN_DIR/compact-draft.json"
+```
+
+On success, the canonical handoff now exists. Skip the template command and continue with the emitted validation command for its receipt. Never submit the private draft for merging. If a binding is stale, inspect current authority and reassess the evidence before drafting again. Never substitute a fresh binding on an old judgment. Correct invalid evidence or referral errors before proceeding. Expansion does not execute browser work, overwrite a handoff or issue a receipt.
+
+### Full handoff and receipt
+
+Use full authoring for multiple specialists, multiple cases, Lead takeovers, other roles and fallback. Keep all ordered action results when authoring in full.
+
    The specialist then writes one handoff. The template contains one complete example execution and finding; replace it rather than appending real results beside it. Include the sealed capture index in `capture_indexes`, its digest in the execution, and one screenshot evidence binding per successful checkpoint. Validate the handoff into the canonical receipt path; successful stdout and saved receipt bytes are identical:
 
    ```bash
