@@ -1,3 +1,27 @@
+# Release 7.3.0
+
+## Summary
+
+This release contains 0 breaking changes, 1 feature, 0 fixes, and 3 other changes.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- **qa:** expand compact functional handoffs (`9e2aca1`)
+
+## Fixes
+
+- None.
+
+## Other changes
+
+- Merge pull request #170 from JFusco/codex/169-functional-effort (`2e54173`)
+- Merge pull request #172 from JFusco/codex/171-compact-handoffs (`9de577c`)
+- **qa:** compare functional reasoning effort (`53d2b38`)
+
 # Release 7.2.0
 
 ## Summary
