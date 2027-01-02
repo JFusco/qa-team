@@ -1,3 +1,25 @@
+# Release 7.4.0
+
+## Summary
+
+This release contains 0 breaking changes, 1 feature, 0 fixes, and 1 other change.
+
+## Breaking changes
+
+- None.
+
+## Features
+
+- **qa:** benchmark Lead intake decisions (`8a44370`)
+
+## Fixes
+
+- None.
+
+## Other changes
+
+- Merge pull request #174 from JFusco/codex/173-lead-intake-benchmark (`033ab8f`)
+
 # Release 7.3.0
 
 ## Summary
