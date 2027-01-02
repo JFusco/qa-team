@@ -49,3 +49,33 @@ These identifiers apply only to that historical run.
 - Benchmark revision `a1d40f4396f0ab0db0e077abbe1018ee8811f8e1cd22e8fe037c3c87704a1d2f`
 
 Use `--live` only to inspect the denied admission check. It exits 2 before dispatch. The separate approval and supervision requirements above still apply. Stop the evaluator or revert the isolated effort files to roll back. No production policy change is needed.
+
+## Lead intake decisions
+
+Run `pnpm evolution:prepare` from the repository root with Python 3.13. The command checks 48 synthetic decisions against browser-qa/v17 and prints the proposed inventory and digest. It has no model or optimizer dependency. For a machine-readable private review, use `python3 -B -m scripts.benchmarks.evolution.prepare --review`. Keep that output local. Never pass its rows to a model under evaluation.
+
+### What to review
+
+- Review each request in `evolution/cases.py` against the cited policies in `evolution/keys.py`. An independent reviewer should check the question, source, affected target, blocked work, executable assignments and permitted actions. Look for near duplicates across the four splits. Record any corrections before asking the owner to approve the resulting digest.
+- The 20 training and 8 validation tasks are for development. The 12 holdout and 8 confirmation tasks each represent a distinct unseen family. Preparation checks family separation, IDs, prompts, references and protected coverage. A successful check leaves the dataset **proposed**. A change to a case, label, citation, split or public schema requires review of the new digest.
+- Only `fixtures.task(case)` builds model-facing material. Its facts and draft-07 JSON schema describe one synthetic intake snapshot. Supplied facts include any previous answer or Mapper observation. The checkout topology is a synthetic routing fixture. No browser or provider activity occurs.
+
+### Scoring contract
+
+`qa-intake-decision/v1` nests questions in ordered batches. Each optional work restriction belongs to its enclosing question. Empty block lists mean there is no separate restriction. Local batch and question IDs come from position. The scorer preserves duplicate questions, grouping, stage, response kind, source, typed targets, gates, role and case routing, ticketing and supplemental actions. It ignores set order and question order inside a batch.
+
+A prediction must reconstruct a valid sealed intake and plan, agree with the native assignment projections and match the independent answer. An omitted question can pass structural validation and still score zero. A policy rejection also scores zero and records its validator reason. Malformed predictions have no score. Independent fixture failures stop the evaluation. The harness validates option structure and the recommended option. Human review still covers prompt wording, choices and recommendations.
+
+### Historical evaluation audit
+
+These catalogs remain unchanged. The current policy takes precedence over historical schema versions, provider assumptions and retired upload paths.
+
+| Source | Treatment |
+| --- | --- |
+| Behavioral 5 and 7 | Contrast missing ticket destinations with ordinary QA. Default to off. Only requested, unresolved filing needs a routing question and a neutral draft. |
+| Behavioral 14–16 and 31 | Supply a safe synthetic discovery boundary, exercise selective access and expectation gates and preserve exact Mapper evidence. Include simple checks with missing criteria. |
+| Behavioral 17–18 | Separate the existing staging grant from missing CMS coordinates. Verify draft-only behavior and restoration. |
+| Behavioral 1–4, 6, 8–13, 19–30 and 32–35 | Exclude execution, delivery, remediation, memory and historical workflow expectations from intake scoring. |
+| Trigger 1–14 and 15–27 | Keep 14 positive and 13 negative skill-selection examples outside the benchmark. Activation does not determine an intake decision. |
+
+This command creates no frozen dataset, production QA records or trial authorization. Removing the isolated benchmark, command and tests rolls back this capability.
